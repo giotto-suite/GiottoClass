@@ -55,8 +55,11 @@ smooth over}
 and \code{n_cells} columns.}
 
 \item{stats}{optional character vector of accumulators to compute, any of
-\code{"sum"}, \code{"sumsq"}, \code{"nnz"}, \code{"sum_det"}. Grouped path only; emitted columns
-are whichever the requested accumulators support.}
+\code{"sum"}, \code{"sumsq"}, \code{"nnz"}, \code{"sum_det"}, \code{"sum3"}, \code{"sum4"} (default the
+first four). Grouped path only; emitted columns are whichever the requested
+accumulators support. \code{"sum3"} and \code{"sum4"} add the columns \code{sum3} and
+\code{sum4}, the sums of cubes and fourth powers, from which higher central
+moments follow (for example the kurtosis in local Moran's I variance).}
 }
 \value{
 A \code{data.table} of computed values or summary statistics
