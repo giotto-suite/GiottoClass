@@ -184,8 +184,11 @@ and <code>n_cells</code> columns.</p></dd>
 
 <dt id="arg-stats">stats<a class="anchor" aria-label="anchor" href="#arg-stats"></a></dt>
 <dd><p>optional character vector of accumulators to compute, any of
-<code>"sum"</code>, <code>"sumsq"</code>, <code>"nnz"</code>, <code>"sum_det"</code>. Grouped path only; emitted columns
-are whichever the requested accumulators support.</p></dd>
+<code>"sum"</code>, <code>"sumsq"</code>, <code>"nnz"</code>, <code>"sum_det"</code>, <code>"sum3"</code>, <code>"sum4"</code> (default the
+first four). Grouped path only; emitted columns are whichever the requested
+accumulators support. <code>"sum3"</code> and <code>"sum4"</code> add the columns <code>sum3</code> and
+<code>sum4</code>, the sums of cubes and fourth powers, from which higher central
+moments follow (for example the kurtosis in local Moran's I variance).</p></dd>
 
 </dl></div>
     <div class="section level2">

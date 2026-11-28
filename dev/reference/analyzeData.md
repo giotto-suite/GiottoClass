@@ -80,8 +80,11 @@ analyzeData(
 - stats:
 
   optional character vector of accumulators to compute, any of `"sum"`,
-  `"sumsq"`, `"nnz"`, `"sum_det"`. Grouped path only; emitted columns
-  are whichever the requested accumulators support.
+  `"sumsq"`, `"nnz"`, `"sum_det"`, `"sum3"`, `"sum4"` (default the first
+  four). Grouped path only; emitted columns are whichever the requested
+  accumulators support. `"sum3"` and `"sum4"` add the columns `sum3` and
+  `sum4`, the sums of cubes and fourth powers, from which higher central
+  moments follow (for example the kurtosis in local Moran's I variance).
 
 ## Value
 

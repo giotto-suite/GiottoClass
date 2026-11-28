@@ -111,6 +111,8 @@
 <div class="section level3">
 <h3 id="changes-0-8-0">changes<a class="anchor" aria-label="anchor" href="#changes-0-8-0"></a></h3>
 <ul><li>
+<code>analyzeData(x, featStatsParam, groups =, stats =)</code> takes <code>"sum3"</code> and <code>"sum4"</code>, the per-feature sums of cubes and fourth powers, for higher moments such as the kurtosis in local Moran’s I variance. The default accumulators and their columns are unchanged.</li>
+<li>
 <code><a href="../reference/create_giotto.html">createGiottoObject()</a></code>, <code><a href="../reference/create_giotto.html">createGiottoObjectSubcellular()</a></code> and <code><a href="../reference/readExprMatrix.html">readExprMatrix()</a></code> set data.table threads to <code>cores</code> only while they run; they no longer change the session setting. Requires GiottoUtils 0.2.12.</li>
 </ul></div>
 </div>

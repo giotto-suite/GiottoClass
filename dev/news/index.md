@@ -62,6 +62,10 @@
 
 ### changes
 
+- `analyzeData(x, featStatsParam, groups =, stats =)` takes `"sum3"` and
+  `"sum4"`, the per-feature sums of cubes and fourth powers, for higher
+  moments such as the kurtosis in local Moran’s I variance. The default
+  accumulators and their columns are unchanged.
 - [`createGiottoObject()`](https://giotto-suite.github.io/GiottoClass/dev/reference/create_giotto.md),
   [`createGiottoObjectSubcellular()`](https://giotto-suite.github.io/GiottoClass/dev/reference/create_giotto.md)
   and
