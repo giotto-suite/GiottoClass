@@ -64,8 +64,11 @@ setMethod("analyzeData",
 #' (feature, group) instead of over every cell, and the result gains `group`
 #' and `n_cells` columns.
 #' @param stats optional character vector of accumulators to compute, any of
-#' `"sum"`, `"sumsq"`, `"nnz"`, `"sum_det"`. Grouped path only; emitted columns
-#' are whichever the requested accumulators support.
+#' `"sum"`, `"sumsq"`, `"nnz"`, `"sum_det"`, `"sum3"`, `"sum4"` (default the
+#' first four). Grouped path only; emitted columns are whichever the requested
+#' accumulators support. `"sum3"` and `"sum4"` add the columns `sum3` and
+#' `sum4`, the sums of cubes and fourth powers, from which higher central
+#' moments follow (for example the kurtosis in local Moran's I variance).
 setMethod("analyzeData",
     signature(x = "allMatrix", param = "featStatsParam"),
     function(x, param, ..., groups = NULL, stats = NULL) {
@@ -181,7 +184,8 @@ setMethod("analyzeData",
 # the coefficient.
 .feat_stats_grouped <- function(x, thr, groups,
     stats = c("sum", "sumsq", "nnz", "sum_det")) {
-    stats <- match.arg(stats, several.ok = TRUE)
+    stats <- match.arg(stats, several.ok = TRUE,
+        choices = c("sum", "sumsq", "nnz", "sum_det", "sum3", "sum4"))
 
     # `droplevels` so an unused level cannot surface as a group of zero cells
     g <- droplevels(if (is.factor(groups)) groups else factor(groups))
@@ -205,7 +209,12 @@ setMethod("analyzeData",
             sum = if ("sum" %in% stats) rowSums_flex(sub),
             sumsq = if ("sumsq" %in% stats) rowSums_flex(sub * sub),
             nnz = if ("nnz" %in% stats) rowSums_flex(det),
-            sum_det = if ("sum_det" %in% stats) rowSums_flex(sub * det)
+            sum_det = if ("sum_det" %in% stats) rowSums_flex(sub * det),
+            sum3 = if ("sum3" %in% stats) rowSums_flex(sub * sub * sub),
+            sum4 = if ("sum4" %in% stats) {
+                sq <- sub * sub
+                rowSums_flex(sq * sq)
+            }
         )
     })
 
@@ -236,6 +245,8 @@ setMethod("analyzeData",
             out[, "sd" := sqrt(gene_var)]
         }
     }
+    if ("sum3" %in% stats) out[, "sum3" := pull("sum3")]
+    if ("sum4" %in% stats) out[, "sum4" := pull("sum4")]
     if ("nnz" %in% stats) {
         gene_nnz <- pull("nnz")
         out[, "nr_cells" := as.integer(gene_nnz)]
