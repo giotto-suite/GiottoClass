@@ -60,6 +60,15 @@
   matrix in the same convention. Objects saved by earlier versions are
   converted on load and place their images and spaces exactly as before.
 
+### changes
+
+- [`createGiottoObject()`](https://giotto-suite.github.io/GiottoClass/dev/reference/create_giotto.md),
+  [`createGiottoObjectSubcellular()`](https://giotto-suite.github.io/GiottoClass/dev/reference/create_giotto.md)
+  and
+  [`readExprMatrix()`](https://giotto-suite.github.io/GiottoClass/dev/reference/readExprMatrix.md)
+  set data.table threads to `cores` only while they run; they no longer
+  change the session setting. Requires GiottoUtils 0.2.12.
+
 ## GiottoClass 0.7.31
 
 ### changes

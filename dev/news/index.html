@@ -108,6 +108,11 @@
 <li><p><code>giottoToSpatialData()</code> is retired, with its python scripts <code>g2ad.py</code> and <code>g2sd.py</code>. Export to SpatialData will be revisited in GiottoConnect.</p></li>
 <li><p><code><a href="../reference/affine.html">affine()</a></code> reads matrices in the standard pre-multiply convention by default (<code>pre_multiply = TRUE</code>): <code>c(x', y', 1) = A %*% c(x, y, 1)</code>, where earlier versions applied the transposed linear block. Pass <code>pre_multiply = FALSE</code> for the old reading. <code>affine2d</code> stores its matrix in the same convention. Objects saved by earlier versions are converted on load and place their images and spaces exactly as before.</p></li>
 </ul></div>
+<div class="section level3">
+<h3 id="changes-0-8-0">changes<a class="anchor" aria-label="anchor" href="#changes-0-8-0"></a></h3>
+<ul><li>
+<code><a href="../reference/create_giotto.html">createGiottoObject()</a></code>, <code><a href="../reference/create_giotto.html">createGiottoObjectSubcellular()</a></code> and <code><a href="../reference/readExprMatrix.html">readExprMatrix()</a></code> set data.table threads to <code>cores</code> only while they run; they no longer change the session setting. Requires GiottoUtils 0.2.12.</li>
+</ul></div>
 </div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.7.31" id="giottoclass-0731">GiottoClass 0.7.31<a class="anchor" aria-label="anchor" href="#giottoclass-0731"></a></h2>

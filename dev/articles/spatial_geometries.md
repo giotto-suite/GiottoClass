@@ -501,7 +501,7 @@ sessionInfo()
     ## [25] units_1.0-1           XVector_0.52.0        cachem_1.1.0         
     ## [28] DelayedArray_0.38.2   yaml_2.3.12           otel_0.3.0           
     ## [31] S4Arrays_1.12.1       tools_4.6.2           raster_3.6-32        
-    ## [34] GiottoUtils_0.2.11    checkmate_2.3.4       BiocGenerics_0.58.1  
+    ## [34] GiottoUtils_0.2.12    checkmate_2.3.4       BiocGenerics_0.58.1  
     ## [37] exactextractr_0.10.1  R6_2.6.1              proxy_0.4-29         
     ## [40] matrixStats_1.5.0     stats4_4.6.2          lifecycle_1.0.5      
     ## [43] classInt_0.4-11       S4Vectors_0.50.3      fs_2.1.0             

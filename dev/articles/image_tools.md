@@ -162,7 +162,7 @@ sessionInfo()
     ## [16] generics_0.1.4        ScaledMatrix_1.20.0   knitr_1.52           
     ## [19] BiocGenerics_0.58.1   backports_1.5.1       checkmate_2.3.4      
     ## [22] DelayedArray_0.38.2   desc_1.4.3            MatrixGenerics_1.24.0
-    ## [25] bslib_0.12.0          GiottoUtils_0.2.11    rlang_1.3.0          
+    ## [25] bslib_0.12.0          GiottoUtils_0.2.12    rlang_1.3.0          
     ## [28] cachem_1.1.0          terra_1.9-60          xfun_0.62            
     ## [31] fs_2.1.0              sass_0.5.0            otel_0.3.0           
     ## [34] SparseArray_1.12.3    cli_3.6.6             pkgdown_2.2.1        
