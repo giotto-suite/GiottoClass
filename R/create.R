@@ -279,7 +279,7 @@ createGiottoObject <- function(expression,
 
     ## if cores is not set, then set number of cores automatically, but with
     ## limit of 10
-    data.table::setDTthreads(threads = cores)
+    local_dt_threads(cores)
 
 
     ## spatial info ##
@@ -746,7 +746,7 @@ createGiottoObjectSubcellular <- function(
     ## if cores is not set, then set number of cores automatically,
     ## but with limit
     cores <- determine_cores(cores)
-    data.table::setDTthreads(threads = cores)
+    local_dt_threads(cores)
 
     if (!is.null(largeImages)) {
         deprecate_warn(

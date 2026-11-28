@@ -38,6 +38,11 @@
   the same convention. Objects saved by earlier versions are converted on
   load and place their images and spaces exactly as before.
 
+## changes
+- `createGiottoObject()`, `createGiottoObjectSubcellular()` and
+  `readExprMatrix()` set data.table threads to `cores` only while they run;
+  they no longer change the session setting. Requires GiottoUtils 0.2.12.
+
 # GiottoClass 0.7.31
 
 ## changes

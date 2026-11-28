@@ -31,7 +31,7 @@ Imports:
     data.table (>= 1.12.2),
     dbscan (>= 1.1-3),
     geometry,
-    GiottoUtils (>= 0.2.11),
+    GiottoUtils (>= 0.2.12),
     graphics,
     grDevices,
     igraph (>= 1.2.4.1),
