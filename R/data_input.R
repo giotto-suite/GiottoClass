@@ -38,7 +38,7 @@ readExprMatrix <- function(
         call. = FALSE)
     }
 
-    data.table::setDTthreads(threads = cores)
+    local_dt_threads(cores)
 
     # read and convert
     DT <- handle_warnings(
