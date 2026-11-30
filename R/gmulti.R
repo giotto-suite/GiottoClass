@@ -801,7 +801,7 @@ setMethod("subset", "giottoMulti",
         ids <- spatIDs(gobject@objects[[nm]], spat_unit = child_su)
         if (length(ids) == 0L) return(NULL)
         data.table::data.table(object = nm, local_id = ids,
-            global_id = paste(nm, ids, sep = .gm_id_sep))
+            global_id = remapCellIDs(ids, prefix = nm))
     })
     data.table::rbindlist(parts)
 }
