@@ -343,6 +343,16 @@ test_that("`names<-` rewrites joint network vertex prefixes", {
     expect_identical(length(after), length(before))
 })
 
+test_that("`names<-` rewrites the unfiltered graph too", {
+    mg <- .netfix_joint(.netfix_multi())
+    sn <- mg@spatial_network$cell$atlas_kNN_network
+    sn@unfiltered <- sn@network
+    mg@spatial_network$cell$atlas_kNN_network <- sn
+    names(mg) <- c("x", "y")
+    unf <- names(igraph::V(mg@spatial_network$cell$atlas_kNN_network@unfiltered))
+    expect_setequal(unique(sub("::.*$", "", unf)), c("x", "y"))
+})
+
 test_that("a joint network blocks adding a sample it would not cover", {
     mg <- .netfix_joint(.netfix_multi())
     expect_error(mg[["c"]] <- .netfix_giotto(), "spatial_network")
@@ -369,6 +379,19 @@ test_that("createSpatialNetwork(mg) builds in every child", {
             .net_edges(want, "kNN_network")
         )
     }
+})
+
+test_that("per-sample networks read through the multi carry global IDs", {
+    mg <- createSpatialNetwork(.netfix_multi(), method = "kNN", k = 5)
+    out <- getSpatialNetwork(mg, name = "kNN_network")
+    expect_named(out, c("a", "b"))
+    for (s in names(out)) {
+        expect_true(all(startsWith(spatIDs(out[[s]]), paste0(s, "::"))),
+            info = s)
+    }
+    # the children keep their own IDs
+    expect_false(any(grepl("::", spatIDs(getSpatialNetwork(
+        mg@objects$a, name = "kNN_network")))))
 })
 
 # the combined build path ####

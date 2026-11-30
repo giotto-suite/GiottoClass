@@ -1,3 +1,17 @@
+# GiottoClass 0.8.2
+
+## changes
+- On a `giottoMulti`, per-sample spatial networks from `getSpatialNetwork()`
+  have `sample::cell_ID` vertex names, like everything else read through the
+  multi. A sample's own network keeps its local IDs:
+  `getSpatialNetwork(mg[["a"]])`.
+- New internal generic `remapCellIDs()` gives a subobject's cell IDs a sample
+  prefix. Packages with their own data stores can register methods for it.
+
+## bug fixes
+- Renaming the samples of a `giottoMulti` now also renames the cells in a
+  joint spatial network's unfiltered graph.
+
 # GiottoClass 0.8.1
 
 ## changes

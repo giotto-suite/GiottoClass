@@ -1232,30 +1232,12 @@ setMethod(
         data.table::data.table(
             object = nm,
             local_id = ids,
-            global_id = paste(nm, ids, sep = .gm_id_sep)
+            global_id = remapCellIDs(ids, prefix = nm)
         )
     })
     parts <- Filter(Negate(is.null), parts)
     if (length(parts) == 0L) return(NULL)
     data.table::rbindlist(parts)
-}
-
-# Promote a child's LOCAL cell IDs to the joint (global) vocabulary.
-#
-# `@id_map$cells` is the identity registry -- it already holds `global_id`
-# per `(object, local_id)` -- so consult it rather than re-deriving the
-# prefix. IDs the registry does not cover fall back to the build-time rule,
-# which is what every other site in the package does by hand.
-#' @noRd
-.gm_global_cell_ids <- function(gobject, object_name, local_ids) {
-    object <- NULL  # NSE
-    fallback <- paste(object_name, local_ids, sep = .gm_id_sep)
-    m <- gobject@id_map$cells
-    if (is.null(m) || nrow(m) == 0L) return(fallback)
-    sub <- m[object == object_name]
-    if (nrow(sub) == 0L) return(fallback)
-    out <- sub$global_id[match(local_ids, sub$local_id)]
-    data.table::fifelse(is.na(out), fallback, out)
 }
 
 #' @noRd
@@ -1525,13 +1507,13 @@ setMethod(
     for (su in names(sn_slot)) {
         for (nm in names(sn_slot[[su]])) {
             sn <- sn_slot[[su]][[nm]]
-            g <- sn@network
-            if (inherits(g, "igraph")) {
+            for (s in c("network", "unfiltered")) {
+                g <- slot(sn, s)
+                if (!inherits(g, "igraph")) next
                 vn <- names(igraph::V(g))
-                if (!is.null(vn)) {
-                    sn@network <- igraph::set_vertex_attr(g, "name",
-                        value = .rewrite_sample_id(vn, old_to_new))
-                }
+                if (is.null(vn)) next
+                slot(sn, s) <- igraph::set_vertex_attr(g, "name",
+                    value = .rewrite_sample_id(vn, old_to_new))
             }
             sn_slot[[su]][[nm]] <- sn
         }
@@ -2104,8 +2086,7 @@ setMethod(
             return(sprintf("%s (values = '%s', spat_unit = '%s', feat_type = '%s')",
                 nm, v_map[[nm]], r$su, r$ft))
         }
-        mat <- e[]
-        colnames(mat) <- paste(nm, colnames(mat), sep = .gm_id_sep)
+        mat <- remapCellIDs(e, e[], prefix = nm)
         list(mat = mat, exprObj = e, name = nm)
     })
     names(per_child) <- contributors
@@ -2202,8 +2183,7 @@ setMethod(
             return(sprintf("%s (spat_unit = '%s', feat_type = '%s')",
                 nm, r$su, r$ft))
         }
-        dt <- data.table::copy(cm[])
-        dt[, cell_ID := paste(nm, cell_ID, sep = .gm_id_sep)]
+        dt <- remapCellIDs(cm, cm[], prefix = nm)
         # Sample-origin tag — matches joinGiottoObjects' convention so
         # downstream tools (e.g. runGiottoHarmony's vars_use = "list_ID"
         # default) work out of the box on the assembled multi metadata.
@@ -3551,7 +3531,6 @@ setMethod("getFeatureMetadata", "giottoMulti", function(gobject,
 #' @noRd
 .gm_spatlocs_by_sample <- function(gobject, spat_unit = NULL, name = NULL,
     samples = NULL, space = NULL, vw = NULL, ...) {
-    cell_ID <- NULL  # NSE
     su <- spat_unit %||% .gm_resolve_axis(gobject, "spat_unit", NULL)$handle
     by_sample <- .gm_cells_by_sample(gobject, su, vw$cells)
     objs <- .gm_skip_emptied(.gm_read_objects(gobject, samples, vw),
@@ -3573,10 +3552,7 @@ setMethod("getFeatureMetadata", "giottoMulti", function(gobject,
                 "returned more than one set of locations; pass a single ",
                 "`name`."), nm), call. = FALSE)
         }
-        dt <- data.table::copy(sl[])
-        dt[, cell_ID := .gm_global_cell_ids(gobject, nm, cell_ID)]
-        sl[] <- dt
-        sl
+        remapCellIDs(sl, prefix = nm)
     }), objs)
 }
 
@@ -3684,7 +3660,19 @@ setMethod("getSpatialNetwork", signature("giottoMulti"),
                 spat_unit = spat_unit, name = name, ...)
         })
         names(out) <- objs
-        .gm_narrow_child_outputs(out, gobject, by_sample = by_sample)
+        out <- .gm_narrow_child_outputs(out, gobject, by_sample = by_sample)
+        # Namespace last: the narrowing above matches in each child's local
+        # IDs.
+        stats::setNames(lapply(objs, function(nm) {
+            sn <- out[[nm]]
+            if (!inherits(sn, "spatialNetworkObj")) {
+                stop(sprintf(paste0("[gmulti getSpatialNetwork] sample '%s' ",
+                    "returned more than one network, or not a ",
+                    "spatialNetworkObj; pass a single `name` and no ",
+                    "`output`."), nm), call. = FALSE)
+            }
+            remapCellIDs(sn, prefix = nm)
+        }), objs)
     }
 )
 

@@ -8,6 +8,23 @@ NULL
 setGeneric("spatIDs", function(x, ...) standardGeneric("spatIDs"))
 setGeneric("spatIDs<-", function(x, ..., value) standardGeneric("spatIDs<-"))
 setGeneric("featIDs", function(x, ...) standardGeneric("featIDs"))
+# Methods and documentations found in methods-remapCellIDs.R
+# `prefix` is checked here, once for every method, including the store
+# methods other packages register.
+setGeneric("remapCellIDs",
+    function(x, payload, prefix, ...) {
+        if (missing(prefix)) {
+            stop("[remapCellIDs] `prefix` is required", call. = FALSE)
+        }
+        checkmate::assert_string(prefix, min.chars = 1L)
+        if (grepl(.gm_id_sep, prefix, fixed = TRUE)) {
+            stop("[remapCellIDs] `prefix` cannot contain '", .gm_id_sep, "'",
+                call. = FALSE)
+        }
+        standardGeneric("remapCellIDs")
+    },
+    signature = c("x", "payload")
+)
 
 ## instructions ####
 # Methods and documentations found in methods-instructions.R
