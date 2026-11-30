@@ -389,7 +389,7 @@ setMethod("giottoViews", signature(gobject = "gAny"),
                             spat_unit = NULL,
                             feat_type = NULL,
                             spaces = gobject@spaces,
-                            keep_ids = NA,
+                            keep = NA,
                             ...) {
     if (is.null(coordinator)) {
         coordinator <- .default_view_coordinator(gobject)
@@ -399,10 +399,10 @@ setMethod("giottoViews", signature(gobject = "gAny"),
     space_obj <- .resolve_space(gobject, space)
     # The op's one surviving cell set, held as a promise: computed at most
     # once per call, and not at all when no leaf reads it.
-    # `keep_ids` is set when a multi has already decided this child's cells
+    # `keep` is set when a multi has already decided this child's cells
     cache <- .new_resolver_cache(gobject, view, coordinator,
         spat_unit = scope$spat_unit, feat_type = scope$feat_type,
-        ids = keep_ids)
+        keep = keep)
 
     out <- gobject
 
@@ -455,24 +455,6 @@ setMethod("resolveRecipe", signature(x = "giotto", coordinator = "ANY"),
     }
     scope <- .resolve_scope(gobject, spat_unit, feat_type)
     space_obj <- .resolve_space(gobject, space)
-    # The surviving set, in `sample::id`, evaluated as the multi's getters
-    # evaluate a view. Without a narrowing view it is still bounded by the
-    # frozen subset. Needed now rather than as a promise: it is split per
-    # child below.
-    keep <- resolveKeep(coordinator, gobject, view,
-        spat_unit = scope$spat_unit, feat_type = scope$feat_type)
-    base <- if (!is.null(scope$spat_unit)) gobject@cell_ID[[scope$spat_unit]]
-    if (is.null(keep) && !is.null(base)) {
-        keep <- resolveKeep(coordinator, gobject, view,
-            spat_unit = scope$spat_unit, feat_type = scope$feat_type,
-            ids = base)
-    }
-    cache <- new.env(parent = emptyenv())
-    assign("keep", keep, envir = cache)
-    by_sample <- if (!is.null(keep)) {
-        .gm_cells_by_sample(gobject, cells = keep$vector)
-    }
-
     # Resolve the samples step FIRST — narrow children before any
     # per-child work touches storage.
     selected <- .resolve_sample_select(gobject, view)
@@ -481,6 +463,20 @@ setMethod("resolveRecipe", signature(x = "giotto", coordinator = "ANY"),
     } else {
         selected <- intersect(selected, names(gobject@objects))
     }
+
+    # The surviving set, in `sample::id`, evaluated once and as the multi's
+    # getters evaluate a view. The frozen subset and the selected samples
+    # bound it, passed only when they narrow anything.
+    narrows <- !is.null(scope$spat_unit) &&
+        (!is.null(gobject@cell_ID[[scope$spat_unit]]) ||
+            length(selected) < length(gobject@objects))
+    bound <- if (narrows) {
+        spatIDs(gobject, spat_unit = scope$spat_unit, object = selected)
+    }
+    keep <- resolveKeep(coordinator, gobject, view,
+        spat_unit = scope$spat_unit, feat_type = scope$feat_type,
+        bound = bound)
+    cache <- .new_resolver_cache(gobject, view, coordinator, keep = keep)
 
     out <- gobject
     out@objects <- gobject@objects[selected]
@@ -503,7 +499,10 @@ setMethod("resolveRecipe", signature(x = "giotto", coordinator = "ANY"),
             coordinator = coordinator, slots = slots,
             spat_unit = child_su, feat_type = child_ft,
             spaces = child_spaces,
-            keep_ids = if (is.null(by_sample)) NULL else by_sample[[samp]],
+            keep = if (!is.null(keep)) {
+                resolveKeep(coordinator, child, view, spat_unit = child_su,
+                    feat_type = child_ft, from = keep, sample = samp)
+            },
             ...)
     }), selected)
 

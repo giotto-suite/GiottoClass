@@ -16,7 +16,9 @@ resolveKeep(coordinator, gobject, view, ...)
   view,
   spat_unit = NULL,
   feat_type = NULL,
-  ids = NULL,
+  bound = NULL,
+  from = NULL,
+  sample = NULL,
   ...
 )
 }
@@ -37,8 +39,11 @@ uses the active one.}
 \item{feat_type}{the feat_type whose metadata a filter's columns are read
 from. \code{NULL} uses the active one.}
 
-\item{ids}{character. The surviving cell_IDs, when already decided. \code{NULL}
-evaluates the view}
+\item{bound}{character. cell_IDs the set is limited to, or \code{NULL}}
+
+\item{from}{a multi's \code{viewKeep} to take one child's share of}
+
+\item{sample}{character. The child whose share \code{from} is read for}
 }
 \value{
 a \code{viewKeep}, or \code{NULL} when the view narrows nothing
@@ -66,10 +71,15 @@ derive the inherited ones from it; one that has no faster path can call
 the inherited method with \code{callNextMethod()} and add its form to the
 result.
 
-When \code{ids} is given the set has already been decided and the view is not
-evaluated: the method only wraps \code{ids} in its forms. A \code{giottoMulti}
-evaluates its view once, against itself, and hands each child its share
-this way, since a child cannot see the multi's joint columns or its
-subset.
+A \code{giottoMulti} evaluates its view once, against itself, since a child
+cannot see the multi's joint columns or its subset:
+\itemize{
+\item \code{bound} limits the set to cell_IDs already fixed outside the view, the
+multi's frozen subset and its selected samples, in \code{sample::id}.
+\item \code{from} and \code{sample} derive one child's share of a multi's set, in the
+child's own IDs, without evaluating the view. A method should derive it
+in its own form, so a lazy set stays lazy. A multi's set is computed once
+and read by every child, so a method may materialize it.
+}
 }
 \keyword{internal}

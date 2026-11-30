@@ -7,9 +7,10 @@
   subset now reaches the samples, also with no view given.
 
 ## changes
-- `resolveKeep()` takes `ids =`, a cell set already decided, which the
-  coordinator wraps instead of evaluating the view. Coordinators in other
-  packages should honour it.
+- `resolveKeep()` takes `bound =` (cells the set is limited to, such as a
+  multi's subset) and `from =` / `sample =` (one sample's share of a multi's
+  set, in that sample's own IDs, without evaluating the view again).
+  Coordinators in other packages should honour them.
 
 # GiottoClass 0.8.2
 

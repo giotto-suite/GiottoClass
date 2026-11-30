@@ -1383,6 +1383,16 @@ test_that("resolve on giottoMulti carries the frozen subset to the children", {
     expect_equal(unname(.n_cells_resolved(out)), c(10L, 0L))
 })
 
+test_that("resolveKeep takes a child's share of a multi's set, in local IDs", {
+    co <- dataTableCoordinator()
+    from <- resolveKeep(co, NULL, NULL,
+        bound = c("a::c1", "a::c2", "b::c1", "ab::c9"))
+    share <- resolveKeep(co, NULL, NULL, from = from, sample = "a")
+    expect_identical(share$vector, c("c1", "c2"))
+    # bound alone, with nothing in the view, is the set
+    expect_identical(from$vector, c("a::c1", "a::c2", "b::c1", "ab::c9"))
+})
+
 test_that("resolve via slotted view name dispatches on multi", {
     mg <- .fixture_gmulti()
     mg <- subset(mg, samples = "a", view = "x")

@@ -184,11 +184,14 @@ print.viewKeep <- function(x, ...) {
 #' the inherited method with `callNextMethod()` and add its form to the
 #' result.
 #'
-#' When `ids` is given the set has already been decided and the view is not
-#' evaluated: the method only wraps `ids` in its forms. A `giottoMulti`
-#' evaluates its view once, against itself, and hands each child its share
-#' this way, since a child cannot see the multi's joint columns or its
-#' subset.
+#' A `giottoMulti` evaluates its view once, against itself, since a child
+#' cannot see the multi's joint columns or its subset:
+#' * `bound` limits the set to cell_IDs already fixed outside the view, the
+#'   multi's frozen subset and its selected samples, in `sample::id`.
+#' * `from` and `sample` derive one child's share of a multi's set, in the
+#'   child's own IDs, without evaluating the view. A method should derive it
+#'   in its own form, so a lazy set stays lazy. A multi's set is computed once
+#'   and read by every child, so a method may materialize it.
 #'
 #' @param coordinator a [viewCoordinator-class]-inheriting object
 #' @param gobject the `giotto` / `giottoMulti` the view is evaluated against
@@ -197,8 +200,9 @@ print.viewKeep <- function(x, ...) {
 #'   uses the active one.
 #' @param feat_type the feat_type whose metadata a filter's columns are read
 #'   from. `NULL` uses the active one.
-#' @param ids character. The surviving cell_IDs, when already decided. `NULL`
-#'   evaluates the view
+#' @param bound character. cell_IDs the set is limited to, or `NULL`
+#' @param from a multi's `viewKeep` to take one child's share of
+#' @param sample character. The child whose share `from` is read for
 #' @param ... reserved for backend-specific args
 #' @returns a `viewKeep`, or `NULL` when the view narrows nothing
 #' @keywords internal
@@ -211,10 +215,18 @@ setGeneric("resolveKeep",
 #' @export
 setMethod("resolveKeep", signature(coordinator = "dataTableCoordinator"),
     function(coordinator, gobject, view, spat_unit = NULL, feat_type = NULL,
-             ids = NULL, ...) {
-        if (is.null(ids)) {
+             bound = NULL, from = NULL, sample = NULL, ...) {
+        if (!is.null(from)) {
+            # the child's stored IDs are local, so its share is matched in them
+            prefix <- remapCellIDs("", prefix = sample)
+            ids <- from$vector
+            ids <- substring(ids[startsWith(ids, prefix)], nchar(prefix) + 1L)
+        } else {
             ids <- .surviving_cell_ids(gobject, view, spat_unit = spat_unit,
                 feat_type = feat_type)
+            if (!is.null(bound)) {
+                ids <- if (is.null(ids)) bound else intersect(ids, bound)
+            }
         }
         if (is.null(ids)) return(NULL)
         structure(list2env(list(vector = ids), parent = emptyenv()),
@@ -610,24 +622,20 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
 # Per-call resolver cache holding the op's one `keep` as a promise: computed
 # at most once, and not at all if no leaf reads it. An environment because
 # the deprecated `resolveSubobject` path forwards it as `.cache`.
-# `ids`: `NA` evaluates the view; `NULL` (nothing narrows) or a character
-# vector is a set already decided by the caller, which the coordinator wraps.
+# `keep`: `NA` evaluates the view; anything else (`NULL`, or a `viewKeep`)
+# is a set the caller already has.
 #' @keywords internal
 #' @noRd
 .new_resolver_cache <- function(gobject, view, coordinator,
                                 spat_unit = NULL, feat_type = NULL,
-                                ids = NA) {
+                                keep = NA) {
     cache <- new.env(parent = emptyenv())
-    if (is.null(ids)) {
-        assign("keep", NULL, envir = cache)
-    } else if (identical(ids, NA)) {
+    if (identical(keep, NA)) {
         delayedAssign("keep", resolveKeep(coordinator, gobject, view,
             spat_unit = spat_unit, feat_type = feat_type),
             assign.env = cache)
     } else {
-        delayedAssign("keep", resolveKeep(coordinator, gobject, view,
-            spat_unit = spat_unit, feat_type = feat_type, ids = ids),
-            assign.env = cache)
+        assign("keep", keep, envir = cache)
     }
     cache
 }
