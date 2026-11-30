@@ -422,15 +422,36 @@ test_that("subset names the samples it empties, and keeps them", {
     expect_identical(names(getSpatialLocations(mg2)), "a")
 })
 
-test_that("`[[` applies the frozen narrowing; `raw = TRUE` does not", {
+test_that("`[[` returns the child as stored; the multi's reads carry the subset", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     mg2 <- suppressMessages(subset(mg, cells = c("a::c1", "a::c3")))
-    expect_identical(spatIDs(mg2[["a"]]), c("c1", "c3"))
-    expect_identical(spatIDs(mg2[["a", raw = TRUE]]), paste0("c", 1:5))
-    # an emptied child comes back with no cells rather than erroring
-    expect_length(spatIDs(mg2[["b"]]), 0L)
-    # the stored child is untouched
-    expect_identical(spatIDs(mg2@objects$a), paste0("c", 1:5))
+    expect_identical(spatIDs(mg2[["a"]]), paste0("c", 1:5))
+    # an emptied child is still the whole child
+    expect_identical(spatIDs(mg2[["b"]]), paste0("c", 1:3))
+    expect_identical(spatIDs(mg2), c("a::c1", "a::c3"))
+})
+
+test_that("`[[<-` edits children until the multi holds results", {
+    mk <- function() {
+        createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    }
+    # views and spaces are resolved on read, so they do not block an edit
+    mg <- subset(mk(), leiden_clus == 1, view = "v")
+    mg[["a"]] <- .mk_minimal(4, 4)
+    expect_identical(spatIDs(mg[["a"]]), paste0("c", 1:4))
+    mg[["c"]] <- .mk_minimal(2, 4)
+    expect_identical(names(mg), c("a", "b", "c"))
+
+    # a joint result was built over the current children
+    mg <- mk()
+    mg <- setExpression(mg, getExpression(mg), name = "raw", verbose = FALSE)
+    expect_error(mg[["a"]] <- .mk_minimal(4, 4), "expression")
+    expect_error(mg[["c"]] <- .mk_minimal(2, 4), "cannot add or replace")
+
+    # so was the frozen subset, which an edit would otherwise silently clear
+    mg <- suppressMessages(subset(mk(), cells = "a::c1"))
+    expect_error(mg[["a"]] <- .mk_minimal(4, 4), "subset")
+    expect_identical(mg@cell_ID$cell, "a::c1")
 })
 
 test_that("`[` keeps the narrowing of the children it keeps", {
@@ -454,8 +475,8 @@ test_that("a cell subset narrows only its own spat_unit", {
     # another unit starts from that unit's own IDs, read from the children
     y <- subset(mg, cells = c("a::n1", "a::c1"), spat_unit = "nuc")
     expect_identical(y@cell_ID$nuc, "a::n1")
-    expect_identical(spatIDs(y[["a"]], spat_unit = "nuc"), "n1")
-    expect_identical(spatIDs(y[["a"]], spat_unit = "cell"), paste0("c", 1:5))
+    expect_identical(spatIDs(y, spat_unit = "cell"),
+        c(paste0("a::c", 1:5), paste0("b::c", 1:3)))
     # spatIDs reads the named unit, not the registry's default one
     expect_identical(spatIDs(mg, spat_unit = "nuc"), paste0("a::n", 1:3))
     expect_identical(spatIDs(y, spat_unit = "nuc"), "a::n1")
@@ -656,12 +677,14 @@ test_that("[[<- seeds NA for a handle the new child lacks", {
     expect_identical(m$spat_unit$cell, c(a = "cell", b = "cell"))
 })
 
-test_that("[[<- seeds NA into a materialized universe (expansion blocked)", {
+test_that("re-init seeds NA into a materialized universe (expansion blocked)", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     e <- getExpression(mg)
     mg <- setExpression(mg, e, name = "raw", verbose = FALSE)
 
-    expect_warning(mg[["c"]] <- .mk_minimal(2, 4), "joint shared slot")
+    # `[[<-` refuses once joint results exist, so add the child directly
+    mg@objects[["c"]] <- .mk_minimal(2, 4)
+    mg <- initialize(mg)
     m <- gmultiMapping(mg)
     # materialized universes get the NA skip; opting in = drop + re-declare
     expect_identical(unname(m$values$raw["c"]), NA_character_)

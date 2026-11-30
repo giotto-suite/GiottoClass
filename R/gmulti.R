@@ -365,42 +365,15 @@ setMethod("length", "giottoMulti", function(x) length(x@objects))
 # `giotto`, which returns slot contents. The two are not interchangeable, and
 # code that walks joint slots must read them off the object directly.
 #
-# The child comes back with the multi's frozen narrowing applied, since that
-# narrowing is what the multi says its data is; the stored child is never
-# touched. `raw = TRUE` is the explicit way to the child as contributed.
+# The child comes back as stored: no narrowing, no `sample::` prefix, no
+# joint reshaping. `[[` and `[[<-` are how the children themselves are edited;
+# reads that should reflect the multi go through the multi's getters.
 #' @noRd
 setMethod("[[", signature(x = "giottoMulti", i = "ANY", j = "missing"),
-    function(x, i, j, ..., raw = FALSE) {
-        child <- x@objects[[i]]
-        if (isTRUE(raw)) return(child)
-        nm <- if (is.character(i)) i else names(x@objects)[[i]]
-        .gm_narrow_child(x, child, nm)
+    function(x, i, j, ...) {
+        x@objects[[i]]
     }
 )
-
-#' Apply the multi's frozen narrowing to one child, in that child's own
-#' spat_unit / feat_type names and local IDs. Each narrowed axis is applied
-#' on its own unit only; a unit the multi has not narrowed passes through.
-#' An emptied child comes back with no cells, and its raw content intact.
-#' @noRd
-.gm_narrow_child <- function(gobject, child, nm) {
-    for (su in names(gobject@cell_ID)) {
-        child_su <- .gm_scope_child(
-            .gm_scope_map(gobject, "spat_unit", su), nm)
-        if (is.null(child_su) || is.na(child_su)) next
-        local <- .gm_cells_by_sample(gobject, su)[[nm]]
-        child <- subsetGiotto(child, spat_unit = child_su,
-            cell_ids = local, verbose = FALSE)
-    }
-    for (ft in names(gobject@feat_ID)) {
-        child_ft <- .gm_scope_child(
-            .gm_scope_map(gobject, "feat_type", ft), nm)
-        if (is.null(child_ft) || is.na(child_ft)) next
-        child <- subsetGiotto(child, feat_type = child_ft,
-            feat_ids = gobject@feat_ID[[ft]], verbose = FALSE)
-    }
-    child
-}
 
 #' @noRd
 setReplaceMethod("[[",
@@ -415,27 +388,27 @@ setReplaceMethod("[[",
                 "') <- NULL.", call. = FALSE)
         }
 
-        # Detect populated joint slots BEFORE mutation so we can warn
-        # if the add leaves them incomplete for the new sample's cells.
-        is_new <- !(i %in% names(x@objects))
-        populated_before <- .gm_populated_joint_slots(x)
+        # Children are edited only while nothing at the multi level was
+        # built over them. Views and spaces are re-resolved on every read and
+        # the registry is rebuilt below, so they stay valid; joint results
+        # and the frozen subset would silently go stale.
+        built <- .gm_multi_level_results(x)
+        if (length(built) > 0L) {
+            stop(sprintf(paste0(
+                "[giottoMulti] cannot add or replace child '%s': the multi ",
+                "holds results built over its current children (%s). Edit ",
+                "children before subsetting or computing at the multi level, ",
+                "or start again from them: createGiottoMulti(mg@objects)."),
+                i, paste(built, collapse = ", ")), call. = FALSE)
+        }
 
         x@objects[[i]] <- value
-        # Default: re-initialize so id_map rebuilds, any prior narrowing
-        # (@cell_ID / @feat_ID) clears (structural change invalidates the
-        # surviving-set record), and @mapping auto-seeds the new sample
-        # (plan Q1). Cost is a length-vector signature check on N children
-        # (microseconds). Bulk-add callers can pass `initialize = FALSE`
-        # and run `initialize(mg)` once at the end to amortize.
+        # Default: re-initialize so id_map rebuilds and @mapping auto-seeds
+        # the new sample (plan Q1). Cost is a length-vector signature check on
+        # N children (microseconds). Bulk-add callers can pass
+        # `initialize = FALSE` and run `initialize(mg)` once at the end to
+        # amortize.
         if (isTRUE(initialize)) x <- initialize(x)
-
-        # When adding a NEW sample to a gmulti with already-populated
-        # joint slots, those slots cover only the original samples.
-        # Surface this so the user knows to extend, recompute, or rebuild.
-        if (is_new && length(populated_before) > 0L) {
-            warning(.gm_add_joint_nudge(i, populated_before),
-                call. = FALSE)
-        }
         x
     }
 )
@@ -676,10 +649,12 @@ setMethod("show", "giottoMulti", function(object) {
 #'
 #' The narrowing applies to one spat_unit (`spat_unit`, default the active
 #' one); other spat_units are left as they are. Children (`@objects`) are
-#' never modified: reads, including `mg[["a"]]`, apply the narrowing on the
-#' way out. Points and images are raw content and are not removed by a cell
-#' subset. A sample left with no cells stays in the multi and is reported;
-#' drop it explicitly with `mg[...]`.
+#' never modified: reads through the multi apply the narrowing on the way out,
+#' while `mg[["a"]]` returns the child as stored. Once a multi is subset, its
+#' children can no longer be replaced with `mg[["a"]] <- `. Points and images
+#' are raw content and are not removed by a cell subset. A sample left with no
+#' cells stays in the multi and is reported; drop it explicitly with
+#' `mg[...]`.
 #'
 #' Subset returns a new `giottoMulti`; R copy-on-modify means the original is
 #' untouched and acts as the "widen back" handle.
@@ -1280,16 +1255,10 @@ setMethod(
 }
 
 
-# ---- helpers for add-time joint-slot nudge -------------------------------
+# ---- multi-level results ---------------------------------------------------
 #
-# Adding a new sample to a gmulti with populated joint slots leaves those
-# slots covering only the original samples. The new sample's cells are
-# absent from joint @expression / @cell_metadata / @dimension_reduction /
-# @nn_network / @spatial_enrichment / @spatial_network until the user either
-# re-runs the corresponding compute, drops the slot, or rebuilds via
-# createGiottoMulti(). Surface this loudly so it can't be missed.
-#
-# Also the list `show()` prints as "joint slots".
+# Joint slots hold results computed over the multi's children; `show()`
+# prints them as "joint slots".
 
 #' @noRd
 .gm_populated_joint_slots <- function(x) {
@@ -1303,19 +1272,17 @@ setMethod(
     candidates[has]
 }
 
+# Everything outside @objects that was built over the current children: the
+# joint slots, plus the frozen subset, which is a fixed ID list rather than a
+# recipe. Bookkeeping (@id_map, @mapping, @groups) and the lazily resolved
+# @view / @spaces are not results.
 #' @noRd
-.gm_add_joint_nudge <- function(new_sample, slots) {
-    slot_list <- paste(slots, collapse = ", ")
-    paste0(
-        "[gmulti] added sample '", new_sample, "' but joint shared slot(s) ",
-        "do not cover its cells: ", slot_list, ".\n",
-        "These slots now reflect only the original samples. Options:\n",
-        "  - Recompute affected slots (preferred when the analysis ",
-        "context matters)\n",
-        "  - Drop a stale slot if not needed: ",
-        "g@<slot_name> <- list()   (e.g. g@nn_network <- list())\n",
-        "  - Rebuild fresh: createGiottoMulti(g@objects)"
-    )
+.gm_multi_level_results <- function(x) {
+    out <- .gm_populated_joint_slots(x)
+    if (length(x@cell_ID) > 0L || length(x@feat_ID) > 0L) {
+        out <- c(out, "subset")
+    }
+    out
 }
 
 
@@ -3204,7 +3171,8 @@ setMethod("getFeatureMetadata", "giottoMulti", function(gobject,
         "[gmulti %s] `%s` is not accepted: a giottoMulti setter writes at ",
         "the multi level only, so there is no per-sample write target. To ",
         "change one sample, edit that child and put it back with ",
-        "mg[[\"<sample>\"]] <- ."),
+        "mg[[\"<sample>\"]] <- . (possible until the multi holds joint ",
+        "results or a subset)."),
         site, bad[[1L]]), call. = FALSE)
 }
 
@@ -3218,7 +3186,8 @@ setMethod("getFeatureMetadata", "giottoMulti", function(gobject,
         "[gmulti %s] a giottoMulti has no multi-level slot for %s, ",
         "deliberately: each one belongs to exactly one sample, so holding ",
         "it here would make its owning sample a `sample::` prefix rather ",
-        "than where it lives. Write into the child and put the child back:",
+        "than where it lives. Write into the child and put the child back ",
+        "(possible until the multi holds joint results or a subset):",
         "\n  g <- mg[[\"<sample>\"]]",
         "\n  g <- %s(g, x, ...)",
         "\n  mg[[\"<sample>\"]] <- g"),

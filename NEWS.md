@@ -5,9 +5,11 @@
 - `subset()` on a `giottoMulti` applies a predicate without `view =`, which
   it used to ignore. It is evaluated once, and the surviving cells are kept
   as a fixed set; a selection that follows the data belongs on a view.
-- A multi's subset now holds on extraction: `mg[["a"]]` returns the child
-  narrowed to it (`mg[["a", raw = TRUE]]` for the child as contributed), and
-  `mg[i]` keeps it for the samples kept instead of clearing it.
+- `mg[i]` keeps a multi's subset for the samples kept instead of clearing it.
+  `mg[["a"]]` returns the child as stored.
+- `mg[["a"]] <- g` adds or replaces a child only while the multi holds no
+  joint results and no subset. It used to silently clear the subset, and only
+  warned when a new sample was missing from joint results.
 - A cell subset on a multi applies to one spat_unit (`spat_unit =`, default
   the active one), so spat_units with other cell IDs are no longer emptied.
   Samples left with no cells stay in the multi with their points and images,

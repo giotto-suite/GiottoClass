@@ -343,9 +343,9 @@ test_that("`names<-` rewrites joint network vertex prefixes", {
     expect_identical(length(after), length(before))
 })
 
-test_that("adding a sample warns that the joint network no longer covers it", {
+test_that("a joint network blocks adding a sample it would not cover", {
     mg <- .netfix_joint(.netfix_multi())
-    expect_warning(mg[["c"]] <- .netfix_giotto(), "spatial_network")
+    expect_error(mg[["c"]] <- .netfix_giotto(), "spatial_network")
 })
 
 test_that("list_spatial_networks refuses a giottoMulti", {

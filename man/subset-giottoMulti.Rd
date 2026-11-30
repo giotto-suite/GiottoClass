@@ -63,10 +63,12 @@ selection that follows the data, record it on a view with \verb{view = }.
 
 The narrowing applies to one spat_unit (\code{spat_unit}, default the active
 one); other spat_units are left as they are. Children (\verb{@objects}) are
-never modified: reads, including \code{mg[["a"]]}, apply the narrowing on the
-way out. Points and images are raw content and are not removed by a cell
-subset. A sample left with no cells stays in the multi and is reported;
-drop it explicitly with \code{mg[...]}.
+never modified: reads through the multi apply the narrowing on the way out,
+while \code{mg[["a"]]} returns the child as stored. Once a multi is subset, its
+children can no longer be replaced with \verb{mg[["a"]] <- }. Points and images
+are raw content and are not removed by a cell subset. A sample left with no
+cells stays in the multi and is reported; drop it explicitly with
+\code{mg[...]}.
 
 Subset returns a new \code{giottoMulti}; R copy-on-modify means the original is
 untouched and acts as the "widen back" handle.
