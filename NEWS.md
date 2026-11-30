@@ -15,6 +15,13 @@
   Samples left with no cells stay in the multi with their points and images,
   are named in a message and shown as `0 / n cells`, and are skipped by
   cell-keyed reads.
+- A `giottoMulti` stores its default spat_unit and feat_type in its
+  instructions, as a giotto object does, and every read uses them; before,
+  `activeSpatUnit(mg) <-` was ignored by most getters. The default is set when
+  the multi is built and re-checked when its samples or mapping change: the
+  one every sample carries, or the one every sample already uses, or
+  `cell` / `rna`. When none applies it warns, and calls that need the default
+  fail until one is set with `activeSpatUnit()` / `activeFeatType()`.
 
 # GiottoClass 0.8.0
 

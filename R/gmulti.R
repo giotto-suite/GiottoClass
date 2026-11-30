@@ -268,7 +268,8 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
     # naming a departed child is caught at resolution instead, where the
     # error can name the missing member.
     cur_sig <- .gm_compute_sig(.Object@objects)
-    if (!identical(cur_sig, .Object@id_sig)) {
+    children_changed <- !identical(cur_sig, .Object@id_sig)
+    if (children_changed) {
         .Object@id_map$cells <- .gm_build_cell_idmap(.Object@objects)
         .Object@id_map$feats <- .gm_build_feat_idmap(.Object@objects)
         .Object@id_sig <- cur_sig
@@ -295,6 +296,8 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
         .Object@mapping <- .gm_seed_new_samples(.Object)
     }
 
+    if (children_changed) .Object <- .gm_seed_active_defaults(.Object)
+
     .Object
 })
 
@@ -315,6 +318,12 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
 #'   no child carries a source, the multi is in-memory. When supplied,
 #'   must be the same backend class as any source the children carry.
 #'
+#' @details
+#' The multi's default spat_unit and feat_type are set here and stored in its
+#' instructions (see [activeSpatUnit()]): the one every sample carries; when
+#' several are, the one every sample already uses, else `cell` / `rna`. When
+#' none applies, building warns and calls that need a default fail until one
+#' is set.
 #' @returns `giottoMulti`
 #' @examples
 #' \dontrun{
@@ -556,8 +565,9 @@ setMethod("show", "giottoMulti", function(object) {
     # kept / total per child under the default spat_unit's narrowing, so a
     # sample a subset emptied reads as 0 rather than as its full count
     kept <- if (length(object@cell_ID) > 0L) {
-        .gm_cells_by_sample(object,
-            .gm_resolve_axis(object, "spat_unit", NULL)$handle)
+        su <- tryCatch(.gm_resolve_axis(object, "spat_unit", NULL)$handle,
+            error = function(e) NULL)
+        if (!is.null(su)) .gm_cells_by_sample(object, su)
     }
     for (nm in nms) {
         g <- object@objects[[nm]]
@@ -618,18 +628,29 @@ setMethod("show", "giottoMulti", function(object) {
     # mapping: which handles federate across children, per axis. One line
     # per axis listing the gmulti-level handles and the number of
     # participating (non-NA) samples.
-    fmt_axis <- function(axis_list) {
+    # The active handle is marked; its count says how many samples a read
+    # through it reaches. With none, say so rather than erroring.
+    fmt_axis <- function(axis_list, active) {
         if (length(axis_list) == 0L) return(NULL)
         entries <- vapply(names(axis_list), function(h) {
-            sprintf("%s (%d)", h, sum(!is.na(axis_list[[h]])))
+            n <- sum(!is.na(axis_list[[h]]))
+            if (identical(h, active)) sprintf("%s (%d, active)", h, n) else
+                sprintf("%s (%d)", h, n)
         }, character(1L))
         paste(entries, collapse = ", ")
     }
     for (axis in c("spat_unit", "feat_type", "values")) {
-        line <- fmt_axis(object@mapping[[axis]])
-        if (!is.null(line)) {
-            cat(sprintf("  %s: %s\n", axis, line))
+        active <- if (axis != "values") {
+            tryCatch(.gm_resolve_axis(object, axis, NULL)$handle,
+                error = function(e) NA_character_)
         }
+        line <- fmt_axis(object@mapping[[axis]], active)
+        if (is.null(line)) next
+        if (isTRUE(is.na(active))) {
+            line <- sprintf("%s; no default, see %s()", line,
+                if (axis == "spat_unit") "activeSpatUnit" else "activeFeatType")
+        }
+        cat(sprintf("  %s: %s\n", axis, line))
     }
 
     invisible(NULL)
@@ -1615,12 +1636,17 @@ setMethod(
 # whole multi, and every call for the others is silently routed to a handle
 # they may not carry. That works only because typical use is homogeneous.
 #
-# Combined instead: prefer a handle every current child participates in.
-# Absent one, a single declared handle is still unambiguous (its NAs are
-# declared skips). Several handles and no shared one is a genuine
-# disagreement, and any pick misroutes someone -- so it is an error naming
-# who carries what, the same discipline the `values` axis already applies
-# when no "raw" handle exists.
+# Combined instead, in this order:
+#   1. the one handle every current child participates in;
+#   2. several such handles: the one every child already defaults to on its
+#      own, since that is what each sample would use alone;
+#   3. children that disagree: the suite's convention (`cell` / `rna`), when
+#      every child carries it -- a name never outranks a choice someone made;
+#   4. no shared handle: a single declared handle is still unambiguous (its
+#      NAs are declared skips).
+# Anything else is a genuine disagreement, and any pick misroutes someone or
+# chooses a meaning for them -- so it is an error naming who carries what.
+# The multi's own instruction outranks all of this (`.gm_active_default()`).
 #' @noRd
 .gm_combined_default <- function(gobject, axis, axis_map) {
     present <- names(gobject@objects)
@@ -1629,23 +1655,99 @@ setMethod(
         length(entry) == length(present) && !anyNA(entry)
     }
 
-    universal <- Filter(participates, axis_map)
-    if (length(universal) > 0L) return(names(universal)[[1L]])
+    universal <- names(Filter(participates, axis_map))
+    if (length(universal) == 1L) return(universal)
+    if (length(universal) > 1L) {
+        agreed <- unique(vapply(present, function(s) {
+            own <- .gm_child_default(gobject@objects[[s]], axis)
+            hit <- universal[vapply(universal, function(h) {
+                identical(unname(axis_map[[h]][s]), own)
+            }, logical(1L))]
+            if (length(hit) == 1L) hit else NA_character_
+        }, character(1L)))
+        if (length(agreed) == 1L && !is.na(agreed)) return(agreed)
+        convention <- switch(axis, spat_unit = "cell", feat_type = "rna")
+        if (isTRUE(convention %in% universal)) return(convention)
+        stop(.gm_no_default_msg(gobject, axis, axis_map[universal],
+            "every child carries several, and they default to different ones"),
+            call. = FALSE)
+    }
     if (length(axis_map) == 1L) return(names(axis_map)[[1L]])
+    stop(.gm_no_default_msg(gobject, axis, axis_map,
+        "the children do not share one"), call. = FALSE)
+}
 
+# A child's own default for one axis, as its own name.
+#' @noRd
+.gm_child_default <- function(g, axis) {
+    out <- tryCatch(suppressWarnings(switch(axis,
+        spat_unit = set_default_spat_unit(g),
+        feat_type = set_default_feat_type(g))), error = function(e) NULL)
+    if (length(out) == 0L) NA_character_ else as.character(out[[1L]])
+}
+
+#' @noRd
+.gm_no_default_msg <- function(gobject, axis, axis_map, why) {
+    present <- names(gobject@objects)
     carriers <- vapply(names(axis_map), function(h) {
         entry <- axis_map[[h]]
         entry <- entry[names(entry) %in% present]
         paste(names(entry)[!is.na(entry)], collapse = "/")
     }, character(1L))
-    stop(sprintf(paste0(
-        "[gmulti] no default %s: the children do not share one. Declared ",
-        "handles and who carries them -- %s. Pass %s explicitly, or set an ",
-        "active default with instructions()."),
-        axis,
+    setter <- switch(axis, spat_unit = "activeSpatUnit",
+        feat_type = "activeFeatType")
+    sprintf(paste0(
+        "[gmulti] no default %s: %s. Declared handles and who carries them ",
+        "-- %s. Set one with %s(mg) <- \"<name>\", or pass `%s =` ",
+        "explicitly."),
+        axis, why,
         paste(sprintf("'%s' (%s)", names(carriers), carriers),
             collapse = ", "),
-        axis), call. = FALSE)
+        setter, axis)
+}
+
+# The multi's own active spat_unit / feat_type instruction, or NULL. It wins
+# over every derived default, as on a giotto object.
+#' @noRd
+.gm_active_default <- function(gobject, axis) {
+    key <- paste0("active_", axis)
+    instrs <- gobject@instructions
+    if (is.null(instrs)) return(NULL)
+    val <- tryCatch(instrs[[key]], error = function(e) NULL)
+    if (length(val) == 0L || is.na(val[[1L]])) return(NULL)
+    as.character(val[[1L]])
+}
+
+# Seed the multi's active spat_unit / feat_type from the rule above, as a
+# giotto object has them from creation, so the default is stored and stops
+# moving with whatever the children hold at each call. Runs when the set of
+# children or the mapping changes. A stored value is kept while it is still a
+# declared handle some child carries, whoever set it; otherwise it is
+# replaced. When no default can be derived nothing is seeded and it warns, so
+# a multi can still be built and extended -- calls that need the default fail
+# until one is set.
+#' @noRd
+.gm_seed_active_defaults <- function(x) {
+    if (is.null(x@instructions) || length(x@objects) == 0L) return(x)
+    for (axis in c("spat_unit", "feat_type")) {
+        key <- paste0("active_", axis)
+        axis_map <- x@mapping[[axis]] %||% list()
+        cur <- .gm_active_default(x, axis)
+        # still declared, and carried by some current child
+        carried <- !is.null(cur) && cur %in% names(axis_map) &&
+            any(!is.na(axis_map[[cur]][names(x@objects)]))
+        if (carried) next
+        if (!is.null(cur)) x@instructions[[key]] <- NULL
+        if (length(axis_map) == 0L) next
+        val <- tryCatch(.gm_combined_default(x, axis, axis_map),
+            error = function(e) e)
+        if (inherits(val, "error")) {
+            warning(conditionMessage(val), call. = FALSE)
+            next
+        }
+        x@instructions[[key]] <- val
+    }
+    x
 }
 
 # As above, but `NULL` when the axis is undeclared rather than an error.
@@ -1679,7 +1781,8 @@ setMethod(
                     "). Specify one explicitly.", call. = FALSE)
             }
         } else {
-            .gm_combined_default(gobject, axis, axis_map)
+            .gm_active_default(gobject, axis) %||%
+                .gm_combined_default(gobject, axis, axis_map)
         }
     }
 
@@ -2337,13 +2440,14 @@ setMethod("gmultiMapping<-", "giottoMulti",
             # Full replacement.
             if (is.null(value)) {
                 x@mapping <- .gm_discover_mapping(x@objects)
-                return(.gm_invalidate_joint_for_mapping_change(x, old = NULL))
+                return(.gm_seed_active_defaults(
+                    .gm_invalidate_joint_for_mapping_change(x, old = NULL)))
             }
             new_mapping <- .gm_validate_mapping(value, x@objects)
             .gm_assert_no_participation_expansion(x, old_mapping, new_mapping)
             x@mapping <- new_mapping
-            return(.gm_invalidate_joint_for_mapping_change(x,
-                old = old_mapping))
+            return(.gm_seed_active_defaults(
+                .gm_invalidate_joint_for_mapping_change(x, old = old_mapping)))
         }
 
         # Axis-scoped or entry-scoped replacement: build the candidate
@@ -2377,7 +2481,9 @@ setMethod("gmultiMapping<-", "giottoMulti",
         new_mapping <- .gm_validate_mapping(candidate, x@objects)
         .gm_assert_no_participation_expansion(x, old_mapping, new_mapping)
         x@mapping <- new_mapping
-        .gm_invalidate_joint_for_mapping_change(x, old = old_mapping)
+        # the default is derived from the mapping, so re-check it here too
+        .gm_seed_active_defaults(
+            .gm_invalidate_joint_for_mapping_change(x, old = old_mapping))
     }
 )
 

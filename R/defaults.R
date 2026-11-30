@@ -30,7 +30,10 @@ set_default_spat_unit <- function(gobject,
     spat_unit <- try(instructions(gobject, "active_spat_unit"), silent = TRUE)
 
     if (inherits(spat_unit, "try-error")) {
-        if (!is.null(gobject@expression) && length(gobject@expression) > 0L) {
+        # A multi takes its default from @mapping, never from whichever joint
+        # result happens to exist (see `.gm_combined_default()`).
+        if (!inherits(gobject, "giottoMulti") &&
+            !is.null(gobject@expression) && length(gobject@expression) > 0L) {
             spat_unit <- names(gobject@expression)[[1L]]
         } else if (inherits(gobject, "giottoMulti")) {
             # giottoMulti has no @spatial_info. Prefer the mapping's
@@ -91,7 +94,9 @@ set_default_feat_type <- function(gobject,
     feat_type <- try(instructions(gobject, "active_feat_type"), silent = TRUE)
 
     if (inherits(feat_type, "try-error")) {
-        if (!is.null(gobject@expression) && length(gobject@expression) > 0L) {
+        # as for spat_unit: a multi's default comes from @mapping
+        if (!inherits(gobject, "giottoMulti") &&
+            !is.null(gobject@expression) && length(gobject@expression) > 0L) {
             feat_type <- names(gobject@expression[[spat_unit]])[[1L]]
             if (is.null(feat_type)) {
                 warning(wrap_txt("No existing feat_types to default to in given

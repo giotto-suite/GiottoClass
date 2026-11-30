@@ -25,6 +25,13 @@ Container for multiple \code{giotto} objects analyzed in a shared
 expression space. Each child keeps its own spatial information; shared
 analyses (joint dim reduction, NN graphs, clustering) live on the parent.
 }
+\details{
+The multi's default spat_unit and feat_type are set here and stored in its
+instructions (see \code{\link[=activeSpatUnit]{activeSpatUnit()}}): the one every sample carries; when
+several are, the one every sample already uses, else \code{cell} / \code{rna}. When
+none applies, building warns and calls that need a default fail until one
+is set.
+}
 \examples{
 \dontrun{
 g1 <- GiottoData::loadGiottoMini("visium")

@@ -1052,7 +1052,7 @@ test_that("show(mg) surfaces children, mapping and joint slots", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     out <- paste(capture.output(show(mg)), collapse = "\n")
     expect_match(out, "2 child object")
-    expect_match(out, "spat_unit: cell \\(2\\)")
+    expect_match(out, "spat_unit: cell \\(2, active\\)")
     expect_match(out, "values: raw \\(2\\)")
     e <- getExpression(mg)
     mg <- setExpression(mg, e, name = "raw", verbose = FALSE)
@@ -1218,19 +1218,53 @@ test_that("a space step expands its group at record time", {
     setExpression(createGiottoObject(verbose = FALSE), e, verbose = FALSE)
 }
 
-test_that("a shared spat_unit is the combined default", {
+test_that("a shared spat_unit is the combined default, seeded at creation", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     expect_identical(set_default_spat_unit(mg), "cell")
     expect_identical(.gm_resolve_axis(mg, "spat_unit", NULL)$handle, "cell")
+    # stored, as on a giotto object
+    expect_identical(activeSpatUnit(mg), "cell")
+    expect_identical(activeFeatType(mg), "rna")
+})
+
+test_that("the multi's instruction wins on every default path", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    gmultiMapping(mg, "spat_unit", "other") <- c(a = "cell", b = "cell")
+    activeSpatUnit(mg) <- "other"
+    expect_identical(set_default_spat_unit(mg), "other")
+    expect_identical(.gm_resolve_axis(mg, "spat_unit", NULL)$handle, "other")
+})
+
+# both children carry `cell` and `nuc`; `own` is what each defaults to alone
+.mk_two_units <- function(own = "cell") {
+    g <- .mk_minimal(5, 4)
+    e <- getExpression(g, output = "exprObj")
+    spatUnit(e) <- "nuc"
+    g <- setExpression(g, e, verbose = FALSE)
+    activeSpatUnit(g) <- own
+    g
+}
+
+test_that("several shared spat_units: the children's own default, then `cell`", {
+    mg <- createGiottoMulti(list(a = .mk_two_units("nuc"),
+        b = .mk_two_units("nuc")))
+    expect_identical(activeSpatUnit(mg), "nuc")
+    # children disagree: the suite convention, which both carry
+    mg <- createGiottoMulti(list(a = .mk_two_units("nuc"),
+        b = .mk_two_units("cell")))
+    expect_identical(activeSpatUnit(mg), "cell")
 })
 
 test_that("children that disagree on spat_unit have no default, loudly", {
     # @mapping unions child handles, so the axis map is not a set of
     # synonyms. Taking the first declared handle would answer 'cell' here
     # and route sample b -- which has no 'cell' -- to it.
-    mg <- createGiottoMulti(list(
+    # Built anyway, with a warning, so samples can still be added.
+    expect_warning(mg <- createGiottoMulti(list(
         a = .mk_unit(5, 4, "cell"), b = .mk_unit(3, 4, "nucleus")
-    ))
+    )), "no default spat_unit")
+    expect_null(activeSpatUnit(mg))
+    expect_output(show(mg), "no default, see activeSpatUnit")
     expect_identical(names(mg@mapping$spat_unit), c("cell", "nucleus"))
     expect_error(set_default_spat_unit(mg), "do not share one")
     expect_error(.gm_resolve_axis(mg, "spat_unit", NULL), "do not share one")
@@ -1240,22 +1274,37 @@ test_that("children that disagree on spat_unit have no default, loudly", {
 })
 
 test_that("an explicit handle still resolves on a heterogeneous multi", {
-    mg <- createGiottoMulti(list(
+    mg <- suppressWarnings(createGiottoMulti(list(
         a = .mk_unit(5, 4, "cell"), b = .mk_unit(3, 4, "nucleus")
-    ))
+    )))
     # Only the default is ambiguous. Naming one is not.
     expect_identical(set_default_spat_unit(mg, spat_unit = "nucleus"), "nucleus")
     expect_identical(.gm_resolve_axis(mg, "spat_unit", "cell")$map, c(a = "cell"))
 })
 
 test_that("a handle every child shares wins over one only some carry", {
-    mg <- createGiottoMulti(list(
+    mg <- suppressWarnings(createGiottoMulti(list(
         a = .mk_unit(5, 4, "cell"), b = .mk_unit(3, 4, "nucleus")
-    ))
+    )))
     # Declare a handle both participate in; it outranks 'cell', which is
     # first in discovery order but covers only `a`.
     gmultiMapping(mg, "spat_unit", "shared") <- c(a = "cell", b = "nucleus")
     expect_identical(.gm_resolve_axis(mg, "spat_unit", NULL)$handle, "shared")
+    # fixing the mapping is enough: the default is now seeded
+    expect_identical(activeSpatUnit(mg), "shared")
+})
+
+test_that("a stored default is kept while declared, replaced when not", {
+    mg <- createGiottoMulti(list(a = .mk_two_units(), b = .mk_minimal(3, 4)))
+    expect_identical(activeSpatUnit(mg), "cell")
+    activeSpatUnit(mg) <- "nuc"
+    # adding a sample keeps a chosen default that is still declared
+    mg[["c"]] <- .mk_minimal(2, 4)
+    expect_identical(activeSpatUnit(mg), "nuc")
+    expect_output(show(mg), "nuc \\(1, active\\)")
+    # dropping the only sample that carries it re-derives one
+    mg <- mg[c("b", "c")]
+    expect_identical(activeSpatUnit(mg), "cell")
 })
 
 test_that("a single declared handle stays the default despite NA skips", {
@@ -1286,6 +1335,8 @@ test_that("instructions read and write on the multi, not its children", {
 
 test_that("an unset active spat_unit still defaults through the mapping", {
     mg <- createGiottoMulti(list(a = .mk_minimal(3, 4), b = .mk_minimal(3, 4)))
+    # a multi built before defaults were seeded has none stored
+    mg@instructions[["active_spat_unit"]] <- NULL
     expect_null(activeSpatUnit(mg))
     expect_identical(set_default_spat_unit(mg), "cell")
 
