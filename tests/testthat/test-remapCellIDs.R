@@ -28,7 +28,7 @@ test_that("character IDs gain the prefix", {
     expect_identical(remapCellIDs(character(), prefix = "a"), character())
 })
 
-test_that("data.table payloads are rewritten without touching the child", {
+test_that("data.tables are rewritten without touching the child", {
     g <- .mk_remap_giotto()
     sl <- getSpatialLocations(g, output = "spatLocsObj")
     before <- data.table::copy(sl[])
@@ -37,7 +37,7 @@ test_that("data.table payloads are rewritten without touching the child", {
     expect_s4_class(out, "spatLocsObj")
     expect_identical(out[]$cell_ID, c("a::c1", "a::c2", "a::c3"))
     expect_identical(out[]$sdimx, before$sdimx)
-    # the payload is shared with the object it came from, so it must be copied
+    # the table is shared with the object it came from, so it must be copied
     expect_identical(sl[]$cell_ID, before$cell_ID)
     expect_identical(spatIDs(g), c("c1", "c2", "c3"))
 
@@ -47,7 +47,7 @@ test_that("data.table payloads are rewritten without touching the child", {
     expect_identical(spatIDs(cm), c("c1", "c2", "c3"))
 })
 
-test_that("matrix payloads remap the cell axis only", {
+test_that("matrices remap the cell axis only", {
     g <- .mk_remap_giotto()
     e <- remapCellIDs(getExpression(g, output = "exprObj"), prefix = "a")
     expect_identical(colnames(e[]), c("a::c1", "a::c2", "a::c3"))
@@ -71,7 +71,7 @@ test_that("a spatial network remaps both the filtered and unfiltered graph", {
     expect_identical(igraph::ecount(sn@unfiltered), 3)
 })
 
-test_that("an empty payload slot stays empty", {
+test_that("an empty slot stays empty", {
     sn <- .mk_remap_net()
     sn@unfiltered <- NULL
     expect_null(remapCellIDs(sn, prefix = "a")@unfiltered)

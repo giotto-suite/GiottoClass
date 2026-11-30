@@ -20,60 +20,61 @@
 \alias{remapCellIDs,spatialNetworkObj,igraph-method}
 \title{Namespace cell IDs}
 \usage{
-\S4method{remapCellIDs}{character,missing}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{character,missing}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{ANY,NULL}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{ANY,NULL}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{spatLocsObj,missing}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{spatLocsObj,missing}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{cellMetaObj,missing}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{cellMetaObj,missing}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{spatEnrObj,missing}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{spatEnrObj,missing}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{exprObj,missing}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{exprObj,missing}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{dimObj,missing}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{dimObj,missing}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{nnNetObj,missing}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{nnNetObj,missing}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{spatialNetworkObj,missing}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{spatialNetworkObj,missing}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{spatLocsObj,data.table}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{spatLocsObj,data.table}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{cellMetaObj,data.table}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{cellMetaObj,data.table}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{spatEnrObj,data.table}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{spatEnrObj,data.table}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{exprObj,allMatrix}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{exprObj,allMatrix}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{dimObj,allMatrix}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{dimObj,allMatrix}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{nnNetObj,igraph}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{nnNetObj,igraph}(x, y, prefix, ...)
 
-\S4method{remapCellIDs}{spatialNetworkObj,igraph}(x, payload, prefix, ...)
+\S4method{remapCellIDs}{spatialNetworkObj,igraph}(x, y, prefix, ...)
 }
 \arguments{
 \item{x}{subobject, or a character vector of cell IDs}
 
-\item{payload}{payload held by \code{x}. Omit to remap all of \code{x}'s payloads}
+\item{y}{data held by \code{x}, such as a matrix, \code{data.table} or \code{igraph}.
+Omit to remap everything \code{x} holds}
 
 \item{prefix}{character. The sample name. Must not contain \code{::}}
 
 \item{...}{additional params to pass}
 }
 \value{
-\code{x} (or \code{payload}, when given) with namespaced cell IDs
+\code{x} (or \code{y}, when given) with namespaced cell IDs
 }
 \description{
-Prefix the cell IDs of a subobject, payload, or ID vector with a sample
+Prefix the cell IDs of a subobject, its data, or an ID vector with a sample
 name, giving the \code{sample::cell_ID} form that everything read through a
 \code{giottoMulti} carries. Only adds a prefix: a child's own IDs are reached
 through the child, never by stripping.
 
-Called with only \code{x}, a subobject remaps each payload it holds. Called
-with \code{x} and \code{payload}, the subobject class says where the payload keeps
-its IDs. In-memory payloads are rewritten. Disk-backed payloads record
-the prefix and apply it when read.
+Called with only \code{x}, a subobject remaps each piece of data it holds.
+Called with \code{x} and \code{y}, the subobject class says where \code{y} keeps its
+IDs. In-memory data is rewritten. Disk-backed data records the prefix and
+applies it when read.
 }
 \examples{
 remapCellIDs(c("c1", "c2"), prefix = "a")

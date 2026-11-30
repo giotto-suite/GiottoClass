@@ -12,7 +12,7 @@ setGeneric("featIDs", function(x, ...) standardGeneric("featIDs"))
 # `prefix` is checked here, once for every method, including the store
 # methods other packages register.
 setGeneric("remapCellIDs",
-    function(x, payload, prefix, ...) {
+    function(x, y, prefix, ...) {
         if (missing(prefix)) {
             stop("[remapCellIDs] `prefix` is required", call. = FALSE)
         }
@@ -23,7 +23,7 @@ setGeneric("remapCellIDs",
         }
         standardGeneric("remapCellIDs")
     },
-    signature = c("x", "payload")
+    signature = c("x", "y")
 )
 
 ## instructions ####
