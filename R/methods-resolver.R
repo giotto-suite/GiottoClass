@@ -184,6 +184,12 @@ print.viewKeep <- function(x, ...) {
 #' the inherited method with `callNextMethod()` and add its form to the
 #' result.
 #'
+#' When `ids` is given the set has already been decided and the view is not
+#' evaluated: the method only wraps `ids` in its forms. A `giottoMulti`
+#' evaluates its view once, against itself, and hands each child its share
+#' this way, since a child cannot see the multi's joint columns or its
+#' subset.
+#'
 #' @param coordinator a [viewCoordinator-class]-inheriting object
 #' @param gobject the `giotto` / `giottoMulti` the view is evaluated against
 #' @param view a [giottoView], or `NULL`
@@ -191,6 +197,8 @@ print.viewKeep <- function(x, ...) {
 #'   uses the active one.
 #' @param feat_type the feat_type whose metadata a filter's columns are read
 #'   from. `NULL` uses the active one.
+#' @param ids character. The surviving cell_IDs, when already decided. `NULL`
+#'   evaluates the view
 #' @param ... reserved for backend-specific args
 #' @returns a `viewKeep`, or `NULL` when the view narrows nothing
 #' @keywords internal
@@ -203,9 +211,11 @@ setGeneric("resolveKeep",
 #' @export
 setMethod("resolveKeep", signature(coordinator = "dataTableCoordinator"),
     function(coordinator, gobject, view, spat_unit = NULL, feat_type = NULL,
-             ...) {
-        ids <- .surviving_cell_ids(gobject, view, spat_unit = spat_unit,
-            feat_type = feat_type)
+             ids = NULL, ...) {
+        if (is.null(ids)) {
+            ids <- .surviving_cell_ids(gobject, view, spat_unit = spat_unit,
+                feat_type = feat_type)
+        }
         if (is.null(ids)) return(NULL)
         structure(list2env(list(vector = ids), parent = emptyenv()),
             class = "viewKeep")
@@ -600,13 +610,25 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
 # Per-call resolver cache holding the op's one `keep` as a promise: computed
 # at most once, and not at all if no leaf reads it. An environment because
 # the deprecated `resolveSubobject` path forwards it as `.cache`.
+# `ids`: `NA` evaluates the view; `NULL` (nothing narrows) or a character
+# vector is a set already decided by the caller, which the coordinator wraps.
 #' @keywords internal
 #' @noRd
 .new_resolver_cache <- function(gobject, view, coordinator,
-                                spat_unit = NULL, feat_type = NULL) {
+                                spat_unit = NULL, feat_type = NULL,
+                                ids = NA) {
     cache <- new.env(parent = emptyenv())
-    delayedAssign("keep", resolveKeep(coordinator, gobject, view,
-        spat_unit = spat_unit, feat_type = feat_type), assign.env = cache)
+    if (is.null(ids)) {
+        assign("keep", NULL, envir = cache)
+    } else if (identical(ids, NA)) {
+        delayedAssign("keep", resolveKeep(coordinator, gobject, view,
+            spat_unit = spat_unit, feat_type = feat_type),
+            assign.env = cache)
+    } else {
+        delayedAssign("keep", resolveKeep(coordinator, gobject, view,
+            spat_unit = spat_unit, feat_type = feat_type, ids = ids),
+            assign.env = cache)
+    }
     cache
 }
 

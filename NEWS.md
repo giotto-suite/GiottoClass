@@ -1,3 +1,16 @@
+# GiottoClass 0.8.3
+
+## bug fixes
+- `resolveRecipe()` on a `giottoMulti` evaluates the view once, on the multi,
+  and narrows each sample to its share, as the multi's getters do. A view
+  filtering on a joint-only metadata column no longer fails, and the multi's
+  subset now reaches the samples, also with no view given.
+
+## changes
+- `resolveKeep()` takes `ids =`, a cell set already decided, which the
+  coordinator wraps instead of evaluating the view. Coordinators in other
+  packages should honour it.
+
 # GiottoClass 0.8.2
 
 ## changes

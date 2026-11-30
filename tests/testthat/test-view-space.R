@@ -1347,6 +1347,42 @@ test_that("resolve on giottoMulti narrows joint shared slots", {
     expect_equal(ncol(getExpression(out, output = "matrix")), n_target)
 })
 
+# A multi's view is evaluated once, against the multi, and each child gets its
+# share: a child alone cannot see the joint columns or the multi's subset.
+.n_cells_resolved <- function(out) {
+    vapply(out@objects, function(g) {
+        nrow(getSpatialLocations(g, output = "data.table"))
+    }, integer(1L))
+}
+
+test_that("resolve on giottoMulti narrows children by a joint-only column", {
+    mg <- .fixture_gmulti()
+    ids <- spatIDs(mg)
+    mg <- addCellMetadata(mg, by_column = TRUE, column_cell_ID = "cell_ID",
+        new_metadata = data.frame(cell_ID = ids,
+            grp = rep(1:2, length.out = length(ids))))
+    # the column lives only at the multi level
+    expect_false("grp" %in% names(pDataDT(mg@objects$a)))
+    mg <- subset(mg, grp == 1, view = "g1")
+    out <- resolveRecipe(mg, view = "g1")
+    keep <- ids[rep(1:2, length.out = length(ids)) == 1]
+    expect_equal(sum(.n_cells_resolved(out)), length(keep))
+    expect_equal(nrow(pDataDT(out)), length(keep))
+})
+
+test_that("resolve on giottoMulti carries the frozen subset to the children", {
+    mg <- .fixture_gmulti()
+    first <- head(spatIDs(mg, object = "a"), 10L)
+    mg <- suppressMessages(subset(mg, cells = first))
+    # a view that only picks samples still sees the subset
+    mg <- subset(mg, samples = c("a", "b"), view = "both")
+    out <- resolveRecipe(mg, view = "both")
+    expect_equal(unname(.n_cells_resolved(out)), c(10L, 0L))
+    # and so does a resolve with no view at all
+    out <- resolveRecipe(mg)
+    expect_equal(unname(.n_cells_resolved(out)), c(10L, 0L))
+})
+
 test_that("resolve via slotted view name dispatches on multi", {
     mg <- .fixture_gmulti()
     mg <- subset(mg, samples = "a", view = "x")

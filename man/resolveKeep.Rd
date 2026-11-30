@@ -16,6 +16,7 @@ resolveKeep(coordinator, gobject, view, ...)
   view,
   spat_unit = NULL,
   feat_type = NULL,
+  ids = NULL,
   ...
 )
 }
@@ -35,6 +36,9 @@ uses the active one.}
 
 \item{feat_type}{the feat_type whose metadata a filter's columns are read
 from. \code{NULL} uses the active one.}
+
+\item{ids}{character. The surviving cell_IDs, when already decided. \code{NULL}
+evaluates the view}
 }
 \value{
 a \code{viewKeep}, or \code{NULL} when the view narrows nothing
@@ -61,5 +65,11 @@ read, as well as its own. A coordinator that computes its own form can
 derive the inherited ones from it; one that has no faster path can call
 the inherited method with \code{callNextMethod()} and add its form to the
 result.
+
+When \code{ids} is given the set has already been decided and the view is not
+evaluated: the method only wraps \code{ids} in its forms. A \code{giottoMulti}
+evaluates its view once, against itself, and hands each child its share
+this way, since a child cannot see the multi's joint columns or its
+subset.
 }
 \keyword{internal}
