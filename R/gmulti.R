@@ -268,7 +268,8 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
     # naming a departed child is caught at resolution instead, where the
     # error can name the missing member.
     cur_sig <- .gm_compute_sig(.Object@objects)
-    if (!identical(cur_sig, .Object@id_sig)) {
+    children_changed <- !identical(cur_sig, .Object@id_sig)
+    if (children_changed) {
         .Object@id_map$cells <- .gm_build_cell_idmap(.Object@objects)
         .Object@id_map$feats <- .gm_build_feat_idmap(.Object@objects)
         .Object@id_sig <- cur_sig
@@ -295,6 +296,8 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
         .Object@mapping <- .gm_seed_new_samples(.Object)
     }
 
+    if (children_changed) .Object <- .gm_seed_active_defaults(.Object)
+
     .Object
 })
 
@@ -315,6 +318,12 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
 #'   no child carries a source, the multi is in-memory. When supplied,
 #'   must be the same backend class as any source the children carry.
 #'
+#' @details
+#' The multi's default spat_unit and feat_type are set here and stored in its
+#' instructions (see [activeSpatUnit()]): the one every sample carries; when
+#' several are, the one every sample already uses, else `cell` / `rna`. When
+#' none applies, building warns and calls that need a default fail until one
+#' is set.
 #' @returns `giottoMulti`
 #' @examples
 #' \dontrun{
@@ -364,9 +373,16 @@ setMethod("length", "giottoMulti", function(x) length(x@objects))
 # `[[` on a giottoMulti selects a CHILD, not a slot — unlike `[[` on a
 # `giotto`, which returns slot contents. The two are not interchangeable, and
 # code that walks joint slots must read them off the object directly.
+#
+# The child comes back as stored: no narrowing, no `sample::` prefix, no
+# joint reshaping. `[[` and `[[<-` are how the children themselves are edited;
+# reads that should reflect the multi go through the multi's getters.
 #' @noRd
 setMethod("[[", signature(x = "giottoMulti", i = "ANY", j = "missing"),
-    function(x, i, j, ...) x@objects[[i]])
+    function(x, i, j, ...) {
+        x@objects[[i]]
+    }
+)
 
 #' @noRd
 setReplaceMethod("[[",
@@ -381,27 +397,27 @@ setReplaceMethod("[[",
                 "') <- NULL.", call. = FALSE)
         }
 
-        # Detect populated joint slots BEFORE mutation so we can warn
-        # if the add leaves them incomplete for the new sample's cells.
-        is_new <- !(i %in% names(x@objects))
-        populated_before <- .gm_populated_joint_slots(x)
+        # Children are edited only while nothing at the multi level was
+        # built over them. Views and spaces are re-resolved on every read and
+        # the registry is rebuilt below, so they stay valid; joint results
+        # and the frozen subset would silently go stale.
+        built <- .gm_multi_level_results(x)
+        if (length(built) > 0L) {
+            stop(sprintf(paste0(
+                "[giottoMulti] cannot add or replace child '%s': the multi ",
+                "holds results built over its current children (%s). Edit ",
+                "children before subsetting or computing at the multi level, ",
+                "or start again from them: createGiottoMulti(mg@objects)."),
+                i, paste(built, collapse = ", ")), call. = FALSE)
+        }
 
         x@objects[[i]] <- value
-        # Default: re-initialize so id_map rebuilds, any prior narrowing
-        # (@cell_ID / @feat_ID) clears (structural change invalidates the
-        # surviving-set record), and @mapping auto-seeds the new sample
-        # (plan Q1). Cost is a length-vector signature check on N children
-        # (microseconds). Bulk-add callers can pass `initialize = FALSE`
-        # and run `initialize(mg)` once at the end to amortize.
+        # Default: re-initialize so id_map rebuilds and @mapping auto-seeds
+        # the new sample (plan Q1). Cost is a length-vector signature check on
+        # N children (microseconds). Bulk-add callers can pass
+        # `initialize = FALSE` and run `initialize(mg)` once at the end to
+        # amortize.
         if (isTRUE(initialize)) x <- initialize(x)
-
-        # When adding a NEW sample to a gmulti with already-populated
-        # joint slots, those slots cover only the original samples.
-        # Surface this so the user knows to extend, recompute, or rebuild.
-        if (is_new && length(populated_before) > 0L) {
-            warning(.gm_add_joint_nudge(i, populated_before),
-                call. = FALSE)
-        }
         x
     }
 )
@@ -452,9 +468,30 @@ setMethod("[", signature(x = "giottoMulti", i = "ANY"),
 
         # rebuild id_map for the new child set
         out@id_sig <- list()
-        initialize(out)
+        out <- initialize(out)
+
+        # initialize() clears the narrowing on any population change, but
+        # dropping children is not a new population for the ones kept: their
+        # frozen narrowing still holds, so it is carried over, restricted to
+        # them. Features are not sample-namespaced and carry as they are.
+        if (!is.null(x@cell_ID)) {
+            out@cell_ID <- lapply(x@cell_ID, function(ids) {
+                ids[.gm_sample_of(ids) %in% sel]
+            })
+        }
+        out@feat_ID <- x@feat_ID
+        out
     }
 )
+
+#' The sample part of each global cell ID (before the first separator).
+#' @noRd
+.gm_sample_of <- function(ids) {
+    pos <- regexpr(.gm_id_sep, ids, fixed = TRUE)
+    out <- substr(ids, 1L, pos - 1L)
+    out[pos < 0L] <- NA_character_
+    out
+}
 
 #' @noRd
 setReplaceMethod("names", signature(x = "giottoMulti", value = "character"),
@@ -525,11 +562,20 @@ setMethod("show", "giottoMulti", function(object) {
     # when a child has cells in multiple spat_units.
     nms <- names(object)
     cat(sprintf("  %d child object(s):\n", length(object)))
+    # kept / total per child under the default spat_unit's narrowing, so a
+    # sample a subset emptied reads as 0 rather than as its full count
+    kept <- if (length(object@cell_ID) > 0L) {
+        su <- tryCatch(.gm_resolve_axis(object, "spat_unit", NULL)$handle,
+            error = function(e) NULL)
+        if (!is.null(su)) .gm_cells_by_sample(object, su)
+    }
     for (nm in nms) {
         g <- object@objects[[nm]]
         n_c <- length(tryCatch(spatIDs(g), error = function(e) character()))
         n_f <- length(tryCatch(featIDs(g), error = function(e) character()))
-        cat(sprintf("    %s: %d cells, %d features\n", nm, n_c, n_f))
+        c_txt <- if (is.null(kept)) sprintf("%d cells", n_c) else
+            sprintf("%d / %d cells", length(kept[[nm]]), n_c)
+        cat(sprintf("    %s: %s, %d features\n", nm, c_txt, n_f))
     }
 
     # view: subset filter state — visible / total reflects whether the user
@@ -582,18 +628,29 @@ setMethod("show", "giottoMulti", function(object) {
     # mapping: which handles federate across children, per axis. One line
     # per axis listing the gmulti-level handles and the number of
     # participating (non-NA) samples.
-    fmt_axis <- function(axis_list) {
+    # The active handle is marked; its count says how many samples a read
+    # through it reaches. With none, say so rather than erroring.
+    fmt_axis <- function(axis_list, active) {
         if (length(axis_list) == 0L) return(NULL)
         entries <- vapply(names(axis_list), function(h) {
-            sprintf("%s (%d)", h, sum(!is.na(axis_list[[h]])))
+            n <- sum(!is.na(axis_list[[h]]))
+            if (identical(h, active)) sprintf("%s (%d, active)", h, n) else
+                sprintf("%s (%d)", h, n)
         }, character(1L))
         paste(entries, collapse = ", ")
     }
     for (axis in c("spat_unit", "feat_type", "values")) {
-        line <- fmt_axis(object@mapping[[axis]])
-        if (!is.null(line)) {
-            cat(sprintf("  %s: %s\n", axis, line))
+        active <- if (axis != "values") {
+            tryCatch(.gm_resolve_axis(object, axis, NULL)$handle,
+                error = function(e) NA_character_)
         }
+        line <- fmt_axis(object@mapping[[axis]], active)
+        if (is.null(line)) next
+        if (isTRUE(is.na(active))) {
+            line <- sprintf("%s; no default, see %s()", line,
+                if (axis == "spat_unit") "activeSpatUnit" else "activeFeatType")
+        }
+        cat(sprintf("  %s: %s\n", axis, line))
     }
 
     invisible(NULL)
@@ -605,21 +662,28 @@ setMethod("show", "giottoMulti", function(object) {
 #' @title Subset a giottoMulti
 #' @name subset-giottoMulti
 #' @description
-#' Narrow the joint analysis view of the multi to a subset of global cell IDs
-#' and/or global feature IDs. Eager: the surviving set is recorded on
-#' `@cell_ID` / `@feat_ID` and every populated joint shared slot is trimmed in
-#' place.
+#' Narrow the multi to a subset of its observations (global cell IDs) and/or
+#' features. Eager: the surviving set is frozen on `@cell_ID` / `@feat_ID`,
+#' and every populated joint shared slot is trimmed in place. A predicate is
+#' evaluated once, at the call; nothing re-evaluates it later. For a
+#' selection that follows the data, record it on a view with `view = `.
 #'
-#' Children (`@objects`) are the spatial axis and are not touched. If you want
-#' narrowed spatial content on a specific child, do that explicitly on the
-#' child.
+#' The narrowing applies to one spat_unit (`spat_unit`, default the active
+#' one); other spat_units are left as they are. Children (`@objects`) are
+#' never modified: reads through the multi apply the narrowing on the way out,
+#' while `mg[["a"]]` returns the child as stored. Once a multi is subset, its
+#' children can no longer be replaced with `mg[["a"]] <- `. Points and images
+#' are raw content and are not removed by a cell subset. A sample left with no
+#' cells stays in the multi and is reported; drop it explicitly with
+#' `mg[...]`.
 #'
 #' Subset returns a new `giottoMulti`; R copy-on-modify means the original is
 #' untouched and acts as the "widen back" handle.
 #' @param x a `giottoMulti`
-#' @param subset predicate expression, captured unevaluated. Only used with
-#'   `view = `, where it becomes the recorded filter step; the eager path
-#'   narrows by ID vector instead (`cells` / `features`).
+#' @param subset predicate expression, captured unevaluated and evaluated
+#'   against the joint values (see [spatValues()]). Eagerly, its result is
+#'   intersected with `cells`; with `view = `, it becomes the recorded
+#'   filter step.
 #' @param cells `character` vector of global cell IDs to retain. `NULL` =
 #'   no cell-level filter.
 #' @param features `character` vector of global feature IDs to retain.
@@ -632,6 +696,9 @@ setMethod("show", "giottoMulti", function(object) {
 #' @param view `NULL` or `character(1)`. When supplied, records the
 #'   predicate as a filter step and/or `samples` as a sample step on the
 #'   named view (created if new) instead of narrowing eagerly.
+#' @param spat_unit,feat_type the spat_unit the cell narrowing applies to,
+#'   and the feat_type the feature narrowing applies to (and the predicate
+#'   reads). `NULL` uses the active ones.
 #' @param ... additional scope args forwarded to `spatValues()` when a
 #'   recorded filter step resolves
 #' @returns a `giottoMulti` with `@cell_ID` / `@feat_ID` narrowed and
@@ -640,6 +707,7 @@ setMethod("show", "giottoMulti", function(object) {
 #' @examples
 #' \dontrun{
 #' subset(mg, cells = c("a::c1", "a::c2"))
+#' subset(mg, leiden_clus == 1)
 #' subset(mg, samples = "a")
 #' subset(mg, leiden_clus == 1, view = "cluster1")
 #' subset(mg, samples = c("a", "b"), view = "pair")
@@ -647,7 +715,8 @@ setMethod("show", "giottoMulti", function(object) {
 #' @export
 setMethod("subset", "giottoMulti",
     function(x, subset, cells = NULL, features = NULL, negate = FALSE,
-             samples = NULL, view = NULL, ...) {
+             samples = NULL, view = NULL, spat_unit = NULL,
+             feat_type = NULL, ...) {
         # Recording path, mirroring subset(<giotto>). Q8 removed the recipe
         # builders, so this is now the only way to put a filter step on a
         # gmulti view. `subset` sits ahead of `cells` / `features` because
@@ -672,24 +741,87 @@ setMethod("subset", "giottoMulti",
                 pred <- .eager_substitute_env(pred,
                     .find_predicate_env(pred, parent.frame()))
             }
-            scope_args <- list(...)
+            scope_args <- c(Filter(Negate(is.null), list(
+                spat_unit = spat_unit, feat_type = feat_type)), list(...))
             return(.record_view_on_gobject(x, view, function(v) {
                 .view_record_subset(v, pred = pred,
                     samples = samples, negate = negate,
                     scope_args = scope_args)
             }))
         }
+        has_pred <- .subset_has_predicate(substitute(subset))
         if (!is.null(samples)) {
             x <- x[.gm_resolve_samples(x, samples, site = "subset")]
-            if (is.null(cells) && is.null(features)) return(x)
+            if (is.null(cells) && is.null(features) && !has_pred) return(x)
         }
-        subsetGiotto(
+        su <- spat_unit %||% .gm_resolve_axis(x, "spat_unit", NULL)$handle
+        ft <- feat_type %||% .gm_resolve_axis(x, "feat_type", NULL)$handle
+        # Eagerly, a predicate is evaluated once -- the same way a view's
+        # filter step is -- and only its result is kept. The narrowing is a
+        # frozen ID set: nothing re-evaluates it when the data under it
+        # changes. A movable selection is what `view =` is for.
+        if (has_pred) {
+            pred <- substitute(subset)
+            pred <- .eager_substitute_env(pred,
+                .find_predicate_env(pred, parent.frame()))
+            v <- .view_record_subset(.new_view(), pred = pred,
+                negate = negate, scope_args = c(
+                    list(spat_unit = su, feat_type = ft), list(...)))
+            keep <- .surviving_cell_ids(x, v, spat_unit = su,
+                feat_type = ft)
+            cells <- if (is.null(cells)) keep else intersect(cells, keep)
+        }
+        out <- subsetGiotto(
             gobject = x,
+            spat_unit = su,
+            feat_type = ft,
             cell_ids = cells,
             feat_ids = features
         )
+        emptied <- .gm_emptied_samples(x, out, su)
+        if (length(emptied) > 0L) {
+            vmsg(sprintf(paste0("[subset] no '%s' cells left in sample(s) ",
+                "%s. They stay in the multi, with their raw content; drop ",
+                "them with `mg[setdiff(names(mg), ...)]`."), su,
+                toString(emptied)))
+        }
+        out
     }
 )
+
+#' Every cell of one multi-level spat_unit, in the `@id_map` layout, read
+#' from the children under their own unit names. `@id_map` holds only each
+#' child's default spat_unit, so it cannot answer this for any other.
+#' @noRd
+.gm_unit_idmap <- function(gobject, spat_unit) {
+    map <- .gm_scope_map(gobject, "spat_unit", spat_unit)
+    parts <- lapply(names(gobject@objects), function(nm) {
+        child_su <- .gm_scope_child(map, nm)
+        if (!is.null(child_su) && is.na(child_su)) return(NULL)
+        ids <- spatIDs(gobject@objects[[nm]], spat_unit = child_su)
+        if (length(ids) == 0L) return(NULL)
+        data.table::data.table(object = nm, local_id = ids,
+            global_id = remapCellIDs(ids, prefix = nm))
+    })
+    data.table::rbindlist(parts)
+}
+
+#' @noRd
+.gm_unit_cell_ids <- function(gobject, spat_unit) {
+    .gm_unit_idmap(gobject, spat_unit)$global_id %||% character()
+}
+
+#' Samples that had cells of `spat_unit` before a subset and have none
+#' after. A sample with no cells in that unit to begin with is not reported.
+#' @noRd
+.gm_emptied_samples <- function(before, after, spat_unit) {
+    after_by <- .gm_cells_by_sample(after, spat_unit)
+    if (is.null(after_by)) return(character())
+    before_ids <- before@cell_ID[[spat_unit]] %||%
+        .gm_unit_cell_ids(before, spat_unit)
+    had <- unique(.gm_sample_of(before_ids))
+    intersect(names(after_by)[lengths(after_by) == 0L], had)
+}
 
 
 # ID ACCESSORS ####
@@ -705,7 +837,10 @@ setMethod("subset", "giottoMulti",
 setMethod(
     "spatIDs", signature(x = "giottoMulti"),
     function(x, object = NULL, local = FALSE, spat_unit = NULL, ...) {
-        m <- x@id_map$cells
+        # the registry holds each child's default spat_unit only; any named
+        # unit is read from the children under their own unit names
+        m <- if (is.null(spat_unit)) x@id_map$cells else
+            .gm_unit_idmap(x, spat_unit)
         if (is.null(m) || nrow(m) == 0L) return(character())
         if (!is.null(object)) {
             target <- .gm_resolve_objects(x, object)
@@ -1097,30 +1232,12 @@ setMethod(
         data.table::data.table(
             object = nm,
             local_id = ids,
-            global_id = paste(nm, ids, sep = .gm_id_sep)
+            global_id = remapCellIDs(ids, prefix = nm)
         )
     })
     parts <- Filter(Negate(is.null), parts)
     if (length(parts) == 0L) return(NULL)
     data.table::rbindlist(parts)
-}
-
-# Promote a child's LOCAL cell IDs to the joint (global) vocabulary.
-#
-# `@id_map$cells` is the identity registry -- it already holds `global_id`
-# per `(object, local_id)` -- so consult it rather than re-deriving the
-# prefix. IDs the registry does not cover fall back to the build-time rule,
-# which is what every other site in the package does by hand.
-#' @noRd
-.gm_global_cell_ids <- function(gobject, object_name, local_ids) {
-    object <- NULL  # NSE
-    fallback <- paste(object_name, local_ids, sep = .gm_id_sep)
-    m <- gobject@id_map$cells
-    if (is.null(m) || nrow(m) == 0L) return(fallback)
-    sub <- m[object == object_name]
-    if (nrow(sub) == 0L) return(fallback)
-    out <- sub$global_id[match(local_ids, sub$local_id)]
-    data.table::fifelse(is.na(out), fallback, out)
 }
 
 #' @noRd
@@ -1141,16 +1258,10 @@ setMethod(
 }
 
 
-# ---- helpers for add-time joint-slot nudge -------------------------------
+# ---- multi-level results ---------------------------------------------------
 #
-# Adding a new sample to a gmulti with populated joint slots leaves those
-# slots covering only the original samples. The new sample's cells are
-# absent from joint @expression / @cell_metadata / @dimension_reduction /
-# @nn_network / @spatial_enrichment / @spatial_network until the user either
-# re-runs the corresponding compute, drops the slot, or rebuilds via
-# createGiottoMulti(). Surface this loudly so it can't be missed.
-#
-# Also the list `show()` prints as "joint slots".
+# Joint slots hold results computed over the multi's children; `show()`
+# prints them as "joint slots".
 
 #' @noRd
 .gm_populated_joint_slots <- function(x) {
@@ -1164,19 +1275,17 @@ setMethod(
     candidates[has]
 }
 
+# Everything outside @objects that was built over the current children: the
+# joint slots, plus the frozen subset, which is a fixed ID list rather than a
+# recipe. Bookkeeping (@id_map, @mapping, @groups) and the lazily resolved
+# @view / @spaces are not results.
 #' @noRd
-.gm_add_joint_nudge <- function(new_sample, slots) {
-    slot_list <- paste(slots, collapse = ", ")
-    paste0(
-        "[gmulti] added sample '", new_sample, "' but joint shared slot(s) ",
-        "do not cover its cells: ", slot_list, ".\n",
-        "These slots now reflect only the original samples. Options:\n",
-        "  - Recompute affected slots (preferred when the analysis ",
-        "context matters)\n",
-        "  - Drop a stale slot if not needed: ",
-        "g@<slot_name> <- list()   (e.g. g@nn_network <- list())\n",
-        "  - Rebuild fresh: createGiottoMulti(g@objects)"
-    )
+.gm_multi_level_results <- function(x) {
+    out <- .gm_populated_joint_slots(x)
+    if (length(x@cell_ID) > 0L || length(x@feat_ID) > 0L) {
+        out <- c(out, "subset")
+    }
+    out
 }
 
 
@@ -1398,13 +1507,13 @@ setMethod(
     for (su in names(sn_slot)) {
         for (nm in names(sn_slot[[su]])) {
             sn <- sn_slot[[su]][[nm]]
-            g <- sn@network
-            if (inherits(g, "igraph")) {
+            for (s in c("network", "unfiltered")) {
+                g <- slot(sn, s)
+                if (!inherits(g, "igraph")) next
                 vn <- names(igraph::V(g))
-                if (!is.null(vn)) {
-                    sn@network <- igraph::set_vertex_attr(g, "name",
-                        value = .rewrite_sample_id(vn, old_to_new))
-                }
+                if (is.null(vn)) next
+                slot(sn, s) <- igraph::set_vertex_attr(g, "name",
+                    value = .rewrite_sample_id(vn, old_to_new))
             }
             sn_slot[[su]][[nm]] <- sn
         }
@@ -1509,12 +1618,17 @@ setMethod(
 # whole multi, and every call for the others is silently routed to a handle
 # they may not carry. That works only because typical use is homogeneous.
 #
-# Combined instead: prefer a handle every current child participates in.
-# Absent one, a single declared handle is still unambiguous (its NAs are
-# declared skips). Several handles and no shared one is a genuine
-# disagreement, and any pick misroutes someone -- so it is an error naming
-# who carries what, the same discipline the `values` axis already applies
-# when no "raw" handle exists.
+# Combined instead, in this order:
+#   1. the one handle every current child participates in;
+#   2. several such handles: the one every child already defaults to on its
+#      own, since that is what each sample would use alone;
+#   3. children that disagree: the suite's convention (`cell` / `rna`), when
+#      every child carries it -- a name never outranks a choice someone made;
+#   4. no shared handle: a single declared handle is still unambiguous (its
+#      NAs are declared skips).
+# Anything else is a genuine disagreement, and any pick misroutes someone or
+# chooses a meaning for them -- so it is an error naming who carries what.
+# The multi's own instruction outranks all of this (`.gm_active_default()`).
 #' @noRd
 .gm_combined_default <- function(gobject, axis, axis_map) {
     present <- names(gobject@objects)
@@ -1523,23 +1637,99 @@ setMethod(
         length(entry) == length(present) && !anyNA(entry)
     }
 
-    universal <- Filter(participates, axis_map)
-    if (length(universal) > 0L) return(names(universal)[[1L]])
+    universal <- names(Filter(participates, axis_map))
+    if (length(universal) == 1L) return(universal)
+    if (length(universal) > 1L) {
+        agreed <- unique(vapply(present, function(s) {
+            own <- .gm_child_default(gobject@objects[[s]], axis)
+            hit <- universal[vapply(universal, function(h) {
+                identical(unname(axis_map[[h]][s]), own)
+            }, logical(1L))]
+            if (length(hit) == 1L) hit else NA_character_
+        }, character(1L)))
+        if (length(agreed) == 1L && !is.na(agreed)) return(agreed)
+        convention <- switch(axis, spat_unit = "cell", feat_type = "rna")
+        if (isTRUE(convention %in% universal)) return(convention)
+        stop(.gm_no_default_msg(gobject, axis, axis_map[universal],
+            "every child carries several, and they default to different ones"),
+            call. = FALSE)
+    }
     if (length(axis_map) == 1L) return(names(axis_map)[[1L]])
+    stop(.gm_no_default_msg(gobject, axis, axis_map,
+        "the children do not share one"), call. = FALSE)
+}
 
+# A child's own default for one axis, as its own name.
+#' @noRd
+.gm_child_default <- function(g, axis) {
+    out <- tryCatch(suppressWarnings(switch(axis,
+        spat_unit = set_default_spat_unit(g),
+        feat_type = set_default_feat_type(g))), error = function(e) NULL)
+    if (length(out) == 0L) NA_character_ else as.character(out[[1L]])
+}
+
+#' @noRd
+.gm_no_default_msg <- function(gobject, axis, axis_map, why) {
+    present <- names(gobject@objects)
     carriers <- vapply(names(axis_map), function(h) {
         entry <- axis_map[[h]]
         entry <- entry[names(entry) %in% present]
         paste(names(entry)[!is.na(entry)], collapse = "/")
     }, character(1L))
-    stop(sprintf(paste0(
-        "[gmulti] no default %s: the children do not share one. Declared ",
-        "handles and who carries them -- %s. Pass %s explicitly, or set an ",
-        "active default with instructions()."),
-        axis,
+    setter <- switch(axis, spat_unit = "activeSpatUnit",
+        feat_type = "activeFeatType")
+    sprintf(paste0(
+        "[gmulti] no default %s: %s. Declared handles and who carries them ",
+        "-- %s. Set one with %s(mg) <- \"<name>\", or pass `%s =` ",
+        "explicitly."),
+        axis, why,
         paste(sprintf("'%s' (%s)", names(carriers), carriers),
             collapse = ", "),
-        axis), call. = FALSE)
+        setter, axis)
+}
+
+# The multi's own active spat_unit / feat_type instruction, or NULL. It wins
+# over every derived default, as on a giotto object.
+#' @noRd
+.gm_active_default <- function(gobject, axis) {
+    key <- paste0("active_", axis)
+    instrs <- gobject@instructions
+    if (is.null(instrs)) return(NULL)
+    val <- tryCatch(instrs[[key]], error = function(e) NULL)
+    if (length(val) == 0L || is.na(val[[1L]])) return(NULL)
+    as.character(val[[1L]])
+}
+
+# Seed the multi's active spat_unit / feat_type from the rule above, as a
+# giotto object has them from creation, so the default is stored and stops
+# moving with whatever the children hold at each call. Runs when the set of
+# children or the mapping changes. A stored value is kept while it is still a
+# declared handle some child carries, whoever set it; otherwise it is
+# replaced. When no default can be derived nothing is seeded and it warns, so
+# a multi can still be built and extended -- calls that need the default fail
+# until one is set.
+#' @noRd
+.gm_seed_active_defaults <- function(x) {
+    if (is.null(x@instructions) || length(x@objects) == 0L) return(x)
+    for (axis in c("spat_unit", "feat_type")) {
+        key <- paste0("active_", axis)
+        axis_map <- x@mapping[[axis]] %||% list()
+        cur <- .gm_active_default(x, axis)
+        # still declared, and carried by some current child
+        carried <- !is.null(cur) && cur %in% names(axis_map) &&
+            any(!is.na(axis_map[[cur]][names(x@objects)]))
+        if (carried) next
+        if (!is.null(cur)) x@instructions[[key]] <- NULL
+        if (length(axis_map) == 0L) next
+        val <- tryCatch(.gm_combined_default(x, axis, axis_map),
+            error = function(e) e)
+        if (inherits(val, "error")) {
+            warning(conditionMessage(val), call. = FALSE)
+            next
+        }
+        x@instructions[[key]] <- val
+    }
+    x
 }
 
 # As above, but `NULL` when the axis is undeclared rather than an error.
@@ -1573,7 +1763,8 @@ setMethod(
                     "). Specify one explicitly.", call. = FALSE)
             }
         } else {
-            .gm_combined_default(gobject, axis, axis_map)
+            .gm_active_default(gobject, axis) %||%
+                .gm_combined_default(gobject, axis, axis_map)
         }
     }
 
@@ -1895,8 +2086,7 @@ setMethod(
             return(sprintf("%s (values = '%s', spat_unit = '%s', feat_type = '%s')",
                 nm, v_map[[nm]], r$su, r$ft))
         }
-        mat <- e[]
-        colnames(mat) <- paste(nm, colnames(mat), sep = .gm_id_sep)
+        mat <- remapCellIDs(e, e[], prefix = nm)
         list(mat = mat, exprObj = e, name = nm)
     })
     names(per_child) <- contributors
@@ -1993,8 +2183,7 @@ setMethod(
             return(sprintf("%s (spat_unit = '%s', feat_type = '%s')",
                 nm, r$su, r$ft))
         }
-        dt <- data.table::copy(cm[])
-        dt[, cell_ID := paste(nm, cell_ID, sep = .gm_id_sep)]
+        dt <- remapCellIDs(cm, cm[], prefix = nm)
         # Sample-origin tag — matches joinGiottoObjects' convention so
         # downstream tools (e.g. runGiottoHarmony's vars_use = "list_ID"
         # default) work out of the box on the assembled multi metadata.
@@ -2231,13 +2420,14 @@ setMethod("gmultiMapping<-", "giottoMulti",
             # Full replacement.
             if (is.null(value)) {
                 x@mapping <- .gm_discover_mapping(x@objects)
-                return(.gm_invalidate_joint_for_mapping_change(x, old = NULL))
+                return(.gm_seed_active_defaults(
+                    .gm_invalidate_joint_for_mapping_change(x, old = NULL)))
             }
             new_mapping <- .gm_validate_mapping(value, x@objects)
             .gm_assert_no_participation_expansion(x, old_mapping, new_mapping)
             x@mapping <- new_mapping
-            return(.gm_invalidate_joint_for_mapping_change(x,
-                old = old_mapping))
+            return(.gm_seed_active_defaults(
+                .gm_invalidate_joint_for_mapping_change(x, old = old_mapping)))
         }
 
         # Axis-scoped or entry-scoped replacement: build the candidate
@@ -2271,7 +2461,9 @@ setMethod("gmultiMapping<-", "giottoMulti",
         new_mapping <- .gm_validate_mapping(candidate, x@objects)
         .gm_assert_no_participation_expansion(x, old_mapping, new_mapping)
         x@mapping <- new_mapping
-        .gm_invalidate_joint_for_mapping_change(x, old = old_mapping)
+        # the default is derived from the mapping, so re-check it here too
+        .gm_seed_active_defaults(
+            .gm_invalidate_joint_for_mapping_change(x, old = old_mapping))
     }
 )
 
@@ -3065,7 +3257,8 @@ setMethod("getFeatureMetadata", "giottoMulti", function(gobject,
         "[gmulti %s] `%s` is not accepted: a giottoMulti setter writes at ",
         "the multi level only, so there is no per-sample write target. To ",
         "change one sample, edit that child and put it back with ",
-        "mg[[\"<sample>\"]] <- ."),
+        "mg[[\"<sample>\"]] <- . (possible until the multi holds joint ",
+        "results or a subset)."),
         site, bad[[1L]]), call. = FALSE)
 }
 
@@ -3079,7 +3272,8 @@ setMethod("getFeatureMetadata", "giottoMulti", function(gobject,
         "[gmulti %s] a giottoMulti has no multi-level slot for %s, ",
         "deliberately: each one belongs to exactly one sample, so holding ",
         "it here would make its owning sample a `sample::` prefix rather ",
-        "than where it lives. Write into the child and put the child back:",
+        "than where it lives. Write into the child and put the child back ",
+        "(possible until the multi holds joint results or a subset):",
         "\n  g <- mg[[\"<sample>\"]]",
         "\n  g <- %s(g, x, ...)",
         "\n  mg[[\"<sample>\"]] <- g"),
@@ -3278,37 +3472,56 @@ setMethod("getFeatureMetadata", "giottoMulti", function(gobject,
 # child; feature globals are passthrough.
 #' @noRd
 .gm_narrow_child_outputs <- function(out_list, gobject, spat_unit = NULL,
-    feat_type = NULL, cells = NULL) {
-    allowed_global <- if (!is.null(spat_unit) && length(spat_unit) == 1L) {
-        gobject@cell_ID[[spat_unit]]
-    } else {
-        NULL
-    }
-    # A view resolves at the parent to a set of globals. Folding it in here
-    # rather than at each call site is what keeps the two narrowing
-    # channels -- eager (`@cell_ID`, recorded by subset()) and lazy (a
-    # view) -- from ever disagreeing about which cells are in scope.
-    if (!is.null(cells)) {
-        allowed_global <- if (is.null(allowed_global)) cells else
-            intersect(allowed_global, cells)
-    }
+    feat_type = NULL, cells = NULL,
+    by_sample = .gm_cells_by_sample(gobject, spat_unit, cells)) {
     allowed_feats <- if (!is.null(feat_type) && length(feat_type) == 1L) {
         gobject@feat_ID[[feat_type]]
     } else {
         NULL
     }
-    if (is.null(allowed_global) && is.null(allowed_feats)) return(out_list)
+    if (is.null(by_sample) && is.null(allowed_feats)) return(out_list)
     Map(function(child_obj, sample_name) {
-        prefix <- paste0(sample_name, .gm_id_sep)
-        local_cells <- if (!is.null(allowed_global)) {
-            sub(paste0("^", prefix), "",
-                allowed_global[startsWith(allowed_global, prefix)])
-        } else {
-            NULL
-        }
-        .narrow_subobject(child_obj, cells = local_cells,
+        .narrow_subobject(child_obj, cells = by_sample[[sample_name]],
             feats = allowed_feats)
     }, out_list, names(out_list))
+}
+
+#' The cells in scope for `spat_unit`, in each child's local IDs: a list
+#' keyed by every child, where a zero-length entry is a child the narrowing
+#' emptied. `NULL` when nothing narrows the unit.
+#'
+#' `cells` is a view's set, already resolved at the parent to globals. It is
+#' folded in here so the frozen narrowing (`@cell_ID`, from `subset()`) and a
+#' view can never disagree about which cells are in scope.
+#'
+#' Splits each global at its first separator, as the rename path does.
+#' `@id_map` cannot do this lookup: it holds only each child's default
+#' spat_unit.
+#' @noRd
+.gm_cells_by_sample <- function(gobject, spat_unit = NULL, cells = NULL) {
+    allowed <- if (!is.null(spat_unit) && length(spat_unit) == 1L) {
+        gobject@cell_ID[[spat_unit]]
+    } else {
+        NULL
+    }
+    if (!is.null(cells)) {
+        allowed <- if (is.null(allowed)) cells else intersect(allowed, cells)
+    }
+    if (is.null(allowed)) return(NULL)
+    samp <- .gm_sample_of(allowed)
+    ok <- !is.na(samp)
+    local <- substring(allowed[ok],
+        nchar(samp[ok]) + nchar(.gm_id_sep) + 1L)
+    split(local, factor(samp[ok], levels = names(gobject@objects)))
+}
+
+#' Children a cell-keyed read should visit: those the narrowing left at least
+#' one cell in. An emptied child stays in the multi -- its raw content is
+#' untouched by a subset -- but there is nothing cell-keyed to read from it.
+#' @noRd
+.gm_skip_emptied <- function(objs, by_sample) {
+    if (is.null(by_sample)) return(objs)
+    objs[lengths(by_sample[objs]) > 0L]
 }
 
 #' Each sample's spatial locations, as a named list keyed by sample: the
@@ -3318,9 +3531,10 @@ setMethod("getFeatureMetadata", "giottoMulti", function(gobject,
 #' @noRd
 .gm_spatlocs_by_sample <- function(gobject, spat_unit = NULL, name = NULL,
     samples = NULL, space = NULL, vw = NULL, ...) {
-    cell_ID <- NULL  # NSE
     su <- spat_unit %||% .gm_resolve_axis(gobject, "spat_unit", NULL)$handle
-    objs <- .gm_read_objects(gobject, samples, vw)
+    by_sample <- .gm_cells_by_sample(gobject, su, vw$cells)
+    objs <- .gm_skip_emptied(.gm_read_objects(gobject, samples, vw),
+        by_sample)
     # cell-keyed, so the view is fully expressed by its global ID set and the
     # children are handed no view at all
     out <- lapply(objs, function(nm) {
@@ -3329,8 +3543,7 @@ setMethod("getFeatureMetadata", "giottoMulti", function(gobject,
             space = .gm_space_for_child(space, nm), ...)
     })
     names(out) <- objs
-    out <- .gm_narrow_child_outputs(out, gobject, spat_unit = su,
-        cells = vw$cells)
+    out <- .gm_narrow_child_outputs(out, gobject, by_sample = by_sample)
     # Namespace last: the narrowing above matches in each child's local IDs.
     stats::setNames(lapply(objs, function(nm) {
         sl <- out[[nm]]
@@ -3339,10 +3552,7 @@ setMethod("getFeatureMetadata", "giottoMulti", function(gobject,
                 "returned more than one set of locations; pass a single ",
                 "`name`."), nm), call. = FALSE)
         }
-        dt <- data.table::copy(sl[])
-        dt[, cell_ID := .gm_global_cell_ids(gobject, nm, cell_ID)]
-        sl[] <- dt
-        sl
+        remapCellIDs(sl, prefix = nm)
     }), objs)
 }
 
@@ -3442,14 +3652,27 @@ setMethod("getSpatialNetwork", signature("giottoMulti"),
             }
         }
 
-        objs <- .gm_read_objects(gobject, samples, vw)
+        by_sample <- .gm_cells_by_sample(gobject, su, vw$cells)
+        objs <- .gm_skip_emptied(.gm_read_objects(gobject, samples, vw),
+            by_sample)
         out <- lapply(objs, function(nm) {
             getSpatialNetwork(gobject@objects[[nm]],
                 spat_unit = spat_unit, name = name, ...)
         })
         names(out) <- objs
-        .gm_narrow_child_outputs(out, gobject, spat_unit = su,
-            cells = vw$cells)
+        out <- .gm_narrow_child_outputs(out, gobject, by_sample = by_sample)
+        # Namespace last: the narrowing above matches in each child's local
+        # IDs.
+        stats::setNames(lapply(objs, function(nm) {
+            sn <- out[[nm]]
+            if (!inherits(sn, "spatialNetworkObj")) {
+                stop(sprintf(paste0("[gmulti getSpatialNetwork] sample '%s' ",
+                    "returned more than one network, or not a ",
+                    "spatialNetworkObj; pass a single `name` and no ",
+                    "`output`."), nm), call. = FALSE)
+            }
+            remapCellIDs(sn, prefix = nm)
+        }), objs)
     }
 )
 
@@ -3489,14 +3712,15 @@ setMethod("getPolygonInfo", signature("giottoMulti"),
             .gm_resolve_axis(gobject, "spat_unit", NULL)$handle
         sp <- .gm_resolve_space_arg(gobject, space)
         vw <- .gm_resolve_view_arg(gobject, view, spat_unit = su)
-        objs <- .gm_read_objects(gobject, samples, vw)
+        by_sample <- .gm_cells_by_sample(gobject, su, vw$cells)
+        objs <- .gm_skip_emptied(.gm_read_objects(gobject, samples, vw),
+            by_sample)
         out <- lapply(objs, function(nm) {
             getPolygonInfo(gobject@objects[[nm]], name = name,
                 space = .gm_space_for_child(sp, nm), ...)
         })
         names(out) <- objs
-        .gm_narrow_child_outputs(out, gobject, spat_unit = su,
-            cells = vw$cells)
+        .gm_narrow_child_outputs(out, gobject, by_sample = by_sample)
     }
 )
 

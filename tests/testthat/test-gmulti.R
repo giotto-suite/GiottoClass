@@ -393,6 +393,95 @@ test_that("children are never mutated by a subset on the parent", {
     expect_identical(spatIDs(mg2@objects$b), paste0("c", 1:3))
 })
 
+.mk_grouped_multi <- function() {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    addCellMetadata(mg,
+        new_metadata = data.frame(cell_ID = spatIDs(mg),
+            grp = c(1, 1, 2, 2, 2, 2, 2, 2)),
+        by_column = TRUE, column_cell_ID = "cell_ID")
+}
+
+test_that("an eager predicate subset is evaluated once into frozen IDs", {
+    mg <- .mk_grouped_multi()
+    mg2 <- suppressMessages(subset(mg, grp == 1))
+    expect_identical(mg2@cell_ID$cell, c("a::c1", "a::c2"))
+    # no view is recorded: the narrowing is the ID set, not a rule
+    expect_length(giottoViews(mg2), 0L)
+    # composes with `cells =` and `negate`
+    mg3 <- subset(mg, grp == 1, negate = TRUE,
+        cells = c("a::c1", "a::c3", "b::c1"))
+    expect_identical(spatIDs(mg3), c("a::c3", "b::c1"))
+})
+
+test_that("subset names the samples it empties, and keeps them", {
+    mg <- .mk_grouped_multi()
+    expect_message(mg2 <- subset(mg, grp == 1), "sample\\(s\\) b")
+    expect_identical(names(mg2), c("a", "b"))
+    expect_output(show(mg2), "b: 0 / 3 cells")
+    # a cell-keyed read skips the emptied child
+    expect_identical(names(getSpatialLocations(mg2)), "a")
+})
+
+test_that("`[[` returns the child as stored; the multi's reads carry the subset", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    mg2 <- suppressMessages(subset(mg, cells = c("a::c1", "a::c3")))
+    expect_identical(spatIDs(mg2[["a"]]), paste0("c", 1:5))
+    # an emptied child is still the whole child
+    expect_identical(spatIDs(mg2[["b"]]), paste0("c", 1:3))
+    expect_identical(spatIDs(mg2), c("a::c1", "a::c3"))
+})
+
+test_that("`[[<-` edits children until the multi holds results", {
+    mk <- function() {
+        createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    }
+    # views and spaces are resolved on read, so they do not block an edit
+    mg <- subset(mk(), leiden_clus == 1, view = "v")
+    mg[["a"]] <- .mk_minimal(4, 4)
+    expect_identical(spatIDs(mg[["a"]]), paste0("c", 1:4))
+    mg[["c"]] <- .mk_minimal(2, 4)
+    expect_identical(names(mg), c("a", "b", "c"))
+
+    # a joint result was built over the current children
+    mg <- mk()
+    mg <- setExpression(mg, getExpression(mg), name = "raw", verbose = FALSE)
+    expect_error(mg[["a"]] <- .mk_minimal(4, 4), "expression")
+    expect_error(mg[["c"]] <- .mk_minimal(2, 4), "cannot add or replace")
+
+    # so was the frozen subset, which an edit would otherwise silently clear
+    mg <- suppressMessages(subset(mk(), cells = "a::c1"))
+    expect_error(mg[["a"]] <- .mk_minimal(4, 4), "subset")
+    expect_identical(mg@cell_ID$cell, "a::c1")
+})
+
+test_that("`[` keeps the narrowing of the children it keeps", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    mg2 <- subset(mg, cells = c("a::c1", "b::c2"))
+    sub <- mg2["a"]
+    expect_identical(sub@cell_ID$cell, "a::c1")
+    expect_identical(spatIDs(sub), "a::c1")
+})
+
+test_that("a cell subset narrows only its own spat_unit", {
+    g <- .mk_minimal(5, 4)
+    m <- matrix(0, 4, 3, dimnames = list(paste0("f", 1:4), paste0("n", 1:3)))
+    g <- setExpression(g, createExprObj(m, spat_unit = "nuc",
+        feat_type = "rna", name = "raw"), verbose = FALSE)
+    mg <- createGiottoMulti(list(a = g, b = .mk_minimal(3, 4)))
+
+    # default unit: `nuc`, whose IDs differ, is left alone
+    x <- suppressMessages(subset(mg, cells = "a::c1"))
+    expect_identical(names(x@cell_ID), "cell")
+    # another unit starts from that unit's own IDs, read from the children
+    y <- subset(mg, cells = c("a::n1", "a::c1"), spat_unit = "nuc")
+    expect_identical(y@cell_ID$nuc, "a::n1")
+    expect_identical(spatIDs(y, spat_unit = "cell"),
+        c(paste0("a::c", 1:5), paste0("b::c", 1:3)))
+    # spatIDs reads the named unit, not the registry's default one
+    expect_identical(spatIDs(mg, spat_unit = "nuc"), paste0("a::n", 1:3))
+    expect_identical(spatIDs(y, spat_unit = "nuc"), "a::n1")
+})
+
 
 # narrowing applies on read through the gAny accessors ####
 
@@ -588,12 +677,14 @@ test_that("[[<- seeds NA for a handle the new child lacks", {
     expect_identical(m$spat_unit$cell, c(a = "cell", b = "cell"))
 })
 
-test_that("[[<- seeds NA into a materialized universe (expansion blocked)", {
+test_that("re-init seeds NA into a materialized universe (expansion blocked)", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     e <- getExpression(mg)
     mg <- setExpression(mg, e, name = "raw", verbose = FALSE)
 
-    expect_warning(mg[["c"]] <- .mk_minimal(2, 4), "joint shared slot")
+    # `[[<-` refuses once joint results exist, so add the child directly
+    mg@objects[["c"]] <- .mk_minimal(2, 4)
+    mg <- initialize(mg)
     m <- gmultiMapping(mg)
     # materialized universes get the NA skip; opting in = drop + re-declare
     expect_identical(unname(m$values$raw["c"]), NA_character_)
@@ -961,7 +1052,7 @@ test_that("show(mg) surfaces children, mapping and joint slots", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     out <- paste(capture.output(show(mg)), collapse = "\n")
     expect_match(out, "2 child object")
-    expect_match(out, "spat_unit: cell \\(2\\)")
+    expect_match(out, "spat_unit: cell \\(2, active\\)")
     expect_match(out, "values: raw \\(2\\)")
     e <- getExpression(mg)
     mg <- setExpression(mg, e, name = "raw", verbose = FALSE)
@@ -1127,19 +1218,53 @@ test_that("a space step expands its group at record time", {
     setExpression(createGiottoObject(verbose = FALSE), e, verbose = FALSE)
 }
 
-test_that("a shared spat_unit is the combined default", {
+test_that("a shared spat_unit is the combined default, seeded at creation", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     expect_identical(set_default_spat_unit(mg), "cell")
     expect_identical(.gm_resolve_axis(mg, "spat_unit", NULL)$handle, "cell")
+    # stored, as on a giotto object
+    expect_identical(activeSpatUnit(mg), "cell")
+    expect_identical(activeFeatType(mg), "rna")
+})
+
+test_that("the multi's instruction wins on every default path", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    gmultiMapping(mg, "spat_unit", "other") <- c(a = "cell", b = "cell")
+    activeSpatUnit(mg) <- "other"
+    expect_identical(set_default_spat_unit(mg), "other")
+    expect_identical(.gm_resolve_axis(mg, "spat_unit", NULL)$handle, "other")
+})
+
+# both children carry `cell` and `nuc`; `own` is what each defaults to alone
+.mk_two_units <- function(own = "cell") {
+    g <- .mk_minimal(5, 4)
+    e <- getExpression(g, output = "exprObj")
+    spatUnit(e) <- "nuc"
+    g <- setExpression(g, e, verbose = FALSE)
+    activeSpatUnit(g) <- own
+    g
+}
+
+test_that("several shared spat_units: the children's own default, then `cell`", {
+    mg <- createGiottoMulti(list(a = .mk_two_units("nuc"),
+        b = .mk_two_units("nuc")))
+    expect_identical(activeSpatUnit(mg), "nuc")
+    # children disagree: the suite convention, which both carry
+    mg <- createGiottoMulti(list(a = .mk_two_units("nuc"),
+        b = .mk_two_units("cell")))
+    expect_identical(activeSpatUnit(mg), "cell")
 })
 
 test_that("children that disagree on spat_unit have no default, loudly", {
     # @mapping unions child handles, so the axis map is not a set of
     # synonyms. Taking the first declared handle would answer 'cell' here
     # and route sample b -- which has no 'cell' -- to it.
-    mg <- createGiottoMulti(list(
+    # Built anyway, with a warning, so samples can still be added.
+    expect_warning(mg <- createGiottoMulti(list(
         a = .mk_unit(5, 4, "cell"), b = .mk_unit(3, 4, "nucleus")
-    ))
+    )), "no default spat_unit")
+    expect_null(activeSpatUnit(mg))
+    expect_output(show(mg), "no default, see activeSpatUnit")
     expect_identical(names(mg@mapping$spat_unit), c("cell", "nucleus"))
     expect_error(set_default_spat_unit(mg), "do not share one")
     expect_error(.gm_resolve_axis(mg, "spat_unit", NULL), "do not share one")
@@ -1149,22 +1274,37 @@ test_that("children that disagree on spat_unit have no default, loudly", {
 })
 
 test_that("an explicit handle still resolves on a heterogeneous multi", {
-    mg <- createGiottoMulti(list(
+    mg <- suppressWarnings(createGiottoMulti(list(
         a = .mk_unit(5, 4, "cell"), b = .mk_unit(3, 4, "nucleus")
-    ))
+    )))
     # Only the default is ambiguous. Naming one is not.
     expect_identical(set_default_spat_unit(mg, spat_unit = "nucleus"), "nucleus")
     expect_identical(.gm_resolve_axis(mg, "spat_unit", "cell")$map, c(a = "cell"))
 })
 
 test_that("a handle every child shares wins over one only some carry", {
-    mg <- createGiottoMulti(list(
+    mg <- suppressWarnings(createGiottoMulti(list(
         a = .mk_unit(5, 4, "cell"), b = .mk_unit(3, 4, "nucleus")
-    ))
+    )))
     # Declare a handle both participate in; it outranks 'cell', which is
     # first in discovery order but covers only `a`.
     gmultiMapping(mg, "spat_unit", "shared") <- c(a = "cell", b = "nucleus")
     expect_identical(.gm_resolve_axis(mg, "spat_unit", NULL)$handle, "shared")
+    # fixing the mapping is enough: the default is now seeded
+    expect_identical(activeSpatUnit(mg), "shared")
+})
+
+test_that("a stored default is kept while declared, replaced when not", {
+    mg <- createGiottoMulti(list(a = .mk_two_units(), b = .mk_minimal(3, 4)))
+    expect_identical(activeSpatUnit(mg), "cell")
+    activeSpatUnit(mg) <- "nuc"
+    # adding a sample keeps a chosen default that is still declared
+    mg[["c"]] <- .mk_minimal(2, 4)
+    expect_identical(activeSpatUnit(mg), "nuc")
+    expect_output(show(mg), "nuc \\(1, active\\)")
+    # dropping the only sample that carries it re-derives one
+    mg <- mg[c("b", "c")]
+    expect_identical(activeSpatUnit(mg), "cell")
 })
 
 test_that("a single declared handle stays the default despite NA skips", {
@@ -1195,6 +1335,8 @@ test_that("instructions read and write on the multi, not its children", {
 
 test_that("an unset active spat_unit still defaults through the mapping", {
     mg <- createGiottoMulti(list(a = .mk_minimal(3, 4), b = .mk_minimal(3, 4)))
+    # a multi built before defaults were seeded has none stored
+    mg@instructions[["active_spat_unit"]] <- NULL
     expect_null(activeSpatUnit(mg))
     expect_identical(set_default_spat_unit(mg), "cell")
 

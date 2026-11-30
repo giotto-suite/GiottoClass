@@ -1,3 +1,42 @@
+# GiottoClass 0.8.2
+
+## changes
+- On a `giottoMulti`, per-sample spatial networks from `getSpatialNetwork()`
+  have `sample::cell_ID` vertex names, like everything else read through the
+  multi. A sample's own network keeps its local IDs:
+  `getSpatialNetwork(mg[["a"]])`.
+- New internal generic `remapCellIDs()` gives a subobject's cell IDs a sample
+  prefix. Packages with their own data stores can register methods for it.
+
+## bug fixes
+- Renaming the samples of a `giottoMulti` now also renames the cells in a
+  joint spatial network's unfiltered graph.
+
+# GiottoClass 0.8.1
+
+## changes
+
+- `subset()` on a `giottoMulti` applies a predicate without `view =`, which
+  it used to ignore. It is evaluated once, and the surviving cells are kept
+  as a fixed set; a selection that follows the data belongs on a view.
+- `mg[i]` keeps a multi's subset for the samples kept instead of clearing it.
+  `mg[["a"]]` returns the child as stored.
+- `mg[["a"]] <- g` adds or replaces a child only while the multi holds no
+  joint results and no subset. It used to silently clear the subset, and only
+  warned when a new sample was missing from joint results.
+- A cell subset on a multi applies to one spat_unit (`spat_unit =`, default
+  the active one), so spat_units with other cell IDs are no longer emptied.
+  Samples left with no cells stay in the multi with their points and images,
+  are named in a message and shown as `0 / n cells`, and are skipped by
+  cell-keyed reads.
+- A `giottoMulti` stores its default spat_unit and feat_type in its
+  instructions, as a giotto object does, and every read uses them; before,
+  `activeSpatUnit(mg) <-` was ignored by most getters. The default is set when
+  the multi is built and re-checked when its samples or mapping change: the
+  one every sample carries, or the one every sample already uses, or
+  `cell` / `rna`. When none applies it warns, and calls that need the default
+  fail until one is set with `activeSpatUnit()` / `activeFeatType()`.
+
 # GiottoClass 0.8.0
 
 ## python
@@ -20,6 +59,16 @@
 
 - `gefToGiotto()` is removed: Giotto's `importStereoSeq()` reads Stereo-seq
   GEF files. rhdf5 is no longer suggested.
+- **gsource only:** `getSpatialLocations()` on a `giottoMulti`
+  returns `sample::cell_ID` IDs, the vocabulary of joint cell metadata and
+  expression, instead of each sample's local IDs. The shape follows the
+  space: in native frames or a `perSampleSpace` it is still a named list
+  with one entry per sample, and a `combinedSpace` returns one
+  `spatLocsObj` across its members (`samples =` narrows the members;
+  naming a non-member is an error). A sample's own locations, with local
+  IDs, are `getSpatialLocations(mg[["a"]])`. `spatValues()` can now read
+  `sdimx` / `sdimy` from a multi.
+
 - The Seurat, AnnData, SpatialData and Bento converters moved to GiottoConnect:
   `seuratToGiotto()`, `giottoToSeurat()`, `anndataToGiotto()`,
   `spatialdataToGiotto()` and `createBentoAdata()` are removed here, as are
@@ -603,16 +652,6 @@
   relative `save_dir` until it is set again.
 
 ## changes
-
-- **Breaking (gsource only):** `getSpatialLocations()` on a `giottoMulti`
-  returns `sample::cell_ID` IDs, the vocabulary of joint cell metadata and
-  expression, instead of each sample's local IDs. The shape follows the
-  space: in native frames or a `perSampleSpace` it is still a named list
-  with one entry per sample, and a `combinedSpace` returns one
-  `spatLocsObj` across its members (`samples =` narrows the members;
-  naming a non-member is an error). A sample's own locations, with local
-  IDs, are `getSpatialLocations(mg[["a"]])`. `spatValues()` can now read
-  `sdimx` / `sdimy` from a multi.
 
 - `selectSamples()` is removed. A view's sample step is recorded with
   `subset(mg, samples = , view = )`, which can record a filter in the same
