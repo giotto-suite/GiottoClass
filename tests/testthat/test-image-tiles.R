@@ -45,7 +45,7 @@ test_that("pixelSize of an affine image follows the transform", {
 }
 
 test_that("imageTileApply cuts the tile centred on each point", {
-    skip_if_not_installed("tilework", "1.0.0.9002")
+    skip_if_not_installed("tilework", "1.0.0.9004")
     img <- .tile_img()
     r <- img@raster_object
     ctr <- cbind(x = c(10.5, 40.2, 79.9, 2), y = c(30.5, 5.1, 59.5, 58))
@@ -67,7 +67,7 @@ test_that("imageTileApply cuts the tile centred on each point", {
 })
 
 test_that("polygon masks mark each tile's own polygon", {
-    skip_if_not_installed("tilework", "1.0.0.9002")
+    skip_if_not_installed("tilework", "1.0.0.9004")
     img <- .tile_img()
     sv <- terra::buffer(terra::vect(cbind(c(20, 23), c(30, 30)),
         atts = data.frame(poly_ID = c("a", "b"))), 3)
@@ -85,7 +85,7 @@ test_that("polygon masks mark each tile's own polygon", {
 })
 
 test_that("an affine image gives the tiles of its raster under moved polygons", {
-    skip_if_not_installed("tilework", "1.0.0.9002")
+    skip_if_not_installed("tilework", "1.0.0.9004")
     img <- .tile_img()
     # centres on pixel centres: on a pixel edge, rounding in the inverse
     # affine may pick either neighbour
@@ -109,7 +109,7 @@ test_that("an affine image gives the tiles of its raster under moved polygons", 
 })
 
 test_that("channels, RGB and fill outside the image", {
-    skip_if_not_installed("tilework", "1.0.0.9002")
+    skip_if_not_installed("tilework", "1.0.0.9004")
     img <- .tile_img(nlyr = 4)
     ctr <- cbind(x = 0.5, y = 30)
     one <- function(tp) imageTileApply(tp, function(k, tiles, masks) tiles)[[1]]
@@ -133,7 +133,7 @@ test_that("channels, RGB and fill outside the image", {
 })
 
 test_that("parallel = TRUE gives the same tiles on workers", {
-    skip_if_not_installed("tilework", "1.0.0.9003")
+    skip_if_not_installed("tilework", "1.0.0.9004")
     skip_on_cran()
     img <- .tile_img(nlyr = 3)
     f <- tempfile(fileext = ".tif")
@@ -157,7 +157,11 @@ test_that("parallel = TRUE gives the same tiles on workers", {
         out <- do.call(rbind, lapply(l, function(a) matrix(a, nrow = dim(a)[1])))
         array(out, c(nrow(out), d[-1]))
     }
+    if ("package:future" %in% search()) detach("package:future")
     seq_res <- run(FALSE)
+    # the sequential path leaves the search path alone (an attached future
+    # masks getExpression())
+    expect_false("package:future" %in% search())
     oplan <- future::plan(future::multisession, workers = 2)
     on.exit(future::plan(oplan), add = TRUE)
     par_res <- suppressWarnings(run(TRUE))

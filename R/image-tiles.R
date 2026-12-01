@@ -199,10 +199,11 @@ print.imageTilePlan <- function(x, ...) {
 #' @param batch_size integer. tiles per call of `FUN`
 #' @param block integer. tiles whose centres fall in the same `block` x
 #'   `block` pixel square are cut from one window read
-#' @param parallel logical. `FALSE` (default) runs sequentially whatever the
-#'   \pkg{future} plan, which suits `FUN`s that hold a model (such as a
-#'   Python object). `TRUE` uses the current [future::plan()]: blocks are
-#'   processed on workers, and `FUN` must work there.
+#' @param parallel logical. `FALSE` (default) runs in this session whatever
+#'   the parallel settings, which suits `FUN`s that hold a model (such as a
+#'   Python object). `TRUE` uses tilework's parallel backend (by default the
+#'   current `future::plan()`): blocks are processed on workers, and `FUN`
+#'   must work there.
 #' @returns `imageTileApply()`: list of `FUN`'s results, one per batch, in
 #'   block order
 #' @export
@@ -217,13 +218,6 @@ imageTileApply <- function(x, FUN, batch_size = 64L, block = 2048L,
     r <- x$raster
     tg <- tilework::blockGroup(x$plan, block = block, raster = r)
     if (length(tg@groups) == 0L) return(list())
-
-    if (!parallel) {
-        oplan <- future::plan(future::sequential)
-        on.exit(future::plan(oplan), add = TRUE)
-        oopt <- options(tilework.warn_sequential = FALSE)
-        on.exit(options(oopt), add = TRUE)
-    }
 
     # the raster is reopened from its file in each worker; in-memory data
     # (and the polygons) travel as packed terra objects
@@ -241,6 +235,7 @@ imageTileApply <- function(x, FUN, batch_size = 64L, block = 2048L,
     }
     a <- list(rx, tiles = tg, merge_read = TRUE, batch_size = batch_size,
         get_params_x = list(lyr = x$lyr, fill = fill), simplify = TRUE)
+    if (!parallel) a$parallel_params <- list(method = "sequential")
     if (is.null(x$polygons)) {
         a$FUN <- function(tiles, .I) FUN(.I, prep(tiles), NULL)
     } else {

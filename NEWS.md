@@ -94,8 +94,8 @@
   Affine images are read through their transform, without resampling. The
   tiling and the batched window reads are tilework's (`pointTilePlan()`,
   `blockGroup()`, `tileApply(merge_read = TRUE)`); `imageTileApply(parallel
-  = TRUE)` runs blocks on the current future plan. tilework
-  (>= 1.0.0.9003) and future are suggested.
+  = TRUE)` runs blocks on tilework's parallel backend. tilework
+  (>= 1.0.0.9004) is suggested.
 
 ## breaking changes
 

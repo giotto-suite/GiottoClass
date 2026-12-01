@@ -53,10 +53,11 @@ tile's own polygon; \code{NULL} without polygons)}
 \item{block}{integer. tiles whose centres fall in the same \code{block} x
 \code{block} pixel square are cut from one window read}
 
-\item{parallel}{logical. \code{FALSE} (default) runs sequentially whatever the
-\pkg{future} plan, which suits \code{FUN}s that hold a model (such as a
-Python object). \code{TRUE} uses the current \code{\link[future:plan]{future::plan()}}: blocks are
-processed on workers, and \code{FUN} must work there.}
+\item{parallel}{logical. \code{FALSE} (default) runs in this session whatever
+the parallel settings, which suits \code{FUN}s that hold a model (such as a
+Python object). \code{TRUE} uses tilework's parallel backend (by default the
+current \code{future::plan()}): blocks are processed on workers, and \code{FUN}
+must work there.}
 }
 \value{
 \code{imageTilePlan()}: an \code{imageTilePlan} list with \code{plan} (a
