@@ -52,9 +52,10 @@ test_that("imageTileApply cuts the tile centred on each point", {
     tp <- imageTilePlan(img, centers = ctr, tile_um = 11)
     expect_identical(tp$tile_px, 11L)
     res <- imageTileApply(tp, function(k, tiles, masks) {
-        expect_null(masks)
-        list(k = k, tiles = tiles)
+        list(k = k, tiles = tiles, masks = masks)
     }, batch_size = 2L, block = 32L)
+    expect_true(all(vapply(res, function(b) is.null(b$masks), logical(1))))
+    expect_true(all(vapply(res, function(b) length(b$k), integer(1)) <= 2L))
     k <- unlist(lapply(res, `[[`, "k"))
     expect_setequal(k, 1:4)
     for (b in res) for (j in seq_along(b$k)) {
@@ -129,4 +130,36 @@ test_that("channels, RGB and fill outside the image", {
     expect_error(imageTilePlan(affine(img, diag(c(2, 1))), centers = ctr,
         tile_um = 5), "square pixels")
     expect_error(imageTilePlan(img, tile_um = 5), "either polygons or centers")
+})
+
+test_that("parallel = TRUE gives the same tiles on workers", {
+    skip_if_not_installed("tilework", "1.0.0.9003")
+    skip_on_cran()
+    img <- .tile_img(nlyr = 3)
+    f <- tempfile(fileext = ".tif")
+    terra::writeRaster(img@raster_object, f)
+    imf <- createGiottoLargeImage(f, use_rast_ext = TRUE, verbose = FALSE)
+    sv <- terra::buffer(terra::vect(cbind(c(5.5, 20.5, 70.5, 40.5),
+        c(5.5, 30.5, 50.5, 20.5)), atts = data.frame(poly_ID = letters[1:4])),
+        3.2)
+    tp <- imageTilePlan(imf, polygons = sv, tile_um = 9)
+    run <- function(par) {
+        res <- imageTileApply(tp, function(k, tiles, masks) {
+            list(k = k, t = tiles, m = masks)
+        }, block = 16L, parallel = par)
+        k <- unlist(lapply(res, `[[`, "k"))
+        o <- order(k)
+        list(t = abind_first(lapply(res, `[[`, "t"))[o, , , , drop = FALSE],
+            m = abind_first(lapply(res, `[[`, "m"))[o, , , drop = FALSE])
+    }
+    abind_first <- function(l) {
+        d <- dim(l[[1]])
+        out <- do.call(rbind, lapply(l, function(a) matrix(a, nrow = dim(a)[1])))
+        array(out, c(nrow(out), d[-1]))
+    }
+    seq_res <- run(FALSE)
+    oplan <- future::plan(future::multisession, workers = 2)
+    on.exit(future::plan(oplan), add = TRUE)
+    par_res <- suppressWarnings(run(TRUE))
+    expect_identical(par_res, seq_res)
 })

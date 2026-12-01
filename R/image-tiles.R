@@ -17,12 +17,16 @@
 #' @name pixelSize
 #' @description
 #' The size of one image pixel in the object's units (usually microns), along
-#' the image's own x and y axes. For a `giottoLargeImage` this is the
-#' raster's resolution, since its extent is in the object's units. For a
-#' `giottoAffineImage` the transform's linear part scales (and possibly
-#' rotates, flips or shears) the raster, so the pixel size is taken from the
-#' singular values of that map, which are positive whatever the rotation or
-#' flip.
+#' the object's x and y axes. For a `giottoLargeImage` this is the raster's
+#' resolution, since its extent is in the object's units. For a
+#' `giottoAffineImage` the raster stays on its own pixel grid and the affine
+#' places it: the pixel size is the scale of the affine's linear part times
+#' the raster's resolution, taken from the same decomposition into rotation,
+#' shear and scale that [affine()] objects store (absolute values, so flips
+#' do not change it).
+#'
+#' Image building blocks such as [imageTilePlan()] use it to convert sizes in
+#' microns to pixels and to check that pixels are square.
 #' @param x a `giottoLargeImage` or `giottoAffineImage`
 #' @returns named numeric `c(x = , y = )`. Equal values mean square pixels
 #'   in the object's frame.
@@ -42,17 +46,10 @@ pixelSize <- function(x) {
     if (!inherits(x, "giottoAffineImage")) {
         return(c(x = res[[1L]], y = res[[2L]]))
     }
-    # the affine is stored for column vectors (p' = A %*% p); its columns are
-    # where the raster's x and y unit vectors go
+    # scale of the transform applied to raster units
     lin <- x@affine$affine[1:2, 1:2] %*% diag(res, 2L)
-    d <- svd(lin)$d
-    # singular values are sorted by size: give each to the raster axis whose
-    # image is the longer one, so an x-only stretch reports as x
-    if (sqrt(sum(lin[, 1L]^2)) >= sqrt(sum(lin[, 2L]^2))) {
-        c(x = d[[1L]], y = d[[2L]])
-    } else {
-        c(x = d[[2L]], y = d[[1L]])
-    }
+    s <- abs(.decomp_affine(lin)$scale)
+    c(x = s[["x"]], y = s[["y"]])
 }
 
 
@@ -202,51 +199,64 @@ print.imageTilePlan <- function(x, ...) {
 #' @param batch_size integer. tiles per call of `FUN`
 #' @param block integer. tiles whose centres fall in the same `block` x
 #'   `block` pixel square are cut from one window read
-#' @returns `imageTileApply()`: list of `FUN`'s results, one per batch
+#' @param parallel logical. `FALSE` (default) runs sequentially whatever the
+#'   \pkg{future} plan, which suits `FUN`s that hold a model (such as a
+#'   Python object). `TRUE` uses the current [future::plan()]: blocks are
+#'   processed on workers, and `FUN` must work there.
+#' @returns `imageTileApply()`: list of `FUN`'s results, one per batch, in
+#'   block order
 #' @export
-imageTileApply <- function(x, FUN, batch_size = 64L, block = 2048L) {
+imageTileApply <- function(x, FUN, batch_size = 64L, block = 2048L,
+        parallel = FALSE) {
     package_check("tilework", repository = "github:drieslab/tilework")
     checkmate::assert_class(x, "imageTilePlan")
     checkmate::assert_function(FUN)
     checkmate::assert_int(batch_size, lower = 1L)
     checkmate::assert_int(block, lower = 1L)
+    checkmate::assert_flag(parallel)
     r <- x$raster
-    b <- tilework::tileBounds(x$plan, raster = r)
     tg <- tilework::blockGroup(x$plan, block = block, raster = r)
-    wb <- tilework::groupBounds(tg, raster = r)
-    groups <- tg@groups
-    rl <- r[[unique(x$lyr)]]
-    pick <- match(x$lyr, unique(x$lyr))
-    out <- list()
-    for (g in seq_along(groups)) {
-        idx <- groups[[g]]
-        w <- wb[g, ]
-        win <- tilework::getBoundedData(rl, w, extend = TRUE, fill = x$fill,
-            as = "array")
-        if (!identical(pick, seq_len(dim(win)[3L]))) {
-            win <- win[, , pick, drop = FALSE]
+    if (length(tg@groups) == 0L) return(list())
+
+    if (!parallel) {
+        oplan <- future::plan(future::sequential)
+        on.exit(future::plan(oplan), add = TRUE)
+        oopt <- options(tilework.warn_sequential = FALSE)
+        on.exit(options(oopt), add = TRUE)
+    }
+
+    # the raster is reopened from its file in each worker; in-memory data
+    # (and the polygons) travel as packed terra objects
+    rx <- if (all(nzchar(terra::sources(r)))) r else .tile_token(r)
+    fill <- x$fill
+    rgb <- x$rgb
+    prep <- function(tiles) {
+        if (!rgb) return(tiles)
+        tiles[is.na(tiles)] <- fill
+        if (!is.integer(tiles)) {
+            tiles <- round(tiles)
+            storage.mode(tiles) <- "integer"
         }
-        if (x$rgb) {
-            win[is.na(win)] <- x$fill
-            if (!is.integer(win)) {
-                win <- round(win)
-                storage.mode(win) <- "integer"
-            }
-        }
-        lab <- if (!is.null(x$polygons)) {
-            tilework::getBoundedData(x$polygons, w, template = r,
-                field = ".idx", background = 0L)
-        }
-        for (s0 in seq(1L, length(idx), by = batch_size)) {
-            k <- idx[s0:min(s0 + batch_size - 1L, length(idx))]
-            bk <- b[k, , drop = FALSE]
-            tiles <- tilework::cutTiles(win, w, bk, fill = x$fill)
-            masks <- if (!is.null(lab)) {
-                # the first dimension is the tile, so `k` recycles per tile
-                tilework::cutTiles(lab, w, bk, fill = 0L) == k
-            }
-            out[[length(out) + 1L]] <- FUN(k, tiles, masks)
+        tiles
+    }
+    a <- list(rx, tiles = tg, merge_read = TRUE, batch_size = batch_size,
+        get_params_x = list(lyr = x$lyr, fill = fill), simplify = TRUE)
+    if (is.null(x$polygons)) {
+        a$FUN <- function(tiles, .I) FUN(.I, prep(tiles), NULL)
+    } else {
+        a$y <- .tile_token(x$polygons)
+        a$get_params_y <- list(field = ".idx", background = 0L)
+        # labels hold polygon indices; the first dimension is the tile, so
+        # `.I` recycles per tile
+        a$FUN <- function(tiles, labels, .I) {
+            FUN(.I, prep(tiles), labels == .I)
         }
     }
-    out
+    do.call(tilework::tileApply, a)
+}
+
+# a terra object as a tilework token, packed so it can travel to workers
+.tile_token <- function(x) {
+    methods::new(methods::getClass("token", where = asNamespace("tilework")),
+        data = terra::wrap(x))
 }

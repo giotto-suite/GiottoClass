@@ -86,14 +86,16 @@
 ## new
 - Image building blocks for analysing pixels in the object's frame:
   `pixelSize()` gives an image's pixel size in the object's units along x
-  and y (for a `giottoAffineImage`, from the singular values of its
-  transform); `imageTilePlan()` plans square tiles of a `giottoLargeImage`
-  or `giottoAffineImage` centred on polygons or points, and
-  `imageTileApply()` cuts them (with polygon masks) in batches, reading the
-  image once per block of nearby tiles. Affine images are read through
-  their transform, without resampling. The tiling is tilework's
-  (`pointTilePlan()`, `blockGroup()`, `cutTiles()`); tilework
-  (>= 1.0.0.9002) is suggested.
+  and y (for a `giottoAffineImage`, from the scale of its transform, using
+  the decomposition `affine()` objects already store); `imageTilePlan()`
+  plans square tiles of a `giottoLargeImage` or `giottoAffineImage` centred
+  on polygons or points, and `imageTileApply()` cuts them (with polygon
+  masks) in batches, reading the image once per block of nearby tiles.
+  Affine images are read through their transform, without resampling. The
+  tiling and the batched window reads are tilework's (`pointTilePlan()`,
+  `blockGroup()`, `tileApply(merge_read = TRUE)`); `imageTileApply(parallel
+  = TRUE)` runs blocks on the current future plan. tilework
+  (>= 1.0.0.9003) and future are suggested.
 
 ## breaking changes
 

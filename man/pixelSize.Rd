@@ -15,12 +15,16 @@ in the object's frame.
 }
 \description{
 The size of one image pixel in the object's units (usually microns), along
-the image's own x and y axes. For a \code{giottoLargeImage} this is the
-raster's resolution, since its extent is in the object's units. For a
-\code{giottoAffineImage} the transform's linear part scales (and possibly
-rotates, flips or shears) the raster, so the pixel size is taken from the
-singular values of that map, which are positive whatever the rotation or
-flip.
+the object's x and y axes. For a \code{giottoLargeImage} this is the raster's
+resolution, since its extent is in the object's units. For a
+\code{giottoAffineImage} the raster stays on its own pixel grid and the affine
+places it: the pixel size is the scale of the affine's linear part times
+the raster's resolution, taken from the same decomposition into rotation,
+shear and scale that \code{\link[=affine]{affine()}} objects store (absolute values, so flips
+do not change it).
+
+Image building blocks such as \code{\link[=imageTilePlan]{imageTilePlan()}} use it to convert sizes in
+microns to pixels and to check that pixels are square.
 }
 \examples{
 r <- terra::rast(nrows = 10, ncols = 20, vals = 1, ext = c(0, 10, 0, 5))
