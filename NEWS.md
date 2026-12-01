@@ -102,7 +102,9 @@
   `ExposureTime`), the pyramid level it was read from and the processing
   history of its pixels. Get and set it with `imageMetadata()`.
   `createGiottoLargeImage()` fills it from OME-XML when the file has it (and
-  names layers after the OME channels when terra gave them generic names),
+  names layers after the OME channels when terra gave them generic names;
+  repeated names, such as a DAPI per cycle, are made unique and the file's
+  name kept as `ome_name`),
   and gains `metadata =` and `level =`: read a coarser pyramid level, listed
   by `imageLevels()`. `reconnect()` reopens an image at its level and with
   its layer names. Objects saved before this load with empty metadata.

@@ -228,7 +228,11 @@ setMethod("imageLevels", signature("giottoLargeImage"), function(x, ...) {
     ch <- parse("Channel")
     if (!is.null(ch) && nrow(ch) && (is.null(nlyr) || nrow(ch) == nlyr)) {
         if ("Name" %in% names(ch)) {
-            ch <- cbind(name = ch$Name, ch[setdiff(names(ch), "Name")])
+            # repeated names (a DAPI per cycle) become unique layer names;
+            # the file's name stays as `ome_name`
+            nm <- ch$Name
+            ch <- cbind(name = if (anyDuplicated(nm)) make.unique(nm) else nm,
+                ome_name = nm, ch[setdiff(names(ch), "Name")])
         }
         out$channels <- ch
     }

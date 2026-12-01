@@ -29,6 +29,7 @@ test_that("OME-XML fills pixel size, channel table and layer names", {
     expect_equal(md$um_per_px, c(0.325, 0.325))
     expect_equal(md$channels$name, c("DAPI", "CD3", "PanCK"))
     expect_equal(md$channels$Fluor, c("DAPI", "AF488", "AF647"))
+    expect_equal(md$channels$ome_name, c("DAPI", "CD3", "PanCK"))
     expect_equal(names(img), c("DAPI", "CD3", "PanCK"))
     expect_identical(md$level, 0L)
     expect_identical(md$history, list())
@@ -43,6 +44,26 @@ test_that("OME-XML fills pixel size, channel table and layer names", {
     expect_equal(imageMetadata(img2)$stain, "mIF")
     img3 <- createGiottoLargeImage(f2, verbose = FALSE)
     expect_equal(imageMetadata(img3)$um_per_px, c(0.325, 0.325))
+})
+
+test_that("repeated OME channel names become unique layer names", {
+    skip_if_not_installed("xml2")
+    d <- tempfile("rep")
+    dir.create(d)
+    r <- terra::rast(nrows = 4, ncols = 4, nlyrs = 3, vals = 1:48)
+    xml <- paste0('<OME xmlns="http://www.openmicroscopy.org/Schemas/OME/2016-06">',
+        '<Image ID="Image:0"><Pixels ID="Pixels:0" DimensionOrder="XYCZT" ',
+        'Type="float" SizeX="4" SizeY="4" SizeC="3" SizeZ="1" SizeT="1">',
+        '<Channel ID="Channel:0:0" Name="DAPI"/>',
+        '<Channel ID="Channel:0:1" Name="DAPI"/>',
+        '<Channel ID="Channel:0:2" Name="CD3"/>',
+        '</Pixels></Image></OME>')
+    terra::metags(r) <- cbind("TIFFTAG_IMAGEDESCRIPTION", xml)
+    f2 <- file.path(d, "rep.ome.tif")
+    terra::writeRaster(r, f2)
+    img <- createGiottoLargeImage(f2, verbose = FALSE)
+    expect_equal(names(img), c("DAPI", "DAPI.1", "CD3"))
+    expect_equal(imageMetadata(img)$channels$ome_name, c("DAPI", "DAPI", "CD3"))
 })
 
 test_that("a plain image has empty metadata and needs no python", {
