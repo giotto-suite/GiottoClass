@@ -1910,8 +1910,15 @@ createMetafeats <- function(gobject,
     if (inherits(x, "giottoPolygon")) {
         if (!is.null(cells)) {
             sv <- x@spatVector
-            keep <- terra::values(sv)$poly_ID %in% cells
-            x@spatVector <- sv[keep, ]
+            if (inherits(sv, "SpatVector")) {
+                keep <- terra::values(sv)$poly_ID %in% cells
+                x@spatVector <- sv[keep, ]
+            } else {
+                # a backed geometry store narrows lazily, through its own
+                # subset method
+                poly_ID <- NULL # NSE
+                x@spatVector <- subset(sv, poly_ID %in% cells)
+            }
             if (!is.null(x@spatVectorCentroids)) {
                 cv <- x@spatVectorCentroids
                 keep_c <- terra::values(cv)$poly_ID %in% cells

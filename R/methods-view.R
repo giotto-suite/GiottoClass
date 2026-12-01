@@ -389,6 +389,7 @@ setMethod("giottoViews", signature(gobject = "gAny"),
                             spat_unit = NULL,
                             feat_type = NULL,
                             spaces = gobject@spaces,
+                            keep = NA,
                             ...) {
     if (is.null(coordinator)) {
         coordinator <- .default_view_coordinator(gobject)
@@ -398,8 +399,10 @@ setMethod("giottoViews", signature(gobject = "gAny"),
     space_obj <- .resolve_space(gobject, space)
     # The op's one surviving cell set, held as a promise: computed at most
     # once per call, and not at all when no leaf reads it.
+    # `keep` is set when a multi has already decided this child's cells
     cache <- .new_resolver_cache(gobject, view, coordinator,
-        spat_unit = scope$spat_unit, feat_type = scope$feat_type)
+        spat_unit = scope$spat_unit, feat_type = scope$feat_type,
+        keep = keep)
 
     out <- gobject
 
@@ -429,9 +432,12 @@ setMethod("resolveRecipe", signature(x = "giotto", coordinator = "ANY"),
 
 
 # resolveRecipe on giottoMulti ####
-# The samples step runs first, so excluded children are never touched; each
-# surviving child is then resolved with its scoped space, and the joint slots
-# are narrowed by the multi-level set.
+# The view is evaluated once, against the multi: its filter steps may read
+# joint columns no child has, and the multi's frozen subset bounds it. Each
+# child is handed its share of that set in its own IDs, as the multi's
+# getters do, and is resolved with it -- the view still goes along for the
+# crop steps on raw content (points, images) and for spaces. The samples
+# step runs first, so excluded children are never touched.
 
 # Internal implementation: resolve on a giottoMulti with an already-resolved
 # giottoView object.
@@ -449,9 +455,6 @@ setMethod("resolveRecipe", signature(x = "giotto", coordinator = "ANY"),
     }
     scope <- .resolve_scope(gobject, spat_unit, feat_type)
     space_obj <- .resolve_space(gobject, space)
-    cache <- .new_resolver_cache(gobject, view, coordinator,
-        spat_unit = scope$spat_unit, feat_type = scope$feat_type)
-
     # Resolve the samples step FIRST — narrow children before any
     # per-child work touches storage.
     selected <- .resolve_sample_select(gobject, view)
@@ -460,6 +463,20 @@ setMethod("resolveRecipe", signature(x = "giotto", coordinator = "ANY"),
     } else {
         selected <- intersect(selected, names(gobject@objects))
     }
+
+    # The surviving set, in `sample::id`, evaluated once and as the multi's
+    # getters evaluate a view. The frozen subset and the selected samples
+    # bound it, passed only when they narrow anything.
+    narrows <- !is.null(scope$spat_unit) &&
+        (!is.null(gobject@cell_ID[[scope$spat_unit]]) ||
+            length(selected) < length(gobject@objects))
+    bound <- if (narrows) {
+        spatIDs(gobject, spat_unit = scope$spat_unit, object = selected)
+    }
+    keep <- resolveKeep(coordinator, gobject, view,
+        spat_unit = scope$spat_unit, feat_type = scope$feat_type,
+        bound = bound)
+    cache <- .new_resolver_cache(gobject, view, coordinator, keep = keep)
 
     out <- gobject
     out@objects <- gobject@objects[selected]
@@ -481,7 +498,12 @@ setMethod("resolveRecipe", signature(x = "giotto", coordinator = "ANY"),
         .resolve_giotto(child, view, space = child_space,
             coordinator = coordinator, slots = slots,
             spat_unit = child_su, feat_type = child_ft,
-            spaces = child_spaces, ...)
+            spaces = child_spaces,
+            keep = if (!is.null(keep)) {
+                resolveKeep(coordinator, child, view, spat_unit = child_su,
+                    feat_type = child_ft, from = keep, sample = samp)
+            },
+            ...)
     }), selected)
 
     # Narrow joint shared slots. Only multi-level cell_metadata /

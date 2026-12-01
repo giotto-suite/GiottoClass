@@ -1,3 +1,31 @@
+# GiottoClass 0.8.4
+
+## changes
+- `getPolygonInfo()` on a `giottoMulti` returns `sample::poly_ID` IDs, in the
+  geometry, the polygons' own ID cache and centroids, and their overlaps, like
+  everything else read through the multi. Only the part a call returns is
+  rewritten. An in-memory polygon set is copied to do so; a disk-backed one
+  applies the prefix as it is read. A sample's own polygons keep their local
+  IDs: `getPolygonInfo(mg[["a"]])`.
+# GiottoClass 0.8.3
+
+## bug fixes
+- `resolveRecipe()` on a `giottoMulti` evaluates the view once, on the multi,
+  and narrows each sample to its share, as the multi's getters do. A view
+  filtering on a joint-only metadata column no longer fails, and the multi's
+  subset now reaches the samples, also with no view given.
+
+## changes
+- `resolveKeep()` takes `bound =` (cells the set is limited to, such as a
+  multi's subset) and `from =` / `sample =` (one sample's share of a multi's
+  set, in that sample's own IDs, without evaluating the view again).
+  Coordinators in other packages should honour them.
+
+## bug fixes
+- `getPolygonInfo()` on a `giottoMulti` narrows disk-backed polygons to the
+  multi's subset and view. Before, it failed when asked for the
+  `giottoPolygon`, and returned every polygon otherwise.
+
 # GiottoClass 0.8.2
 
 ## changes

@@ -76,3 +76,30 @@ test_that("an empty slot stays empty", {
     sn@unfiltered <- NULL
     expect_null(remapCellIDs(sn, prefix = "a")@unfiltered)
 })
+
+test_that("a polygon set prefixes its geometry, centroids, cache and overlaps", {
+    gp <- GiottoData::loadSubObjectMini("giottoPolygon")
+    gp <- centroids(gp, append_gpolygon = TRUE)
+    ids <- spatIDs(gp)
+    out <- remapCellIDs(gp, prefix = "a")
+
+    want <- paste0("a::", ids)
+    expect_identical(spatIDs(out), want)
+    expect_setequal(terra::values(out@spatVector)$poly_ID, want)
+    expect_setequal(terra::values(out@spatVectorCentroids)$poly_ID, want)
+    for (o in Filter(function(o) inherits(o, "overlapPointDT"), out@overlaps)) {
+        expect_true(all(startsWith(o@spat_ids, "a::")))
+    }
+    # the polygons read from are untouched
+    expect_identical(spatIDs(gp), ids)
+    expect_setequal(terra::values(gp@spatVector)$poly_ID, ids)
+})
+
+test_that("intensity overlaps prefix their poly_ID column", {
+    gp <- giottoPolygon()
+    o <- GiottoClass:::.create_overlap_intensity_dt(
+        data.table::data.table(poly_ID = c("c1", "c2"), img = c(1, 2)))
+    out <- remapCellIDs(gp, o, prefix = "a")
+    expect_identical(out@data$poly_ID, c("a::c1", "a::c2"))
+    expect_identical(o@data$poly_ID, c("c1", "c2"))
+})
