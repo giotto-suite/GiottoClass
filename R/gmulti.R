@@ -3715,14 +3715,46 @@ setMethod("getPolygonInfo", signature("giottoMulti"),
         by_sample <- .gm_cells_by_sample(gobject, su, vw$cells)
         objs <- .gm_skip_emptied(.gm_read_objects(gobject, samples, vw),
             by_sample)
+        # Each child's polygons are read whole, narrowed, and then only the
+        # part the call returns is namespaced: rewriting an in-memory
+        # SpatVector copies it, so overlaps the caller did not ask for are
+        # left alone.
+        want_gp <- isTRUE(args$return_giottoPolygon)
+        overlap <- args$polygon_overlap
+        child_args <- args
+        child_args$return_giottoPolygon <- TRUE
+        child_args$polygon_overlap <- NULL
         out <- lapply(objs, function(nm) {
-            getPolygonInfo(gobject@objects[[nm]], name = name,
-                space = .gm_space_for_child(sp, nm), ...)
+            do.call(getPolygonInfo, c(list(gobject@objects[[nm]],
+                name = name, space = .gm_space_for_child(sp, nm)),
+                child_args))
         })
         names(out) <- objs
-        .gm_narrow_child_outputs(out, gobject, by_sample = by_sample)
+        out <- .gm_narrow_child_outputs(out, gobject, by_sample = by_sample)
+        stats::setNames(lapply(objs, function(nm) {
+            one <- function(gp) .gm_poly_output(gp, nm, want_gp, overlap)
+            # several polygon sets come back as a list
+            if (inherits(out[[nm]], "giottoPolygon")) one(out[[nm]]) else
+                lapply(out[[nm]], one)
+        }), objs)
     }
 )
+
+#' One child's polygons as `getPolygonInfo()` returns them, namespaced.
+#' @noRd
+.gm_poly_output <- function(gp, sample, want_gp, overlap = NULL) {
+    if (want_gp) return(remapCellIDs(gp, prefix = sample))
+    if (!is.null(overlap)) {
+        o <- gp@overlaps[[overlap]]
+        if (is.null(o)) {
+            stop(sprintf(paste0("[gmulti getPolygonInfo] sample '%s' has no ",
+                "polygon overlap information named '%s'"), sample, overlap),
+                call. = FALSE)
+        }
+        return(remapCellIDs(gp, o, prefix = sample))
+    }
+    remapCellIDs(gp, gp[], prefix = sample)
+}
 
 #' @rdname setPolygonInfo
 #' @export

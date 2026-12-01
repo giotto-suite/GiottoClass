@@ -176,3 +176,73 @@ setMethod("remapCellIDs", signature("nnNetObj", "igraph"),
 #' @export
 setMethod("remapCellIDs", signature("spatialNetworkObj", "igraph"),
     .remap_igraph_names)
+
+
+# giottoPolygon ####
+
+# A polygon's cell IDs are its poly_IDs: in the geometry, the centroids, the
+# ID cache, and every overlap. Rewriting an in-memory SpatVector copies it;
+# that is the price of reading in-memory polygons through a multi, which only
+# a store can avoid by applying the prefix when it is read.
+
+#' @rdname remapCellIDs
+#' @export
+setMethod("remapCellIDs", signature("giottoPolygon", "missing"),
+    function(x, y, prefix, ...) {
+        x@spatVector <- remapCellIDs(x, x@spatVector, prefix = prefix)
+        x@spatVectorCentroids <- remapCellIDs(x, x@spatVectorCentroids,
+            prefix = prefix)
+        if (!all(is.na(x@unique_ID_cache))) {
+            x@unique_ID_cache <- remapCellIDs(x@unique_ID_cache,
+                prefix = prefix)
+        }
+        x@overlaps <- .remap_overlaps(x, x@overlaps, prefix)
+        x
+    }
+)
+
+# Point overlaps sit by feat_type; intensity overlaps one level down, under
+# `intensity`, by image.
+.remap_overlaps <- function(x, ovlps, prefix) {
+    if (length(ovlps) == 0L) return(ovlps)
+    for (nm in names(ovlps)) {
+        ovlps[[nm]] <- if (identical(nm, "intensity")) {
+            lapply(ovlps[[nm]], function(o) remapCellIDs(x, o, prefix = prefix))
+        } else {
+            remapCellIDs(x, ovlps[[nm]], prefix = prefix)
+        }
+    }
+    ovlps
+}
+
+#' @rdname remapCellIDs
+#' @export
+setMethod("remapCellIDs", signature("giottoPolygon", "SpatVector"),
+    function(x, y, prefix, ...) {
+        if (!"poly_ID" %in% names(y)) return(y)
+        y$poly_ID <- remapCellIDs(as.character(y$poly_ID), prefix = prefix)
+        y
+    }
+)
+
+#' @rdname remapCellIDs
+#' @export
+setMethod("remapCellIDs", signature("giottoPolygon", "overlapPointDT"),
+    function(x, y, prefix, ...) {
+        y@spat_ids <- remapCellIDs(y@spat_ids, prefix = prefix)
+        y
+    }
+)
+
+#' @rdname remapCellIDs
+#' @export
+setMethod("remapCellIDs", signature("giottoPolygon", "overlapIntensityDT"),
+    function(x, y, prefix, ...) {
+        poly_ID <- NULL # NSE
+        if (!"poly_ID" %in% names(y@data)) return(y)
+        dt <- data.table::copy(y@data)
+        dt[, poly_ID := remapCellIDs(as.character(poly_ID), prefix = prefix)]
+        y@data <- dt
+        y
+    }
+)

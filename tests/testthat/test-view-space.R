@@ -2232,6 +2232,17 @@ test_that("gmulti getters honour a view, narrowing children by that set", {
         as.numeric(length(keep)))
 })
 
+test_that("multi polygons come back namespaced in every output form", {
+    mg <- .fixture_gmulti()
+    sv <- getPolygonInfo(mg)
+    expect_true(all(startsWith(terra::values(sv$a)$poly_ID, "a::")))
+    expect_true(all(startsWith(terra::values(sv$b)$poly_ID, "b::")))
+    gps <- getPolygonInfo(mg, return_giottoPolygon = TRUE)
+    expect_true(all(startsWith(spatIDs(gps$b), "b::")))
+    # the children keep their own IDs
+    expect_false(any(grepl("::", spatIDs(mg@objects$a[["spatial_info"]][[1]]))))
+})
+
 test_that("a loose giotto still resolves its own view", {
     # parent-only evaluation is a giottoMulti rule; a standalone object is
     # its own scope and is unaffected

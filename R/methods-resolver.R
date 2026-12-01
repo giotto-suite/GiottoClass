@@ -458,11 +458,9 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
         parts <- lapply(names(gobject@objects), function(nm) {
             gp <- one(gobject@objects[[nm]], nm)
             if (is.null(gp)) return(NULL)
-            sv <- gp@spatVector
-            sv$poly_ID <- paste(nm, terra::values(sv)$poly_ID,
-                sep = .gm_id_sep)
-            gp@spatVector <- sv
-            gp@unique_ID_cache <- terra::values(sv)$poly_ID
+            # only the geometry is read for a crop; overlaps stay as they are
+            gp@spatVector <- remapCellIDs(gp, gp@spatVector, prefix = nm)
+            gp@unique_ID_cache <- spatIDs(gp, use_cache = FALSE)
             gp
         })
         parts <- Filter(Negate(is.null), parts)

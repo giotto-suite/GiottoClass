@@ -1,3 +1,12 @@
+# GiottoClass 0.8.4
+
+## changes
+- `getPolygonInfo()` on a `giottoMulti` returns `sample::poly_ID` IDs, in the
+  geometry, the polygons' own ID cache and centroids, and their overlaps, like
+  everything else read through the multi. Only the part a call returns is
+  rewritten. An in-memory polygon set is copied to do so; a disk-backed one
+  applies the prefix as it is read. A sample's own polygons keep their local
+  IDs: `getPolygonInfo(mg[["a"]])`.
 # GiottoClass 0.8.3
 
 ## bug fixes

@@ -18,6 +18,10 @@
 \alias{remapCellIDs,dimObj,allMatrix-method}
 \alias{remapCellIDs,nnNetObj,igraph-method}
 \alias{remapCellIDs,spatialNetworkObj,igraph-method}
+\alias{remapCellIDs,giottoPolygon,missing-method}
+\alias{remapCellIDs,giottoPolygon,SpatVector-method}
+\alias{remapCellIDs,giottoPolygon,overlapPointDT-method}
+\alias{remapCellIDs,giottoPolygon,overlapIntensityDT-method}
 \title{Namespace cell IDs}
 \usage{
 \S4method{remapCellIDs}{character,missing}(x, y, prefix, ...)
@@ -51,6 +55,14 @@
 \S4method{remapCellIDs}{nnNetObj,igraph}(x, y, prefix, ...)
 
 \S4method{remapCellIDs}{spatialNetworkObj,igraph}(x, y, prefix, ...)
+
+\S4method{remapCellIDs}{giottoPolygon,missing}(x, y, prefix, ...)
+
+\S4method{remapCellIDs}{giottoPolygon,SpatVector}(x, y, prefix, ...)
+
+\S4method{remapCellIDs}{giottoPolygon,overlapPointDT}(x, y, prefix, ...)
+
+\S4method{remapCellIDs}{giottoPolygon,overlapIntensityDT}(x, y, prefix, ...)
 }
 \arguments{
 \item{x}{subobject, or a character vector of cell IDs}
