@@ -3259,6 +3259,13 @@ createGiottoImage <- function(gobject = NULL,
 #' @param scale_factor scaling of image dimensions relative to spatial
 #' coordinates
 #' @param verbose be verbose
+#' @param level integer. Pyramid level to read from an image file with
+#' overviews: 0 (default) is full resolution. See [imageLevels()]. A coarser
+#' level reads fewer pixels, for example for a model trained at lower
+#' resolution.
+#' @param metadata list of image metadata, see [imageMetadata()]. Fields
+#' given here take priority over what is read from the file's OME-XML
+#' (physical pixel size and channel table).
 #' @returns a giottoLargeImage object
 #' @examples
 #' image_test <- system.file("extdata/toy_intensity.tif",
@@ -3280,18 +3287,48 @@ createGiottoLargeImage <- function(raster_object,
     ymax_bound = NULL,
     ymin_bound = NULL,
     scale_factor = 1,
-    verbose = TRUE) {
+    verbose = TRUE,
+    level = 0L,
+    metadata = NULL) {
+    checkmate::assert_int(level, lower = 0L)
+    if (!is.null(metadata)) checkmate::assert_list(metadata, names = "unique")
     # create minimum giotto
     g_imageL <- new("giottoLargeImage", name = name)
+    file_md <- NULL
 
     ## 1. check raster object and load as SpatRaster if necessary
     if (inherits(raster_object, "SpatRaster")) {
         # Prevent updates to original raster object input
         raster_object <- terra::deepcopy(raster_object)
+        if (level > 0L) {
+            stop(wrap_txt("createGiottoLargeImage: `level` needs a file path",
+                "as `raster_object`"), call. = FALSE)
+        }
     } else if (is.character(raster_object)) {
         checkmate::assert_file_exists(raster_object)
         g_imageL@file_path <- raster_object
-        raster_object <- .create_terra_spatraster(raster_object)
+        if (level > 0L) {
+            lv <- imageLevels(raster_object)
+            if (!level %in% lv$level) {
+                stop(wrap_txt("createGiottoLargeImage: level", level,
+                    "is not in", raster_object, "(levels 0 to",
+                    max(lv$level), ")"), call. = FALSE)
+            }
+        }
+        raster_object <- .create_terra_spatraster(raster_object,
+            level = level)
+        file_md <- .image_ome_metadata(g_imageL@file_path,
+            nlyr = terra::nlyr(raster_object))
+        if (!is.null(file_md$um_per_px) && level > 0L) {
+            # OME describes the full-resolution pixels
+            ds <- lv$downsample[lv$level == level]
+            file_md$um_per_px <- file_md$um_per_px * ds
+        }
+        if (!is.null(file_md$channels) &&
+                .terra_default_names(names(raster_object),
+                    g_imageL@file_path)) {
+            names(raster_object) <- file_md$channels$name
+        }
     } else {
         # assume class readable by terra rast
         raster_object <- .create_terra_spatraster(raster_object)
@@ -3369,7 +3406,13 @@ createGiottoLargeImage <- function(raster_object,
     ## 3. Assign raster_object to giottoLargeImage
     g_imageL@raster_object <- raster_object
 
-    ## 4. return image object
+    ## 4. metadata: file (OME-XML), then what the caller gave
+    md <- c(list(level = level), file_md)
+    md[names(metadata)] <- metadata
+    md$channels <- md$channels %null% data.frame(name = names(raster_object))
+    imageMetadata(g_imageL) <- md
+
+    ## 5. return image object
     return(initialize(g_imageL))
 }
 

@@ -120,6 +120,7 @@ Collate:
     'gmulti.R'
     'gstop.R'
     'image-tiles.R'
+    'image-metadata.R'
     'images.R'
     'instructions.R'
     'interoperability.R'

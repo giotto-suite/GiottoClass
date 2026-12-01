@@ -96,6 +96,16 @@
   `blockGroup()`, `tileApply(merge_read = TRUE)`); `imageTileApply(parallel
   = TRUE)` runs blocks on tilework's parallel backend. tilework
   (>= 1.0.0.9004) is suggested.
+- Image metadata: a `giottoLargeImage` now keeps its physical pixel size
+  (micrometres, independent of the coordinate frame), a channel table (one
+  row per layer, `name` plus file columns such as `Fluor` or
+  `ExposureTime`), the pyramid level it was read from and the processing
+  history of its pixels. Get and set it with `imageMetadata()`.
+  `createGiottoLargeImage()` fills it from OME-XML when the file has it (and
+  names layers after the OME channels when terra gave them generic names),
+  and gains `metadata =` and `level =`: read a coarser pyramid level, listed
+  by `imageLevels()`. `reconnect()` reopens an image at its level and with
+  its layer names. Objects saved before this load with empty metadata.
 
 ## breaking changes
 
