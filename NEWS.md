@@ -83,6 +83,18 @@
   `objHistory()` lists them and `saveGiotto()` keeps them.
 - reticulate moves to Suggests. Requires GiottoUtils 0.2.11.
 
+## new
+- Image building blocks for analysing pixels in the object's frame:
+  `pixelSize()` gives an image's pixel size in the object's units along x
+  and y (for a `giottoAffineImage`, from the singular values of its
+  transform); `imageTilePlan()` plans square tiles of a `giottoLargeImage`
+  or `giottoAffineImage` centred on polygons or points, and
+  `imageTileApply()` cuts them (with polygon masks) in batches, reading the
+  image once per block of nearby tiles. Affine images are read through
+  their transform, without resampling. The tiling is tilework's
+  (`pointTilePlan()`, `blockGroup()`, `cutTiles()`); tilework
+  (>= 1.0.0.9002) is suggested.
+
 ## breaking changes
 
 - `gefToGiotto()` is removed: Giotto's `importStereoSeq()` reads Stereo-seq
