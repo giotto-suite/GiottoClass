@@ -226,7 +226,8 @@ imageTileApply <- function(x, FUN, batch_size = 64L, block = 2048L,
     rgb <- x$rgb
     prep <- function(tiles) {
         if (!rgb) return(tiles)
-        tiles[is.na(tiles)] <- fill
+        # NA pixels inside the image are rare: test before allocating
+        if (anyNA(tiles)) tiles[is.na(tiles)] <- fill
         if (!is.integer(tiles)) {
             tiles <- round(tiles)
             storage.mode(tiles) <- "integer"
