@@ -21,6 +21,11 @@
   set, in that sample's own IDs, without evaluating the view again).
   Coordinators in other packages should honour them.
 
+## bug fixes
+- `getPolygonInfo()` on a `giottoMulti` narrows disk-backed polygons to the
+  multi's subset and view. Before, it failed when asked for the
+  `giottoPolygon`, and returned every polygon otherwise.
+
 # GiottoClass 0.8.2
 
 ## changes
