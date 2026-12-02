@@ -3476,9 +3476,10 @@ setMethod("setGiottoImage", signature("giotto"), function(gobject,
 #' that slot while leaving its item at the default. A `slot` that contradicts
 #' a name param is an error.
 #' @param svkey a `svkey`, or a list of them. A single `svkey` is syntactic
-#' sugar for `svkey@get(gobject)`, and other params are ignored. A list pulls
-#' each key and joins the results on `cell_ID` (see details). `view` and
-#' `samples` apply to every key.
+#' sugar for `svkey@get(gobject)`. For this form, `space` must be `NULL`,
+#' and the key supplies the selection options. A list pulls each key and
+#' joins the results on `cell_ID` (see details). `view` and `samples` apply
+#' to every key in the list.
 #' @param space Must be `NULL`. Use [getSpatialLocations()] to retrieve
 #' coordinates in a space or [resolveRecipe()] to transform an object before
 #' calling `spatValues()`.
