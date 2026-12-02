@@ -450,7 +450,8 @@ test_that(".DollarNames lists every param for autocomplete", {
     expect_setequal(
         .DollarNames(kNNNetworkParam()),
         c("k", "filter", "maximum_distance", "minimum_k", "weight_fun",
-          "include_weight", "include_distance", "output", "engine", "ef")
+          "include_weight", "include_distance", "include_connectivity",
+          "include_jaccard", "output", "engine", "ef")
     )
     expect_false("maximum_distance" %in% names(kNNNetworkParam()@param))
 

@@ -14,6 +14,8 @@ kNNNetworkParam(
   weight_fun = function(d) 1/(1 + d),
   include_weight = TRUE,
   include_distance = TRUE,
+  include_connectivity = FALSE,
+  include_jaccard = FALSE,
   output = c("auto", "data.table", "igraph", "parquet"),
   engine = c("dbscan", "hnsw"),
   ef = 200
@@ -31,6 +33,15 @@ kNNNetworkParam(
 \item{weight_fun}{function mapping distance to weight}
 
 \item{include_weight, include_distance}{include columns in output}
+
+\item{include_connectivity}{logical. Add a \code{connectivity} column: UMAP's
+fuzzy neighbour graph, each cell's distances scaled to its own
+neighbourhood. Pass it to clustering as \code{weight_col = "connectivity"}.
+See \emph{Edge weights} in \code{\link[=createNetwork]{createNetwork()}}.}
+
+\item{include_jaccard}{logical. Add a \code{jaccard} column: the Jaccard
+overlap of the two cells' neighbour sets. See \emph{Edge weights} in
+\code{\link[=createNetwork]{createNetwork()}}.}
 
 \item{output}{one of \code{"auto"}, \code{"data.table"}, \code{"igraph"}, \code{"parquet"}}
 
