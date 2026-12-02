@@ -121,7 +121,7 @@ a reduction by default would have silently measured \code{eps} in PCA units.
 \section{Edge weights}{
 
 A nearest-neighbour network can carry more than one weight, each in its own
-column, and clustering picks one with \code{weight_col}:
+column, and clustering is told which column to weight by:
 \itemize{
 \item \strong{weight} (default): \code{weight_fun(distance)}, \eqn{1/(1 + distance)}
 unless changed. It depends only on the edge's own distance, so its range
@@ -135,6 +135,14 @@ neighbour sets. With \code{sNNNetworkParam(method = "jaccard")} the edges are
 chosen by it as well.
 }
 
+The established pairings are \strong{connectivity} on a kNN, the graph it is
+defined on, and \strong{jaccard} on an sNN. Either can be added to either
+network: an sNN drops some of each cell's kNN edges, so its connectivity
+values no longer form UMAP's graph, and jaccard on a kNN is the sNN with
+nothing pruned. Having both on one network clusters the same edges under
+different weights, which separates the effect of the weights from the
+effect of the edges.
+
 Both extra weights need each cell's whole neighbourhood, so they are made
 while the network is built and cannot be added to a stored one. They count
 a cell as its own first neighbour, which Giotto's \code{k} does not: a kNN of
@@ -142,7 +150,7 @@ a cell as its own first neighbour, which Giotto's \code{k} does not: a kNN of
 neighbours.
 
 The \code{weight} name is kept for the distance weight so existing networks and
-calls keep their meaning; \code{weight_col} names whichever column clustering
-should use.
+calls keep their meaning; the column clustering weights by is named
+separately.
 }
 

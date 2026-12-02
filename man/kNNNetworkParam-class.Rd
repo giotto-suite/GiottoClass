@@ -36,7 +36,7 @@ kNNNetworkParam(
 
 \item{include_connectivity}{logical. Add a \code{connectivity} column: UMAP's
 fuzzy neighbour graph, each cell's distances scaled to its own
-neighbourhood. Pass it to clustering as \code{weight_col = "connectivity"}.
+neighbourhood. Name it as clustering's weight column to cluster on it.
 See \emph{Edge weights} in \code{\link[=createNetwork]{createNetwork()}}.}
 
 \item{include_jaccard}{logical. Add a \code{jaccard} column: the Jaccard

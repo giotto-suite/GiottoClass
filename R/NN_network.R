@@ -93,7 +93,7 @@ setClass("delaunayNetworkParam", contains = "networkParam")
 #' @param include_weight,include_distance include columns in output
 #' @param include_connectivity logical. Add a `connectivity` column: UMAP's
 #'   fuzzy neighbour graph, each cell's distances scaled to its own
-#'   neighbourhood. Pass it to clustering as `weight_col = "connectivity"`.
+#'   neighbourhood. Name it as clustering's weight column to cluster on it.
 #'   See *Edge weights* in [createNetwork()].
 #' @param include_jaccard logical. Add a `jaccard` column: the Jaccard
 #'   overlap of the two cells' neighbour sets. See *Edge weights* in
@@ -419,7 +419,7 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
 #' @rdname createNetwork
 #' @section Edge weights:
 #' A nearest-neighbour network can carry more than one weight, each in its own
-#' column, and clustering picks one with `weight_col`:
+#' column, and clustering is told which column to weight by:
 #'   * **weight** (default): `weight_fun(distance)`, \eqn{1/(1 + distance)}
 #'   unless changed. It depends only on the edge's own distance, so its range
 #'   follows the units of the embedding.
@@ -431,6 +431,14 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
 #'   neighbour sets. With `sNNNetworkParam(method = "jaccard")` the edges are
 #'   chosen by it as well.
 #'
+#' The established pairings are **connectivity** on a kNN, the graph it is
+#' defined on, and **jaccard** on an sNN. Either can be added to either
+#' network: an sNN drops some of each cell's kNN edges, so its connectivity
+#' values no longer form UMAP's graph, and jaccard on a kNN is the sNN with
+#' nothing pruned. Having both on one network clusters the same edges under
+#' different weights, which separates the effect of the weights from the
+#' effect of the edges.
+#'
 #' Both extra weights need each cell's whole neighbourhood, so they are made
 #' while the network is built and cannot be added to a stored one. They count
 #' a cell as its own first neighbour, which Giotto's `k` does not: a kNN of
@@ -438,8 +446,8 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
 #' neighbours.
 #'
 #' The `weight` name is kept for the distance weight so existing networks and
-#' calls keep their meaning; `weight_col` names whichever column clustering
-#' should use.
+#' calls keep their meaning; the column clustering weights by is named
+#' separately.
 setMethod("createNetwork", signature("matrix", "kNNNetworkParam"),
     function(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...) {
         if (length(x) == 0L) {
@@ -1094,7 +1102,7 @@ setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
 # neighbourhood, which exists only while the network is built, so they are
 # computed here rather than from a stored network: a pruned sNN has lost the
 # neighbours they depend on. Each is its own column, next to the distance
-# `weight`; clustering picks one with `weight_col`.
+# `weight`; clustering is told which column to weight by.
 #
 # Both count a cell as its own first neighbour and Giotto's `k` does not, so
 # a kNN of `k` here corresponds to `k + 1` in that convention.
