@@ -189,10 +189,8 @@ def extract_feat_metadata(adata = None):
 ### Alternative expression data
 def extract_layer_names(adata = None):
     ad_guard(adata)
-    layer_names = None
-    if len(adata.layers) > 0:
-        layer_names = [i for i in adata.layers]
-    return layer_names
+    # The main expression matrix is imported separately from named layers.
+    return [name for name in adata.layers if name is not None] or None
 
 def extract_layered_data(adata = None, layer_name = None):
     ad_guard(adata)
@@ -211,59 +209,30 @@ def extract_layered_data(adata = None, layer_name = None):
 
 ### Nearest Network
 
-def find_NN_keys(adata = None, key_added = None):
+def find_NN_metadata_keys(adata=None, key_added=None):
+    """Return the `adata.uns` keys that describe nearest-neighbor networks."""
+    if isinstance(key_added, str):
+        return [key_added]
+    if isinstance(key_added, list) and all(isinstance(key, str) for key in key_added):
+        return key_added
+    if key_added is not None:
+        return []
+    if "NN_keys" in adata.uns:
+        return list(adata.uns["NN_keys"])
+    if "neighbors" in adata.uns:
+        return ["neighbors"]
+    return [key for key in adata.uns if "neighbors" in key and "spatial" not in key][:1]
+
+
+def find_NN_keys(adata=None, key_added=None):
     nn_key_list = []
+    for key in find_NN_metadata_keys(adata, key_added):
+        if key not in adata.uns:
+            print(f"Warning: Key '{key}' not found in adata.uns.")
+            return None
+        nn_key_list.extend(adata.uns[key].values())
+    return nn_key_list or None
 
-    if key_added is None:
-        if "NN_keys" in adata.uns:
-            nn_keys = adata.uns["NN_keys"].tolist()
-            for key in nn_keys:
-                map_keys = adata.uns[key].keys()
-                for mk in map_keys:
-                    nn_key_list.append(adata.uns[key][mk])
-        else:
-            param_keys = list(adata.uns.keys())
-            for pk in param_keys:
-                if "neighbors" in pk and "spatial" not in pk:
-                    try:
-                        tmp_keys = adata.uns[pk].keys()
-                    except KeyError:
-                        tmp_keys = None
-                        return None
-                    for i in tmp_keys:
-                        nn_key_list.append(adata.uns[pk][i])
-                    break
-    elif key_added is not None:
-        if isinstance(key_added, str):
-            if key_added not in adata.uns:
-                print(f"Warning: Key '{key_added}' not found in adata.uns.")
-                return None
-            map_keys = adata.uns[key_added].keys()
-            for mk in map_keys:
-                nn_key_list.append(adata.uns[key_added][mk])
-        elif isinstance(key_added, list) and all(isinstance(item, str) for item in key_added):
-            for key in key_added:
-                if key not in adata.uns:
-                    print(f"Warning: Key '{key}' not found in adata.uns.")
-                    return None
-                map_keys = adata.uns[key].keys()
-                for mk in map_keys:
-                    nn_key_list.append(adata.uns[key][mk])
-    elif key_added and key_added.casefold() != "spatial":
-        map_keys = adata.uns[key_added].keys()
-        for i in map_keys:
-            nn_key_list.append(adata.uns[key_added][i])
-    elif key_added and key_added.casefold() == "spatial":
-        s1 = "String 'spatial' cannot be used as n_key_added to retrieve a Nearest Neighbor Network. "
-        s2 = "This results from conflicting keys for nearest neighbor and spatial networks. "
-        s3 = "\nSee defaults here:\nhttps://scanpy.readthedocs.io/en/stable/generated/scanpy.pp.neighbors.html\nhttps://squidpy.readthedocs.io/en/stable/api/squidpy.gr.spatial_neighbors.html"
-        msg = s1+ s2 + s3
-        warnings.warn(msg)
-    
-
-    if len(nn_key_list) == 0:
-        nn_key_list = None
-    return nn_key_list
 
 def extract_NN_connectivities(adata = None, key_added = None):
     ad_guard(adata)
@@ -275,7 +244,7 @@ def extract_NN_connectivities(adata = None, key_added = None):
         return connectivities
     
     for nk in nn_key_list:
-        if "connectivities" in nk:
+        if isinstance(nk, str) and "connectivities" in nk and nk in adata.obsp:
             connectivities[nk] = adata.obsp[nk]
     
     return connectivities
@@ -290,7 +259,7 @@ def extract_NN_distances(adata = None, key_added = None):
         return distances
     
     for nk in nn_key_list:
-        if "distances" in nk:
+        if isinstance(nk, str) and "distances" in nk and nk in adata.obsp:
             distances = adata.obsp[nk]
     
     return distances
@@ -299,14 +268,14 @@ def extract_NN_info(adata = None, key_added = None):
     ad_guard(adata)
     nn_keys = find_NN_keys(adata, key_added=key_added)
     nn_info = None
-    for nk in nn_keys:
+    for nk in nn_keys or []:
         if type(nk) is dict:
             nn_info = pd.Series(nk)
     return nn_info
 
 def align_network_data(distances = None, weights = None):
-    idx_dist_not_sparse = distances.nonzero()
-    num_entries = len(idx_dist_not_sparse[0])
+    indices = weights.nonzero()
+    num_entries = len(indices[0])
 
     df = pd.DataFrame({
         "distance": np.zeros(num_entries, dtype=float),  # Ensure float dtype
@@ -317,18 +286,19 @@ def align_network_data(distances = None, weights = None):
 
     t0 = perf_counter()
 
-    d_nz = distances[idx_dist_not_sparse].astype(float)
+    d_nz = distances[indices].astype(float)
     d_nz = np.array(d_nz).reshape(len(d_nz.T),)
-    w_nz = weights[idx_dist_not_sparse].astype(float)
+    w_nz = weights[indices].astype(float)
     w_nz = np.array(w_nz).reshape(len(w_nz.T),)
 
     df.loc[:,"distance"] = d_nz
     df.loc[:,"weight"] = w_nz
     with warnings.catch_warnings():
-        warnings.simplefilter(action='ignore', category=(DeprecationWarning, FutureWarning))
+        warnings.simplefilter(action='ignore', category=DeprecationWarning)
+        warnings.simplefilter(action='ignore', category=FutureWarning)
         # Ignoring the warning here because the desired behavior is maintained
-        df.loc[:,"from"] = idx_dist_not_sparse[0].astype(int)
-        df.loc[:,"to"] = idx_dist_not_sparse[1].astype(int)
+        df.loc[:,"from"] = indices[0].astype(int)
+        df.loc[:,"to"] = indices[1].astype(int)
     
     df.loc[:,"from"] += 1
     df.loc[:,"to"] += 1
