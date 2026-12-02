@@ -446,6 +446,13 @@ anndataToGiotto <- function(anndata_path = NULL,
             distances_ad <- extract_NN_distances(adata,
                 key_added = n_key_added_it
             )
+            if (is.null(distances_ad)) {
+                warning(
+                    "Skipping an AnnData neighbor network without a distance matrix.",
+                    call. = FALSE
+                )
+                next
+            }
 
             nn_dt <- align_network_data(
                 distances = weights_ad,
