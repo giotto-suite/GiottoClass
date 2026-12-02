@@ -110,3 +110,31 @@ it through the general NN method would have silently measured \code{eps} in PCA
 units instead. Pass \code{space = "expression"} to get the PCA-space behaviour
 back.
 }
+\section{Edge weights}{
+
+A nearest-neighbour network can carry more than one weight, each in its own
+column, and clustering picks one with \code{weight_col}:
+\itemize{
+\item \strong{weight} (default): \code{weight_fun(distance)}, \eqn{1/(1 + distance)}
+unless changed. It depends only on the edge's own distance, so its range
+follows the units of the embedding.
+\item \strong{connectivity} (\code{include_connectivity = TRUE}): UMAP's fuzzy
+neighbour graph. Each cell's distances are scaled to its own
+neighbourhood, so its nearest neighbour gets 1, and the two directions of
+a pair are combined, so a pair has one value.
+\item \strong{jaccard} (\code{include_jaccard = TRUE}): the overlap of the two cells'
+neighbour sets. With \code{sNNNetworkParam(method = "jaccard")} the edges are
+chosen by it as well.
+}
+
+Both extra weights need each cell's whole neighbourhood, so they are made
+while the network is built and cannot be added to a stored one. They count
+a cell as its own first neighbour, which Giotto's \code{k} does not: a kNN of
+\code{k} here corresponds to \code{k + 1} where a cell is counted among its own
+neighbours.
+
+The \code{weight} name is kept for the distance weight so existing networks and
+calls keep their meaning; \code{weight_col} names whichever column clustering
+should use.
+}
+

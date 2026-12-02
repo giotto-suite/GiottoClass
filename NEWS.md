@@ -1,3 +1,15 @@
+# GiottoClass 0.8.5
+
+## new
+- Nearest-neighbour networks can carry neighbourhood-scaled weights as extra
+  columns next to the distance `weight`: `include_connectivity = TRUE` adds
+  UMAP's fuzzy-graph `connectivity`, and `include_jaccard = TRUE` adds the
+  neighbour-set overlap `jaccard`. `sNNNetworkParam(method = "jaccard")`
+  links every pair whose neighbour sets overlap, pruned below `prune`.
+  Cluster on one with `weight_col = "connectivity"` or `"jaccard"`.
+  `createNearestNetwork()` takes the same options (`snn_method`,
+  `snn_prune`).
+
 # GiottoClass 0.8.4
 
 ## changes
