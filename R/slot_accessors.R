@@ -3477,8 +3477,11 @@ setMethod("setGiottoImage", signature("giotto"), function(gobject,
 #' a name param is an error.
 #' @param svkey a `svkey`, or a list of them. A single `svkey` is syntactic
 #' sugar for `svkey@get(gobject)`, and other params are ignored. A list pulls
-#' each key and joins the results on `cell_ID` (see details); `view`, `space`
-#' and `samples` apply to every key, and the other params are ignored.
+#' each key and joins the results on `cell_ID` (see details). `view` and
+#' `samples` apply to every key.
+#' @param space Must be `NULL`. Use [getSpatialLocations()] to retrieve
+#' coordinates in a space or [resolveRecipe()] to transform an object before
+#' calling `spatValues()`.
 #' @param samples character. (giottoMulti only) optional vector of sample
 #' names to narrow the joint output to. Joint slots (`@expression`,
 #' `@cell_metadata`) honor this directly; per-child-only slots (spatial
@@ -3567,10 +3570,15 @@ spatValues <- function(gobject,
     # individual check_* closures so the slot loop falls through cleanly.
     # Sample identity is surfaced as a `list_ID` column at the bottom.
     checkmate::assert_class(gobject, "gAny")
+    if (!is.null(space)) {
+        stop("[spatValues] `space` does not transform coordinates. ",
+            "Use getSpatialLocations(space = ...) or resolveRecipe() first.",
+            call. = FALSE)
+    }
     if (!is.null(svkey)) {
         if (!inherits(svkey, "svkey")) {
             return(.sv_key_list(gobject, svkey,
-                view = view, space = space, samples = samples,
+                view = view, samples = samples,
                 verbose = verbose, debug = debug
             ))
         }
@@ -3617,7 +3625,6 @@ spatValues <- function(gobject,
     if (!is.null(view) && isTRUE(getOption(
         "giotto.spatValues_view_active", FALSE))) {
         view <- NULL
-        space <- NULL
     }
 
     a <- get_args_list()
@@ -3939,19 +3946,12 @@ spatValues <- function(gobject,
         ))
     }
 
-    # View / space application (opt-in). View narrows the returned
-    # data.table by surviving cell_IDs from the view recipe; space is
-    # accepted for API symmetry but does NOT transform value columns
-    # (only `cell_ID` survival is affected). For transformed coords use
-    # getSpatialLocations(g, view = ..., space = ...) which projects
-    # through the resolver at the subobject level.
-    if (!is.null(view) || !is.null(space)) {
+    # View narrows the data.table by surviving cell_IDs from the view recipe.
+    if (!is.null(view)) {
         # view contract: character(1) name of a slotted view, or NULL.
         # Inline giottoView objects rejected — see design_view_space.Rmd.
-        if (!is.null(view)) {
-            checkmate::assert_string(view, .var.name = "view")
-        }
-        v <- if (is.null(view)) NULL else giottoView(gobject, view)
+        checkmate::assert_string(view, .var.name = "view")
+        v <- giottoView(gobject, view)
         coord <- .default_view_coordinator(gobject)
         # Re-entry guard: any internal spatValues call made while we're
         # computing surviving cell_IDs sees the option set and drops its
@@ -3960,9 +3960,7 @@ spatValues <- function(gobject,
         options(giotto.spatValues_view_active = TRUE)
         on.exit(options(giotto.spatValues_view_active = old_opt),
             add = TRUE)
-        # Predicate frame is read per crop step inside .surviving_cell_ids;
-        # the explicit `space` arg here only affects coord transforms on
-        # value cols (not implemented for spatValues -- doc above).
+        # The predicate frame is read per crop step in .surviving_cell_ids.
         keep <- resolveKeep(coord, gobject, v, spat_unit = spat_unit,
             feat_type = feat_type)$vector
         if (!is.null(keep)) {
@@ -4030,7 +4028,7 @@ svkey <- function(feats,
 # cell_ID. Each key is a full location (slot, item, spat_unit, feat_type), so
 # a repeated value name across keys is the expected case -- raw vs normalized,
 # expression vs metadata -- and is resolved by prefixing, not refused.
-.sv_key_list <- function(gobject, keys, view = NULL, space = NULL,
+.sv_key_list <- function(gobject, keys, view = NULL,
     samples = NULL, verbose = NULL, debug = FALSE) {
     checkmate::assert_list(keys, types = "svkey", min.len = 1L,
         .var.name = "svkey")
@@ -4064,7 +4062,6 @@ svkey <- function(feats,
             dim_reduction_name = k@dim_reduction_name,
             slot = k@slot,
             view = view,
-            space = space,
             samples = samples,
             verbose = k@verbose %null% verbose,
             debug = debug
