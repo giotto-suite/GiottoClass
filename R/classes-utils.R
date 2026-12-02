@@ -163,6 +163,33 @@ setClass("networkParam", contains = "VIRTUAL", slots = list(param = "list"))
 #' @exportClass spatAutoCorParam
 setClass("spatAutoCorParam", contains = c("VIRTUAL", "analyzeParam"))
 
+# ** markersParam ####
+
+#' @title Marker feature parameter family
+#' @name markersParam-class
+#' @description
+#' Virtual family class for methods that find marker features of groups of
+#' cells. Each engine is a concrete subclass with an [analyzeData()] method.
+#' The family has no shared result table yet: see each engine's help page.
+#' Giotto provides scran and Gini markers (see `Giotto::markersParam()`).
+#' @slot param list. Named parameters, accessed and updated with `$`.
+#' @exportClass markersParam
+setClass("markersParam", contains = c("VIRTUAL", "analyzeParam"))
+
+# ** cccParam ####
+
+#' @title Cell-cell communication parameter family
+#' @name cccParam-class
+#' @description
+#' Virtual family class for methods that infer cell-cell communication
+#' (ligand-receptor interactions between cell types). Each engine is a
+#' concrete subclass with an [analyzeData()] method. The family has no shared
+#' result table yet: see each engine's help page. Giotto provides lrmap (see
+#' `Giotto::cccParam()`).
+#' @slot param list. Named parameters, accessed and updated with `$`.
+#' @exportClass cccParam
+setClass("cccParam", contains = c("VIRTUAL", "analyzeParam"))
+
 
 
 # ** svkey ####

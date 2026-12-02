@@ -1,3 +1,10 @@
+# GiottoClass 0.8.6
+
+## new
+- The virtual `markersParam` (marker features) and `cccParam` (cell-cell
+  communication) family classes move here from Giotto, with no methods, so
+  any package can add an engine to them.
+
 # GiottoClass 0.8.5
 
 ## new
