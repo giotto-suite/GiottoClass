@@ -10,9 +10,13 @@ sNNNetworkParam(
   k = 30L,
   top_shared = 3L,
   minimum_shared = 5L,
+  method = c("giotto", "jaccard"),
+  prune = 1/15,
   weight_fun = function(d) 1/(1 + d),
   include_weight = TRUE,
   include_distance = TRUE,
+  include_connectivity = FALSE,
+  include_jaccard = NULL,
   output = c("auto", "data.table", "igraph", "parquet"),
   engine = c("dbscan", "hnsw"),
   ef = 200
@@ -21,13 +25,31 @@ sNNNetworkParam(
 \arguments{
 \item{k}{number of neighbours used to compute sharing}
 
-\item{top_shared}{keep at least this many edges per node}
+\item{top_shared}{keep at least this many edges per node. \code{"giotto"}
+method only.}
 
-\item{minimum_shared}{keep edges with at least this many shared neighbours}
+\item{minimum_shared}{keep edges with at least this many shared
+neighbours. \code{"giotto"} method only.}
+
+\item{method}{which pairs become edges. \code{"giotto"} (default): the kNN
+pairs with at least \code{minimum_shared} shared neighbours, plus each cell's
+\code{top_shared} best. \code{"jaccard"}: every pair whose neighbour sets
+overlap, kept when their Jaccard overlap is at least \code{prune}. This
+includes pairs that are not each other's neighbours.}
+
+\item{prune}{smallest Jaccard overlap kept. \code{"jaccard"} method only.
+Default 1/15.}
 
 \item{weight_fun}{function mapping distance to weight}
 
 \item{include_weight, include_distance}{include columns in output}
+
+\item{include_connectivity}{logical. Add a \code{connectivity} column (UMAP's
+fuzzy neighbour graph). See \emph{Edge weights} in \code{\link[=createNetwork]{createNetwork()}}.}
+
+\item{include_jaccard}{logical. Add a \code{jaccard} column (neighbour-set
+overlap). \code{NULL} (default): \code{TRUE} for \code{method = "jaccard"}, else
+\code{FALSE}. See \emph{Edge weights} in \code{\link[=createNetwork]{createNetwork()}}.}
 
 \item{output}{one of \code{"auto"}, \code{"data.table"}, \code{"igraph"}, \code{"parquet"}}
 
