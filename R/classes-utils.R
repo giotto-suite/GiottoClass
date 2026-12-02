@@ -143,6 +143,26 @@ setClass("reduceParam", contains = "VIRTUAL", slots = list(param = "list"))
 #' @exportClass networkParam
 setClass("networkParam", contains = "VIRTUAL", slots = list(param = "list"))
 
+# * Param families ####
+# Virtual family classes live here, with no methods, so that any package
+# (Giotto, GiottoDisk, GiottoConnect, an engine package) can add an engine to
+# a family without importing the package that holds the family's methods.
+
+# ** spatAutoCorParam ####
+
+#' @title Spatial autocorrelation parameter family
+#' @name spatAutoCorParam-class
+#' @description
+#' Virtual family class for methods that test each feature for spatial
+#' autocorrelation (spatially variable features). Each engine is a concrete
+#' subclass with an [analyzeData()] method that returns a `data.table` with
+#' one row per tested feature and at least the columns `feats`, `statistic`,
+#' `p.value` and `adj.p.value`; engines may add their own columns. Giotto
+#' provides Moran's I, Geary's C and binSpect (see `Giotto::spatAutoCorParam()`).
+#' @slot param list. Named parameters, accessed and updated with `$`.
+#' @exportClass spatAutoCorParam
+setClass("spatAutoCorParam", contains = c("VIRTUAL", "analyzeParam"))
+
 
 
 # ** svkey ####

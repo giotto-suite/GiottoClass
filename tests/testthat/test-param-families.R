@@ -1,0 +1,10 @@
+test_that("spatAutoCorParam is a virtual analyzeParam family with no methods", {
+    def <- methods::getClass("spatAutoCorParam")
+    expect_true(def@virtual)
+    expect_true(methods::extends("spatAutoCorParam", "analyzeParam"))
+    # the family carries no analyzeData method of its own in GiottoClass, so
+    # an engine never inherits another engine's arithmetic
+    m <- methods::existsMethod("analyzeData",
+        c("ANY", "spatAutoCorParam"), where = asNamespace("GiottoClass"))
+    expect_false(m)
+})

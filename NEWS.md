@@ -1,3 +1,11 @@
+# GiottoClass 0.8.5
+
+## new
+- The virtual `spatAutoCorParam` family class (spatially variable features)
+  moves here from Giotto, with no methods, so any package can add an engine
+  to it. Giotto's `moranParam`, `gearyParam` and `binSpectParam` extend it as
+  before.
+
 # GiottoClass 0.8.4
 
 ## changes
