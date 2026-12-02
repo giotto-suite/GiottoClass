@@ -6,7 +6,7 @@
   UMAP's fuzzy-graph `connectivity`, and `include_jaccard = TRUE` adds the
   neighbour-set overlap `jaccard`. `sNNNetworkParam(method = "jaccard")`
   links every pair whose neighbour sets overlap, pruned below `prune`.
-  Cluster on one with `weight_col = "connectivity"` or `"jaccard"`.
+  Cluster on one by naming it as the clustering weight column.
   `createNearestNetwork()` takes the same options (`snn_method`,
   `snn_prune`).
 
