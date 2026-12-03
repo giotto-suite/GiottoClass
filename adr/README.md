@@ -100,6 +100,7 @@ record's *References*. 0006 onward carry them.
 | [0005](0005-jpeg2000-ome-tiff-reads-through-a-vsisubfile-vrt.md) | JPEG-2000 OME-TIFF reads through a `/vsisubfile` VRT, not a conversion | Accepted | 2026-08-28 |
 | [0006](0006-artifact-generators-take-no-view-or-sample-selector.md) | Artifact generators take no `view` and no sample selector; job size comes from the space | Accepted | 2026-09-15 |
 | [0007](0007-packed-classes-unmaintained.md) | `packed*` / `wrap()` / `vect()` are unmaintained; serialize by reference | Accepted | 2026-08-11 |
+| [0008](0008-multi-reads-go-through-the-multi.md) | A `giottoMulti` is read through its own getters; `sample::name` is `samples =` on every one | Proposed | 2026-12-03 |
 
 ## Backfill candidates
 
