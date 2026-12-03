@@ -49,10 +49,11 @@ and all keys are used in conversion unless specified in the function call.}
 
 \item{h5_file}{name to create and on-disk HDF5 file}
 
-\item{python_path}{path to python executable within a conda/miniconda
-environment}
+\item{python_path}{path to a Python executable or name of a conda
+environment containing it.}
 
-\item{env_name}{name of environment containing python_path executable}
+\item{env_name}{deprecated. Use \code{python_path} for a conda environment name.
+An explicit \code{python_path} takes precedence.}
 }
 \value{
 Giotto object

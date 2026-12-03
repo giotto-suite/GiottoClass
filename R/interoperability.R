@@ -222,9 +222,10 @@ check_py_for_scanpy <- function() {
 #' @param spat_unit desired spatial unit to use for conversion, default NULL
 #' @param feat_type desired feature type to use for conversion, default NULL
 #' @param h5_file name to create and on-disk HDF5 file
-#' @param python_path path to python executable within a conda/miniconda
-#' environment
-#' @param env_name name of environment containing python_path executable
+#' @param python_path path to a Python executable or name of a conda
+#' environment containing it.
+#' @param env_name deprecated. Use `python_path` for a conda environment name.
+#' An explicit `python_path` takes precedence.
 #'
 #' @details Function in beta. Converts a .h5ad file into a Giotto object.
 #' The returned Giotto Object will take default instructions with the
