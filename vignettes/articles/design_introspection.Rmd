@@ -284,6 +284,12 @@ Resolution:
 A `"sample"` record family (one item across samples) is one match: the getter
 returns its per-sample pieces, and `samples =` narrows them.
 
+`name` accepts the `sample::name` shorthand, as every multi getter would
+(adr/0008, proposed): `getGiotto(mg, name = "a::raw")` is
+`getGiotto(mg, name = "raw", samples = "a")`. It is parsed into `samples =`
+before resolution, so it narrows the read and never selects a different
+record.
+
 Erroring on ambiguity is a deliberate difference from `spatValues()`, which
 takes expression first. Values often share a name across slots and erroring
 there would be constant friction. Subobject names collide across slots that
@@ -318,6 +324,10 @@ the key and on the call. A consumer that needs to remember the reading as well,
 such as a workflow input, stores the key and its settings side by side. The
 cost is that one `spatValues()` call cannot read the same feature in two frames;
 two calls joined on `cell_ID` do it.
+
+For the same reason `gkey()` rejects a name containing `::`. The `sample::name`
+shorthand is a narrowing setting written into a name, not part of an identity,
+so it belongs on the call (`getGiotto()` accepts it there) and never in a key.
 
 Its string form extends the GiottoLens item key. GiottoLens writes
 `@slot/feat_type/name/method/item`, percent-encoded (`.item_key()` in R,
