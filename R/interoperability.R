@@ -281,6 +281,15 @@ anndataToGiotto <- function(anndata_path = NULL,
     }
 
     # Required step to properly initialize reticulate
+    if (!missing(env_name)) {
+        warning(
+            "'env_name' is deprecated; use 'python_path' for a conda environment name or executable.",
+            call. = FALSE
+        )
+        if (is.null(python_path)) {
+            python_path <- env_name
+        }
+    }
     instrs <- createGiottoInstructions(python_path = python_path)
 
     package_check(
