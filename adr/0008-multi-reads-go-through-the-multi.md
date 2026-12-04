@@ -74,14 +74,9 @@ narrows the multi's own output and never returns a child's own content.
   content. Analysing one sample on its own wants a copy taken out as a
   standalone `giotto`, whose changes never flow back; that verb does not exist
   yet.
-- **Writes are not settled by this.** Per-sample spatial content (polygons,
-  points, spatial locations, images) has no multi-level setter, and the
-  put-back in `.gm_refuse_per_sample_write()` is still the only user route,
-  available only until the multi holds joint results or a subset. It stays
-  documented as the write route until a managed per-sample write exists: the
-  write counterpart of the narrowed read, translating IDs back and
-  invalidating what depends on the sample. That is follow-up work and should
-  get its own record.
+- Writes follow the same rule: per-sample spatial content is written through
+  the multi with `sample =` (adr/0009), so the put-back in
+  `.gm_refuse_per_sample_write()` stops being a user route as well.
 - `design_gmulti.Rmd` changes in two places: the escape-hatch line under
   *The access layer*, and the shorthand claim and paired-vector rationale,
   which point to the `@mapping` values axis instead. Its open question on mixed
