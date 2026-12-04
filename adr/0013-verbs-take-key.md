@@ -34,8 +34,10 @@ ignores the ones that do not apply to the chosen input:
 - Each verb's object-level method takes one selector, `key =`, naming its
   **primary input**: the subobject it transforms, clusters or builds from. It is
   the same argument, and takes the same `gkey`, as `getGiotto()` (adr/0012), and
-  defaults to `NULL`, resolved in the body from the param class (expression
-  `raw` for normalization, `sNN.pca` for graph clustering, `pca` for a kNN).
+  defaults to `NULL`, resolved in the body to the method's current default input,
+  so no call changes what it reads: for example expression `raw` for
+  normalization, normalized expression for `clusterData(<gAny>, BlusterParam)`,
+  `sNN.pca` for graph clustering, `pca` for a kNN.
 - A verb that also reads other subobjects keeps a named argument for each
   (`network =`, `groups =`), and each accepts a key.
 - The existing selector arguments become deprecated aliases that build the key.

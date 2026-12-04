@@ -206,8 +206,9 @@ createNetwork(g, kNNNetworkParam(),
     key = gkey(slot = "dimension_reduction", name = "pca"))
 ```
 
-`key` defaults to `NULL`, resolved from the param class: expression `raw` for
-normalization, `sNN.pca` for graph clustering, `pca` for a kNN. A verb that also
+`key` defaults to `NULL`, resolved to the method's default input: for example
+expression `raw` for normalization, normalized expression for a bluster method,
+`sNN.pca` for graph clustering, `pca` for a kNN. A verb that also
 reads other subobjects keeps a named argument for each (`network =`,
 `groups =`), each accepting a key. Named workflow wrappers such as
 `normalizeGiotto()` and `doLeidenCluster()` sit on top of the verbs.

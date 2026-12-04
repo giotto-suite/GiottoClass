@@ -8,8 +8,9 @@ decisions and their reasons are in the ADRs, not here.
 
 1. **Mapping rules (adr/0010).** Undeclared handles error on every axis; the scan
    and mapping-less fallbacks go; `gmultiMapping<-` checks types; joins recorded
-   per feature type, seeded `"inner"`, with `<sample>::measured` columns under
-   `"outer"`; `on_missing` removed.
+   per feature type, seeded `"inner"`, with measured columns under `"outer"`;
+   panel profile (shared / union counts, warning under half) at construction
+   and mapping edits; `on_missing` removed.
 2. **Reads (adr/0008).** `samples =` on `getDimReduction()`,
    `getNearestNetwork()` and `getSpatialEnrichment()`, narrowing the joint
    result; one shared `sample::name` parser for every multi getter; `::` reserved
@@ -20,18 +21,24 @@ decisions and their reasons are in the ADRs, not here.
 4. **The walk (adr/0011).** `objManifest(slots =, detail =)` on `giotto`: position
    keys, the tag check, the recorded level, `manifestDiff()` across levels;
    `list_*()` rewired onto it. Then the `giottoMulti` method (needs 1).
-5. **`getGiotto()` and `gkey` (adr/0012).** String form agreed with GiottoLens.
+5. **`getGiotto()` and `gkey` (adr/0012).** String form agreed with GiottoLens;
+   its `.parse_item_key()` and `itemKey()` change in step.
 6. **`key =` on the verbs (adr/0013).** One verb per change, each with its
    deprecations; `processData(<gAny>, processParam)` and `processExpression()`
    deprecated (Giotto).
-7. **`"contents"` consumers.** `spatValues()`'s search and the GiottoLens catalog.
+7. **`"contents"` consumers.** `spatValues()`'s search and the GiottoLens catalog
+   (`.lens_catalog()`, built today from `list_*()`).
 8. **`list_*()` retirement (adr/0011).** `output = "data.table"`; move the calls
    (about 250: GiottoClass ~200, Giotto 22, GiottoLens 20, GiottoConnect 5,
    GiottoVisuals 4, GiottoDisk 1, plus website examples); `deprecate_soft()` on
    all 25, `deprecate_warn()` a release later, then removal.
 
 Items 1-5 are GiottoClass. Item 6 touches Giotto for the methods it owns; 7 and 8
-touch every package that calls them.
+touch every package that calls them, GiottoLens included (20 `list_*()` calls).
+
+Every GiottoClass change a downstream package relies on bumps GiottoClass's
+version and raises the `GiottoClass (>= x.y.z)` pin in each package that uses it,
+in the same change.
 
 ## Documentation owed as items land
 
