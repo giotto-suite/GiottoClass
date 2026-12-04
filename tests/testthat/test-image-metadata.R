@@ -160,3 +160,19 @@ test_that("imageValueRange follows the data type, values and metadata", {
     expect_error(imageMetadata(img16) <- list(value_range = c(5, 1)),
         "min < max")
 })
+
+test_that("the channel table follows subset and reordered layers", {
+    r <- terra::rast(nrows = 5, ncols = 5, nlyrs = 3, vals = runif(75))
+    names(r) <- c("DAPI", "CD3", "AF")
+    img <- createGiottoLargeImage(r, use_rast_ext = TRUE, verbose = FALSE)
+    imageMetadata(img) <- list(channels = data.frame(name = names(r),
+        ExposureTime = c(10, 20, 30)))
+    sub <- img
+    sub@raster_object <- sub@raster_object[[c("AF", "DAPI")]]
+    ch <- imageMetadata(sub)$channels
+    expect_equal(ch$name, c("AF", "DAPI"))
+    expect_equal(ch$ExposureTime, c(30, 10))
+    # renamed, same count: by position
+    names(img@raster_object) <- c("a", "b", "c")
+    expect_equal(imageMetadata(img)$channels$ExposureTime, c(10, 20, 30))
+})
