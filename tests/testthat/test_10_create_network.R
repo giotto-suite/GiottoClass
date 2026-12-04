@@ -653,7 +653,7 @@ describe("Network Creation Functions", {
             res <- createNearestNetwork(g, type = "kNN", k = 5,
                 dim_reduction_to_use = NULL, feats_to_use = feats,
                 verbose = FALSE)
-            nets <- list_nearest_networks(res)
+            nets <- .list_nearest_networks(res)
             rec <- nn_input(res, "kNN", nets$name[[1]])
 
             expect_null(rec$dim_reduction_to_use)
@@ -765,7 +765,7 @@ describe("Network Creation Functions", {
 
             g2 <- createSpatialNetwork(g, method = "radius", radius = 60)
             expect_true("radius_network" %in%
-                list_spatial_networks_names(g2, spat_unit = "cell"))
+                .list_spatial_networks_names(g2, spat_unit = "cell"))
 
             sn <- getSpatialNetwork(g2, name = "radius_network")
             expect_identical(sn@method, "radius")

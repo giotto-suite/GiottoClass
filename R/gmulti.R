@@ -3994,7 +3994,7 @@ setMethod("setSpatialLocations", signature("giottoMulti"),
         nm <- name %||% .gm_key_of(x, objName) %||% "raw"
         .gm_assert_cell_set(child, su, x@coordinates$cell_ID, sample, site,
             "spatial locations")
-        if (nm %in% list_spatial_locations_names(child, spat_unit = su)) {
+        if (nm %in% .list_spatial_locations_names(child, spat_unit = su)) {
             .gm_warn_stale_networks(gobject, sample, su)
         }
         child <- setSpatialLocations(child, x, spat_unit = su, name = nm, ...)

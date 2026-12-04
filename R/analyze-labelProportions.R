@@ -371,7 +371,7 @@ setMethod("analyzeData",
             )
             if (group_method == "polygon") {
                 spatUnit(enr) <- param$spat_info
-                has_sl <- isTRUE(nrow(list_giotto_data(x,
+                has_sl <- isTRUE(nrow(.list_giotto_data(x,
                     slot = "spatial_locs", spat_unit = param$spat_info
                 )) >= 1)
                 if (!has_sl) {

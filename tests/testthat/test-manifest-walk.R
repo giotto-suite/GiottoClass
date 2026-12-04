@@ -67,6 +67,8 @@ test_that("manifestDiff compares fingerprints only between full manifests", {
 })
 
 test_that("list_*() report the same rows as the slots on a giotto", {
+    # the deprecated functions themselves
+    rlang::local_options(lifecycle_verbosity = "quiet")
     expect_identical(as.data.frame(list_expression(g)), data.frame(
         spat_unit = "cell", feat_type = "rna",
         name = c("raw", "normalized", "scaled")))
@@ -146,6 +148,8 @@ test_that("a sample's content the mapping does not map has no record", {
 })
 
 test_that("list_*() on a multi report what its getters return", {
+    # the deprecated functions themselves
+    rlang::local_options(lifecycle_verbosity = "quiet")
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     expect_identical(list_expression_names(mg, "cell", "rna"), "raw")
     expect_identical(getExpression(mg, name = "raw")@name, "raw")
@@ -182,4 +186,16 @@ test_that("spatValues rules slots out from the contents level", {
         c("Gfap", "nope"), TRUE, "cell", "rna"))
     vals <- spatValues(mg, feats = "leiden_clus", verbose = FALSE)
     expect_identical(nrow(vals), 1248L)
+})
+
+test_that("objManifest filters records by their keys", {
+    dt <- objManifest(g, slots = "dimension_reduction",
+        reduction_method = "umap", output = "data.table")
+    expect_identical(dt$name, c("umap", "custom_umap"))
+    # a record without the filtered key is left out
+    m <- objManifest(g, spat_unit = "cell", detail = "keys")
+    expect_false(any(c("images", "spatial_info") %in% names(m$slots)))
+    expect_identical(objManifest(g, slots = "expression", name = "raw",
+        output = "data.table")$name, "raw")
+    expect_error(objManifest(g, what = 1), "unknown argument")
 })

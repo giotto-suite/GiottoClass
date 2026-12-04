@@ -6,6 +6,15 @@
 # Code pointer: they are to be retired in favour of
 # objManifest(output = "data.table").
 
+# list_*() are deprecated in favour of objManifest(output = "data.table")
+# (adr/0011). Called from each one, so the user's frame is two up.
+.list_deprecated <- function(fun, slot) {
+    deprecate_soft("0.8.7", paste0(fun, "()"), "objManifest()",
+        details = sprintf(paste0("Use `objManifest(gobject, slots = \"%s\", ",
+            "output = \"data.table\")`."), slot),
+        env = parent.frame(), user_env = parent.frame(2L))
+}
+
 # The key records of one slot that match `filters` (a NULL filter keeps
 # everything). On a giotto these are the walk's entries, read straight off
 # the nesting; a multi's come from its records method, which knows what its
@@ -22,12 +31,7 @@
             list(keys = e$keys, class = class(e$obj)[[1L]])
         })
     }
-    if (length(filters) == 0L) return(recs)
-    Filter(function(r) {
-        all(vapply(names(filters), function(k) {
-            isTRUE(r$keys[[k]] %in% filters[[k]])
-        }, logical(1L)))
-    }, recs)
+    .manifest_keep(recs, filters)
 }
 
 # One key across matching records, once each. NULL when there are none, as
@@ -68,7 +72,11 @@
 
 #' @title list_giotto_data
 #' @name list_giotto_data
-#' @description list the available data within specified giotto object slot
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' list the available data within specified giotto object slot
 #' @param gobject giotto object
 #' @param slot giotto object slot of
 #' interest (e.g. "expression", "spatial_locs", etc.)
@@ -83,48 +91,59 @@
 list_giotto_data <- function(gobject = NULL,
     slot = NULL,
     ...) {
+    .list_deprecated("list_giotto_data", slot)
+    .list_giotto_data(gobject = gobject, slot = slot, ...)
+}
+
+.list_giotto_data <- function(gobject = NULL,
+    slot = NULL,
+    ...) {
     if (slot == "expression") {
-        return(list_expression(gobject = gobject, ...))
+        return(.list_expression(gobject = gobject, ...))
     }
     if (slot == "cell_metadata") {
-        return(list_cell_metadata(gobject = gobject, ...))
+        return(.list_cell_metadata(gobject = gobject, ...))
     }
     if (slot == "feat_metadata") {
-        return(list_feat_metadata(gobject = gobject, ...))
+        return(.list_feat_metadata(gobject = gobject, ...))
     }
     if (slot == "spatial_locs") {
-        return(list_spatial_locations(gobject = gobject, ...))
+        return(.list_spatial_locations(gobject = gobject, ...))
     }
     if (slot == "spatial_enrichment") {
-        return(list_spatial_enrichments(gobject = gobject, ...))
+        return(.list_spatial_enrichments(gobject = gobject, ...))
     }
     if (slot == "dimension_reduction") {
-        return(list_dim_reductions(gobject = gobject, ...))
+        return(.list_dim_reductions(gobject = gobject, ...))
     }
     if (slot == "nn_network") {
-        return(list_nearest_networks(gobject = gobject, ...))
+        return(.list_nearest_networks(gobject = gobject, ...))
     }
     if (slot == "spatial_info") {
-        return(list_spatial_info(gobject = gobject))
+        return(.list_spatial_info(gobject = gobject))
     }
     if (slot == "feat_info") {
-        return(list_feature_info(gobject = gobject))
+        return(.list_feature_info(gobject = gobject))
     }
     if (slot == "spatial_network") {
-        return(list_spatial_networks(gobject = gobject, ...))
+        return(.list_spatial_networks(gobject = gobject, ...))
     }
     if (slot == "spatial_grid") {
-        return(list_spatial_grids(gobject = gobject, ...))
+        return(.list_spatial_grids(gobject = gobject, ...))
     }
     if (slot == "images") {
-        return(list_images_names(gobject = gobject, ...))
+        return(.list_images_names(gobject = gobject, ...))
     }
 }
 
 
 #' @title list_expression
 #' @name list_expression
-#' @description lists the available matrices
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' lists the available matrices
 #' @inheritParams data_access_params
 #' @returns names and locations of available matrices as data.table.
 #' col order matters.
@@ -136,6 +155,14 @@ list_giotto_data <- function(gobject = NULL,
 list_expression <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL) {
+    .list_deprecated("list_expression", "expression")
+    .list_expression(gobject = gobject, spat_unit = spat_unit,
+        feat_type = feat_type)
+}
+
+.list_expression <- function(gobject,
+    spat_unit = NULL,
+    feat_type = NULL) {
     .list_slot(gobject, "expression", c("spat_unit", "feat_type", "name"),
         filters = list(spat_unit = spat_unit, feat_type = feat_type))
 }
@@ -144,7 +171,11 @@ list_expression <- function(gobject,
 
 #' @title list_expression_names
 #' @name list_expression_names
-#' @description lists the available matrices names for a given spatial unit
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' lists the available matrices names for a given spatial unit
 #' and feature type
 #' @inheritParams data_access_params
 #' @returns vector with names of available matrices
@@ -154,6 +185,14 @@ list_expression <- function(gobject,
 #' list_expression_names(g, spat_unit = "cell", feat_type = "rna")
 #' @export
 list_expression_names <- function(gobject,
+    spat_unit = NULL,
+    feat_type = NULL) {
+    .list_deprecated("list_expression_names", "expression")
+    .list_expression_names(gobject = gobject, spat_unit = spat_unit,
+        feat_type = feat_type)
+}
+
+.list_expression_names <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL) {
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
@@ -166,7 +205,11 @@ list_expression_names <- function(gobject,
 
 #' @title List cell ID names
 #' @name list_cell_id_names
-#' @description lists the available cell id names. In effect, these names are
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' lists the available cell id names. In effect, these names are
 #' the spat_units and poly info in the gobject
 #' @inheritParams data_access_params
 #' @returns vector with names of available sets of cell_IDs
@@ -176,13 +219,22 @@ list_expression_names <- function(gobject,
 #' list_cell_id_names(g)
 #' @export
 list_cell_id_names <- function(gobject) {
+    .list_deprecated("list_cell_id_names", "cell_ID")
+    .list_cell_id_names(gobject = gobject)
+}
+
+.list_cell_id_names <- function(gobject) {
     .list_names(gobject, "cell_ID", "spat_unit")
 }
 
 
 #' @title List feat ID names
 #' @name list_feat_id_names
-#' @description lists the available feat id names In effect, these names are the
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' lists the available feat id names In effect, these names are the
 #' feat_types and feature info in the gobject
 #' @inheritParams data_access_params
 #' @returns vector with names of available sets of feat_IDs
@@ -192,13 +244,22 @@ list_cell_id_names <- function(gobject) {
 #' list_feat_id_names(g)
 #' @export
 list_feat_id_names <- function(gobject) {
+    .list_deprecated("list_feat_id_names", "feat_ID")
+    .list_feat_id_names(gobject = gobject)
+}
+
+.list_feat_id_names <- function(gobject) {
     .list_names(gobject, "feat_ID", "feat_type")
 }
 
 
 #' @title list_cell_metadata
 #' @name list_cell_metadata
-#' @description lists the available cell metadata.
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' lists the available cell metadata.
 #' @inheritParams data_access_params
 #' @returns names and locations of available cell metadata as data.table
 #' @examples
@@ -207,6 +268,15 @@ list_feat_id_names <- function(gobject) {
 #' list_cell_metadata(g)
 #' @export
 list_cell_metadata <- function(gobject,
+    spat_unit = NULL,
+    feat_type = NULL,
+    return_uniques = FALSE) {
+    .list_deprecated("list_cell_metadata", "cell_metadata")
+    .list_cell_metadata(gobject = gobject, spat_unit = spat_unit,
+        feat_type = feat_type, return_uniques = return_uniques)
+}
+
+.list_cell_metadata <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL,
     return_uniques = FALSE) {
@@ -222,7 +292,11 @@ list_cell_metadata <- function(gobject,
 
 #' @title list_feat_metadata
 #' @name list_feat_metadata
-#' @description lists the available feature metadata
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' lists the available feature metadata
 #' @inheritParams data_access_params
 #' @returns names and locations of available feature metadata as data.table
 #' @examples
@@ -231,6 +305,15 @@ list_cell_metadata <- function(gobject,
 #' list_feat_metadata(g)
 #' @export
 list_feat_metadata <- function(gobject,
+    spat_unit = NULL,
+    feat_type = NULL,
+    return_uniques = FALSE) {
+    .list_deprecated("list_feat_metadata", "feat_metadata")
+    .list_feat_metadata(gobject = gobject, spat_unit = spat_unit,
+        feat_type = feat_type, return_uniques = return_uniques)
+}
+
+.list_feat_metadata <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL,
     return_uniques = FALSE) {
@@ -246,7 +329,11 @@ list_feat_metadata <- function(gobject,
 
 #' @title list_spatial_locations
 #' @name list_spatial_locations
-#' @description shows the available spatial locations
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' shows the available spatial locations
 #' @inheritParams data_access_params
 #' @returns names and locations of available data.table as data.table
 #' @examples
@@ -255,6 +342,14 @@ list_feat_metadata <- function(gobject,
 #' list_spatial_locations(g)
 #' @export
 list_spatial_locations <- function(gobject,
+    spat_unit = NULL,
+    return_uniques = FALSE) {
+    .list_deprecated("list_spatial_locations", "spatial_locs")
+    .list_spatial_locations(gobject = gobject, spat_unit = spat_unit,
+        return_uniques = return_uniques)
+}
+
+.list_spatial_locations <- function(gobject,
     spat_unit = NULL,
     return_uniques = FALSE) {
     if (isTRUE(return_uniques)) {
@@ -269,7 +364,11 @@ list_spatial_locations <- function(gobject,
 
 #' @title list_spatial_locations_names
 #' @name list_spatial_locations_names
-#' @description lists the available spatial location names for a given spatial
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' lists the available spatial location names for a given spatial
 #' unit
 #' @inheritParams data_access_params
 #' @returns vector with names of available spatial locations
@@ -280,6 +379,12 @@ list_spatial_locations <- function(gobject,
 #' @export
 list_spatial_locations_names <- function(gobject,
     spat_unit = NULL) {
+    .list_deprecated("list_spatial_locations_names", "spatial_locs")
+    .list_spatial_locations_names(gobject = gobject, spat_unit = spat_unit)
+}
+
+.list_spatial_locations_names <- function(gobject,
+    spat_unit = NULL) {
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
     .list_names(gobject, "spatial_locs", "name",
         filters = list(spat_unit = spat_unit))
@@ -289,7 +394,11 @@ list_spatial_locations_names <- function(gobject,
 
 #' @title list_spatial_enrichments
 #' @name list_spatial_enrichments
-#' @description return the available spatial enrichment results
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available spatial enrichment results
 #' @inheritParams data_access_params
 #' @returns names and locations of available data as data.table
 #' @examples
@@ -298,6 +407,14 @@ list_spatial_locations_names <- function(gobject,
 #' list_spatial_enrichments(g)
 #' @export
 list_spatial_enrichments <- function(gobject,
+    spat_unit = NULL,
+    feat_type = NULL) {
+    .list_deprecated("list_spatial_enrichments", "spatial_enrichment")
+    .list_spatial_enrichments(gobject = gobject, spat_unit = spat_unit,
+        feat_type = feat_type)
+}
+
+.list_spatial_enrichments <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL) {
     .list_slot(gobject, "spatial_enrichment",
@@ -311,7 +428,11 @@ list_spatial_enrichments <- function(gobject,
 
 #' @title list_spatial_enrichments_names
 #' @name list_spatial_enrichments_names
-#' @description returns the available spatial enrichment names for a given
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' returns the available spatial enrichment names for a given
 #' spatial unit
 #' @inheritParams data_access_params
 #' @returns vector of names for available spatial enrichments
@@ -321,6 +442,14 @@ list_spatial_enrichments <- function(gobject,
 #' list_spatial_enrichments_names(g, spat_unit = "aggregate", feat_type = "rna")
 #' @export
 list_spatial_enrichments_names <- function(gobject,
+    spat_unit = NULL,
+    feat_type = NULL) {
+    .list_deprecated("list_spatial_enrichments_names", "spatial_enrichment")
+    .list_spatial_enrichments_names(gobject = gobject, spat_unit = spat_unit,
+        feat_type = feat_type)
+}
+
+.list_spatial_enrichments_names <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL) {
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
@@ -335,7 +464,11 @@ list_spatial_enrichments_names <- function(gobject,
 
 #' @title list_dim_reductions
 #' @name list_dim_reductions
-#' @description return the available dimension reductions
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available dimension reductions
 #' @inheritParams data_access_params
 #' @param data_type "cells" or "feats" data used in dim reduction
 #' @param dim_type dimensional reduction method (e.g. "pca", "umap")
@@ -346,6 +479,16 @@ list_spatial_enrichments_names <- function(gobject,
 #' list_dim_reductions(g)
 #' @export
 list_dim_reductions <- function(gobject,
+    data_type = NULL,
+    spat_unit = NULL,
+    feat_type = NULL,
+    dim_type = NULL) {
+    .list_deprecated("list_dim_reductions", "dimension_reduction")
+    .list_dim_reductions(gobject = gobject, data_type = data_type,
+        spat_unit = spat_unit, feat_type = feat_type, dim_type = dim_type)
+}
+
+.list_dim_reductions <- function(gobject,
     data_type = NULL,
     spat_unit = NULL,
     feat_type = NULL,
@@ -361,7 +504,11 @@ list_dim_reductions <- function(gobject,
 
 #' @title list_dim_reductions_names
 #' @name list_dim_reductions_names
-#' @description return the available dimension reductions object names
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available dimension reductions object names
 #' @inheritParams data_access_params
 #' @param data_type cells or feats dim reduction
 #' @param dim_type dimensional reduction type (method)
@@ -380,6 +527,16 @@ list_dim_reductions_names <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL,
     dim_type = NULL) {
+    .list_deprecated("list_dim_reductions_names", "dimension_reduction")
+    .list_dim_reductions_names(gobject = gobject, data_type = data_type,
+        spat_unit = spat_unit, feat_type = feat_type, dim_type = dim_type)
+}
+
+.list_dim_reductions_names <- function(gobject,
+    data_type = "cells",
+    spat_unit = NULL,
+    feat_type = NULL,
+    dim_type = NULL) {
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
     if (is.null(feat_type)) stop("feat_type must be given\n")
     if (is.null(dim_type)) stop("dim_type must be given\n")
@@ -392,7 +549,11 @@ list_dim_reductions_names <- function(gobject,
 
 #' @title list_nearest_networks
 #' @name list_nearest_networks
-#' @description return the available nearest neighbor network information
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available nearest neighbor network information
 #' @inheritParams data_access_params
 #' @param nn_type nearest neighbor method (e.g. "sNN", "kNN")
 #' @returns names and locations of nearest neighbor networks as a data.table
@@ -402,6 +563,17 @@ list_dim_reductions_names <- function(gobject,
 #' list_nearest_networks(g)
 #' @export
 list_nearest_networks <- function(gobject,
+    spat_unit = NULL,
+    feat_type = NULL,
+    nn_type = NULL,
+    return_uniques = FALSE) {
+    .list_deprecated("list_nearest_networks", "nn_network")
+    .list_nearest_networks(gobject = gobject, spat_unit = spat_unit,
+        feat_type = feat_type, nn_type = nn_type,
+        return_uniques = return_uniques)
+}
+
+.list_nearest_networks <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL,
     nn_type = NULL,
@@ -420,7 +592,11 @@ list_nearest_networks <- function(gobject,
 
 #' @title list_nearest_networks_names
 #' @name list_nearest_networks_names
-#' @description return the available nearest neighbor network object names
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available nearest neighbor network object names
 #' @inheritParams data_access_params
 #' @param nn_type nearest neighbor method (e.g. "sNN", "kNN")
 #' @returns names of nearest neighbor network object
@@ -437,6 +613,15 @@ list_nearest_networks_names <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL,
     nn_type = NULL) {
+    .list_deprecated("list_nearest_networks_names", "nn_network")
+    .list_nearest_networks_names(gobject = gobject, spat_unit = spat_unit,
+        feat_type = feat_type, nn_type = nn_type)
+}
+
+.list_nearest_networks_names <- function(gobject,
+    spat_unit = NULL,
+    feat_type = NULL,
+    nn_type = NULL) {
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
     if (is.null(feat_type)) stop("feat_type must be given\n")
     if (is.null(nn_type)) stop("nn_type must be given\n")
@@ -449,7 +634,11 @@ list_nearest_networks_names <- function(gobject,
 
 #' @title list_spatial_info
 #' @name list_spatial_info
-#' @description return the available giotto spatial polygon information
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available giotto spatial polygon information
 #' @param gobject giotto object
 #' @returns names of available spatial polygon information
 #' @examples
@@ -458,6 +647,11 @@ list_nearest_networks_names <- function(gobject,
 #' list_spatial_info(g)
 #' @export
 list_spatial_info <- function(gobject) {
+    .list_deprecated("list_spatial_info", "spatial_info")
+    .list_spatial_info(gobject = gobject)
+}
+
+.list_spatial_info <- function(gobject) {
     .list_slot(gobject, "spatial_info", "name",
         rename = c(name = "spat_info"))
 }
@@ -467,7 +661,11 @@ list_spatial_info <- function(gobject) {
 
 #' @title list_spatial_info_names
 #' @name list_spatial_info_names
-#' @description return the available names for giotto spatial polygon
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available names for giotto spatial polygon
 #' information
 #' @param gobject giotto object
 #' @returns vector with names of available spatial polygon information
@@ -477,6 +675,11 @@ list_spatial_info <- function(gobject) {
 #' list_spatial_info_names(g)
 #' @export
 list_spatial_info_names <- function(gobject) {
+    .list_deprecated("list_spatial_info_names", "spatial_info")
+    .list_spatial_info_names(gobject = gobject)
+}
+
+.list_spatial_info_names <- function(gobject) {
     .list_names(gobject, "spatial_info", "name")
 }
 
@@ -484,7 +687,11 @@ list_spatial_info_names <- function(gobject) {
 
 #' @title list_feature_info
 #' @name list_feature_info
-#' @description return the available giotto spatial feature information
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available giotto spatial feature information
 #' @param gobject giotto object
 #' @returns names of available feature information
 #' @examples
@@ -493,6 +700,11 @@ list_spatial_info_names <- function(gobject) {
 #' list_feature_info(g)
 #' @export
 list_feature_info <- function(gobject) {
+    .list_deprecated("list_feature_info", "feat_info")
+    .list_feature_info(gobject = gobject)
+}
+
+.list_feature_info <- function(gobject) {
     .list_slot(gobject, "feat_info", "feat_type",
         rename = c(feat_type = "feat_info"))
 }
@@ -500,7 +712,11 @@ list_feature_info <- function(gobject) {
 
 #' @title list_feature_info_names
 #' @name list_feature_info_names
-#' @description return the available names for giotto feature information
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available names for giotto feature information
 #' @param gobject giotto object
 #' @returns vector with names of available feature information
 #' @examples
@@ -509,6 +725,11 @@ list_feature_info <- function(gobject) {
 #' list_feature_info_names(g)
 #' @export
 list_feature_info_names <- function(gobject) {
+    .list_deprecated("list_feature_info_names", "feat_info")
+    .list_feature_info_names(gobject = gobject)
+}
+
+.list_feature_info_names <- function(gobject) {
     .list_names(gobject, "feat_info", "feat_type")
 }
 
@@ -516,7 +737,11 @@ list_feature_info_names <- function(gobject) {
 
 #' @title list_spatial_networks
 #' @name list_spatial_networks
-#' @description return the available spatial networks that are attached to
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available spatial networks that are attached to
 #' the Giotto object
 #' @inheritParams data_access_params
 #' @returns data.table of names and locations of available spatial networks,
@@ -527,6 +752,14 @@ list_feature_info_names <- function(gobject) {
 #' list_spatial_networks(g)
 #' @export
 list_spatial_networks <- function(gobject,
+    spat_unit = NULL,
+    return_uniques = FALSE) {
+    .list_deprecated("list_spatial_networks", "spatial_network")
+    .list_spatial_networks(gobject = gobject, spat_unit = spat_unit,
+        return_uniques = return_uniques)
+}
+
+.list_spatial_networks <- function(gobject,
     spat_unit = NULL,
     return_uniques = FALSE) {
     if (isTRUE(return_uniques)) {
@@ -540,7 +773,11 @@ list_spatial_networks <- function(gobject,
 
 #' @title list_spatial_networks_names
 #' @name list_spatial_networks_names
-#' @description return the available names for giotto feature information
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available names for giotto feature information
 #' @inheritParams data_access_params
 #' @returns vector with names of available feature information
 #' @examples
@@ -549,6 +786,12 @@ list_spatial_networks <- function(gobject,
 #' list_spatial_networks_names(g, spat_unit = "cell")
 #' @export
 list_spatial_networks_names <- function(gobject,
+    spat_unit = NULL) {
+    .list_deprecated("list_spatial_networks_names", "spatial_network")
+    .list_spatial_networks_names(gobject = gobject, spat_unit = spat_unit)
+}
+
+.list_spatial_networks_names <- function(gobject,
     spat_unit = NULL) {
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
     .list_names(gobject, "spatial_network", "name",
@@ -560,7 +803,11 @@ list_spatial_networks_names <- function(gobject,
 
 #' @title list_spatial_grids
 #' @name list_spatial_grids
-#' @description return the available spatial grids that are attached to the
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available spatial grids that are attached to the
 #' Giotto object
 #' @inheritParams data_access_params
 #' @returns data.table of names and locations of available spatial grids.
@@ -572,6 +819,15 @@ list_spatial_networks_names <- function(gobject,
 #' list_spatial_grids(g)
 #' @export
 list_spatial_grids <- function(gobject,
+    spat_unit = NULL,
+    feat_type = NULL,
+    return_uniques = FALSE) {
+    .list_deprecated("list_spatial_grids", "spatial_grid")
+    .list_spatial_grids(gobject = gobject, spat_unit = spat_unit,
+        feat_type = feat_type, return_uniques = return_uniques)
+}
+
+.list_spatial_grids <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL,
     return_uniques = FALSE) {
@@ -588,7 +844,11 @@ list_spatial_grids <- function(gobject,
 
 #' @title list_spatial_grids_names
 #' @name list_spatial_grids_names
-#' @description return the available spatial grids name for a given spatial
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available spatial grids name for a given spatial
 #' unit that are attached to the Giotto object
 #' @inheritParams data_access_params
 #' @param return_uniques return unique nesting
@@ -604,6 +864,15 @@ list_spatial_grids_names <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL,
     return_uniques = FALSE) {
+    .list_deprecated("list_spatial_grids_names", "spatial_grid")
+    .list_spatial_grids_names(gobject = gobject, spat_unit = spat_unit,
+        feat_type = feat_type, return_uniques = return_uniques)
+}
+
+.list_spatial_grids_names <- function(gobject,
+    spat_unit = NULL,
+    feat_type = NULL,
+    return_uniques = FALSE) {
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
     if (is.null(feat_type)) stop("feat_type must be given\n")
     .list_names(gobject, "spatial_grid", "name",
@@ -613,7 +882,11 @@ list_spatial_grids_names <- function(gobject,
 
 #' @title list_images
 #' @name list_images
-#' @description Prints the available giotto images that are attached to the
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' Prints the available giotto images that are attached to the
 #' Giotto object
 #' @param gobject giotto object
 #' @param img_type "image" or "largeImage"
@@ -624,6 +897,12 @@ list_spatial_grids_names <- function(gobject,
 #' list_images(g, img_type = "largeImage")
 #' @export
 list_images <- function(gobject,
+    img_type = NULL) {
+    .list_deprecated("list_images", "images")
+    .list_images(gobject = gobject, img_type = img_type)
+}
+
+.list_images <- function(gobject,
     img_type = NULL) {
     dt <- .list_slot(gobject, "images", c("name", "class"))
     if (is.null(dt)) return(NULL)
@@ -637,7 +916,11 @@ list_images <- function(gobject,
 
 #' @title list_images_names
 #' @name list_images_names
-#' @description return the available image names for a given image type that
+#' @description
+#' `r lifecycle::badge("deprecated")` Use [objManifest()] with
+#' `output = "data.table"` instead, which lists every slot.
+#'
+#' return the available image names for a given image type that
 #' are attached to the Giotto object
 #' @param gobject a giotto object
 #' @param img_type passing NULL (default) gets all image names. Can further
@@ -650,10 +933,16 @@ list_images <- function(gobject,
 #' @export
 list_images_names <- function(gobject,
     img_type = NULL) {
+    .list_deprecated("list_images_names", "images")
+    .list_images_names(gobject = gobject, img_type = img_type)
+}
+
+.list_images_names <- function(gobject,
+    img_type = NULL) {
     if (!is.null(img_type)) {
         img_type <- match.arg(img_type, choices = c("image", "largeImage"))
     }
 
-    img_names <- list_images(gobject, img_type = img_type)$name
+    img_names <- .list_images(gobject, img_type = img_type)$name
     return(img_names)
 }

@@ -9,12 +9,15 @@
 \S4method{objManifest}{gAny}(
   x,
   slots = NULL,
+  spat_unit = NULL,
+  feat_type = NULL,
+  name = NULL,
+  ...,
   detail = c("full", "contents", "keys"),
   levels = FALSE,
   output = c("gmanifest", "json", "data.table"),
   file = NULL,
-  pretty = TRUE,
-  ...
+  pretty = TRUE
 )
 
 \S4method{objManifest}{gmanifest}(
@@ -42,6 +45,12 @@ source: pass \code{name} to pick a snapshot (the most recent by default).}
 \code{"view"}. \code{NULL} (default) reports all of them; \code{"spatial_grid"} is
 reported only when named.}
 
+\item{spat_unit, feat_type, name}{character. Report only the records with
+these keys. A record that has no such key is left out}
+
+\item{...}{further keys to filter by, as for \code{spat_unit}: \code{reduction},
+\code{reduction_method}, \code{nn_type}}
+
 \item{detail}{character. \code{"full"} (default), \code{"contents"} or \code{"keys"}; see
 \emph{Levels of detail}. With \code{output = "data.table"}, defaults to \code{"keys"}.}
 
@@ -60,8 +69,6 @@ on a \code{giottoMulti}.}
 When given, the path is returned invisibly and \code{output} is ignored.}
 
 \item{pretty}{logical. Whether to indent JSON output}
-
-\item{...}{additional params (none implemented)}
 }
 \value{
 list of class \code{gmanifest}, a JSON string, a \code{data.table}, or the
@@ -154,6 +161,8 @@ names(m$slots)
 
 objManifest(g, output = "data.table")
 objManifest(g, slots = "expression", detail = "contents")
+objManifest(g, slots = "dimension_reduction", reduction_method = "umap",
+    output = "data.table")$name
 
 cat(substr(objManifest(g, output = "json"), 1, 200))
 }

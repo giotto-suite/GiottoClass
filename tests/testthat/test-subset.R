@@ -28,9 +28,9 @@ test_that("subsetGiotto can subset all spat_units", {
     )
 
     # get availability tables
-    avail_ex <- list_expression(g)
-    avail_cm <- list_cell_metadata(g)
-    avail_sl <- list_spatial_locations(g)
+    avail_ex <- .list_expression(g)
+    avail_cm <- .list_cell_metadata(g)
+    avail_sl <- .list_spatial_locations(g)
 
     # expression
     for (ex_i in seq(nrow(avail_ex))) {
@@ -81,8 +81,8 @@ test_that("subsetGiotto can subset feat_type", {
     )
 
     # get availability tables
-    avail_ex <- list_expression(g)
-    avail_fm <- list_feat_metadata(g)
+    avail_ex <- .list_expression(g)
+    avail_fm <- .list_feat_metadata(g)
 
     # expression
     for (ex_i in seq(nrow(avail_ex))) {
@@ -137,9 +137,9 @@ test_that("subsetGiottoLocs works on one spat_unit", {
     )
 
     spat_unit <- activeSpatUnit(g)
-    avail_sl <- list_spatial_locations(g, spat_unit = spat_unit)
-    avail_ex <- list_expression(g, spat_unit = spat_unit)
-    avail_enr <- list_spatial_enrichments(g, spat_unit = spat_unit)
+    avail_sl <- .list_spatial_locations(g, spat_unit = spat_unit)
+    avail_ex <- .list_expression(g, spat_unit = spat_unit)
+    avail_enr <- .list_spatial_enrichments(g, spat_unit = spat_unit)
 
     for (sl_i in seq(nrow(avail_sl))) {
         sl <- getSpatialLocations(

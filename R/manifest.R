@@ -245,6 +245,10 @@ objUID <- function(x) {
 #' @param slots character. Slots to report, such as `"expression"` or
 #' `"view"`. `NULL` (default) reports all of them; `"spatial_grid"` is
 #' reported only when named.
+#' @param spat_unit,feat_type,name character. Report only the records with
+#' these keys. A record that has no such key is left out
+#' @param ... further keys to filter by, as for `spat_unit`: `reduction`,
+#' `reduction_method`, `nn_type`
 #' @param detail character. `"full"` (default), `"contents"` or `"keys"`; see
 #' *Levels of detail*. With `output = "data.table"`, defaults to `"keys"`.
 #' @param levels logical. Whether to count the distinct values of each
@@ -259,7 +263,6 @@ objUID <- function(x) {
 #' @param file character. Optional path to write the manifest to as JSON.
 #' When given, the path is returned invisibly and `output` is ignored.
 #' @param pretty logical. Whether to indent JSON output
-#' @param ... additional params (none implemented)
 #' @returns list of class `gmanifest`, a JSON string, a `data.table`, or the
 #' `file` path invisibly
 #' @examples
@@ -270,13 +273,16 @@ objUID <- function(x) {
 #'
 #' objManifest(g, output = "data.table")
 #' objManifest(g, slots = "expression", detail = "contents")
+#' objManifest(g, slots = "dimension_reduction", reduction_method = "umap",
+#'     output = "data.table")$name
 #'
 #' cat(substr(objManifest(g, output = "json"), 1, 200))
 #' @export
 setMethod("objManifest", signature("gAny"), function(
-        x, slots = NULL, detail = c("full", "contents", "keys"),
+        x, slots = NULL, spat_unit = NULL, feat_type = NULL, name = NULL,
+        ..., detail = c("full", "contents", "keys"),
         levels = FALSE, output = c("gmanifest", "json", "data.table"),
-        file = NULL, pretty = TRUE, ...) {
+        file = NULL, pretty = TRUE) {
     checkmate::assert_flag(levels)
     output <- match.arg(output)
     # a table of keys is what the table output is for, so it reads nothing
@@ -287,13 +293,39 @@ setMethod("objManifest", signature("gAny"), function(
         match.arg(detail)
     }
     slots <- .manifest_slots_arg(slots)
+    filters <- .manifest_filters_arg(c(list(spat_unit = spat_unit,
+        feat_type = feat_type, name = name), list(...)))
     if (output == "data.table" && is.null(file)) {
-        return(.manifest_table(.manifest_records(x, slots = slots,
-            detail = detail, wenv = .manifest_wenv(), levels = levels)))
+        return(.manifest_table(.manifest_keep(.manifest_records(x,
+            slots = slots, detail = detail, wenv = .manifest_wenv(),
+            levels = levels, filters = filters), filters)))
     }
     .manifest_output(.manifest_build(x, slots = slots, detail = detail,
-        levels = levels), output = output, file = file, pretty = pretty)
+        levels = levels, filters = filters), output = output, file = file,
+        pretty = pretty)
 })
+
+# Key filters a call gives, checked once: only record keys, NULLs dropped.
+.manifest_filters_arg <- function(filters) {
+    bad <- setdiff(names(filters), .MANIFEST_KEY_FIELDS)
+    if (length(bad) > 0L || (length(filters) > 0L && is.null(names(filters)))) {
+        stop(sprintf(paste0("[objManifest] unknown argument(s): %s. Records ",
+            "are filtered by their keys: %s"), paste(bad, collapse = ", "),
+            paste(.MANIFEST_KEY_FIELDS, collapse = ", ")), call. = FALSE)
+    }
+    filters[!vapply(filters, is.null, logical(1L))]
+}
+
+# The records whose keys match every filter. A record without a filtered
+# key is left out.
+.manifest_keep <- function(recs, filters) {
+    if (length(filters) == 0L) return(recs)
+    Filter(function(r) {
+        all(vapply(names(filters), function(k) {
+            isTRUE(r$keys[[k]] %in% filters[[k]])
+        }, logical(1L)))
+    }, recs)
+}
 
 # The slots a call asks for, checked once.
 .manifest_slots_arg <- function(slots) {
@@ -356,10 +388,11 @@ setGeneric(".manifest_records",
 
 setMethod(".manifest_build", signature("gAny"), function(
         x, slots = .manifest_slots_arg(NULL), detail = "full", levels = FALSE,
-        ...) {
+        filters = list(), ...) {
     wenv <- .manifest_wenv()
-    recs <- .manifest_records(x, slots = slots, detail = detail, wenv = wenv,
-        levels = levels)
+    recs <- .manifest_keep(.manifest_records(x, slots = slots,
+        detail = detail, wenv = wenv, levels = levels, filters = filters),
+        filters)
 
     out <- list(
         schema_version = .MANIFEST_SCHEMA_VERSION,

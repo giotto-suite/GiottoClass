@@ -29,7 +29,10 @@ getGiotto(
 \item{...}{the remaining keys, named as the typed getters name them:
 \code{reduction}, \code{reduction_method}, \code{nn_type}}
 
-\item{key}{a \code{\link[=gkey]{gkey()}}, or its string form, in place of the separate keys}
+\item{key}{a \code{\link[=gkey]{gkey()}}, or its string form. Separate keys fill what it
+leaves out where its slot is keyed by them, so a verb can pass its
+\code{spat_unit} / \code{feat_type} beside a caller's key; one that contradicts it
+is an error}
 
 \item{view, space, samples}{settings of the read, passed to the typed
 getter where it takes them}

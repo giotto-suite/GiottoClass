@@ -614,13 +614,13 @@ test_that("mapping edit invalidates only the affected universe", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     e <- getExpression(mg)
     mg <- setExpression(mg, e, name = "raw", verbose = FALSE)
-    expect_length(list_expression_names(mg,
+    expect_length(.list_expression_names(mg,
         spat_unit = "cell", feat_type = "rna"), 1L)
 
     # editing an unrelated (new, unmaterialized) handle leaves it alone
     gmultiMapping(mg, "spat_unit", "other") <- c(a = NA_character_,
         b = NA_character_)
-    expect_length(list_expression_names(mg,
+    expect_length(.list_expression_names(mg,
         spat_unit = "cell", feat_type = "rna"), 1L)
 
     # editing the materialized universe's own entry (non-expansion: a
@@ -1195,7 +1195,7 @@ test_that("a write may add content but not change a spatial unit's cells", {
         "would change sample 'b''s 'cell' cells \\(0 added, 1 missing\\)")
     # a second set of locations for the same cells is an addition
     mg <- setSpatialLocations(mg, sl, name = "aligned", sample = "b")
-    expect_setequal(list_spatial_locations_names(mg@objects$b,
+    expect_setequal(.list_spatial_locations_names(mg@objects$b,
         spat_unit = "cell"), c("raw", "aligned"))
 })
 

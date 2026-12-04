@@ -16,9 +16,9 @@ vizmini <- GiottoData::loadGiottoMini("vizgen")
 vizmini
 ```
 
-## Show and list functions
+## Show functions and the manifest
 
-Show and list functions are also provided for determining what information exists within each of these slots and its nesting.
+Show functions and `objManifest()` tell what information exists within each of these slots and its nesting.
 
 - show functions print a preview of all the data within the slot, but do not return information
 
@@ -26,17 +26,27 @@ Show and list functions are also provided for determining what information exist
 showGiottoSpatLocs(vizmini)
 ```
 
+`objManifest()` lists what each slot holds, one row per subobject with the keys
+that retrieve it:
+
 ```{r}
-list_expression(vizmini)
+objManifest(vizmini, slots = "expression", output = "data.table")
 ```
 
 ```{r}
 # Find specific spat_unit objects #
-list_expression(vizmini, spat_unit = "z0")
+ex <- objManifest(vizmini, slots = "expression", output = "data.table")
+ex[spat_unit == "z0"]
 ```
 
 ```{r}
-list_expression_names(vizmini, spat_unit = "z1", feat_type = "rna")
+ex[spat_unit == "z1" & feat_type == "rna"]$name
+```
+
+`getGiotto()` fetches one of them by those keys, from whichever slot holds it:
+
+```{r}
+getGiotto(vizmini, slot = "expression", spat_unit = "z1", name = "raw")
 ```
 
 ## Provenance
@@ -158,7 +168,7 @@ vizmini <- setExpression(vizmini, expval)
 ```
 
 ```{r}
-list_expression(vizmini)
+objManifest(vizmini, slots = "expression", output = "data.table")
 ```
 
 ## Working with S4 subobjects

@@ -204,7 +204,7 @@ test_that("fused spatlocs narrow to named samples, and say so when they cannot",
 test_that("a frame prefixes the default name; native naming is unchanged", {
     g <- .netfix_giotto()
     g <- rescale(g, fx = 2, fy = 2, space = "scaled2x")
-    nms <- function(x) list_spatial_networks_names(x, spat_unit = "cell")
+    nms <- function(x) .list_spatial_networks_names(x, spat_unit = "cell")
 
     # The method stays readable off either name; only the prefix differs.
     for (m in c("kNN", "Delaunay")) {
@@ -230,7 +230,7 @@ test_that("the native frame has no name, so omitting it is the only spelling", {
     # would write to different names. The sentinel is gone: `space = NULL`
     # IS the native frame and there is no second way to say it.
     g <- .netfix_giotto()
-    nms <- function(x) list_spatial_networks_names(x, spat_unit = "cell")
+    nms <- function(x) .list_spatial_networks_names(x, spat_unit = "cell")
 
     bare <- createSpatialNetwork(g, method = "kNN", k = 5)
     expect_true("kNN_network" %in% nms(bare))
@@ -363,7 +363,7 @@ test_that("list_spatial_networks lists a multi's joint and per-sample networks",
     # live (adr/0011)
     mg <- .netfix_joint(.netfix_multi())
     mg <- createSpatialNetwork(mg, method = "kNN", k = 3, name = "own")
-    nets <- list_spatial_networks(mg)
+    nets <- .list_spatial_networks(mg)
     expect_setequal(nets$name, c("atlas_kNN_network", "own"))
     expect_identical(unique(nets$spat_unit), "cell")
     src <- objManifest(mg, slots = "spatial_network", output = "data.table")

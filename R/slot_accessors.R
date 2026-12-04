@@ -277,8 +277,8 @@ set_cell_id <- function(gobject,
     # if input is 'initialize', RESET/reinitialize object
     if (identical(cell_IDs, "initialize")) {
         vmsg(.v = verbose, "Initializing", spat_unit, "cell_IDs.")
-        expr_avail <- list_expression(gobject = gobject, spat_unit = spat_unit)
-        si_avail <- list_spatial_info(gobject = gobject)
+        expr_avail <- .list_expression(gobject = gobject, spat_unit = spat_unit)
+        si_avail <- .list_spatial_info(gobject = gobject)
 
 
         # get cell ID values
@@ -413,8 +413,8 @@ set_feat_id <- function(gobject,
 
     # initialize feat_ID
     if (identical(feat_IDs, "initialize")) {
-        expr_avail <- list_expression(gobject = gobject, feat_type = feat_type)
-        fi_avail <- list_feature_info(gobject = gobject)
+        expr_avail <- .list_expression(gobject = gobject, feat_type = feat_type)
+        fi_avail <- .list_feature_info(gobject = gobject)
 
         if (feat_type %in% expr_avail$feat_type) { # preferred from expression
 
@@ -557,7 +557,7 @@ setMethod("setCellMetadata", signature("gAny"), function(gobject,
 
     # check hierarchical slots
     if (getOption("giotto.check_valid", TRUE)) {
-        used_su <- list_cell_id_names(gobject)
+        used_su <- .list_cell_id_names(gobject)
         if (is.null(used_su)) {
             stop(wrap_txt(
                 "Add expression or spatial (polygon) information first"
@@ -624,7 +624,7 @@ setMethod("setCellMetadata", signature("gAny"), function(gobject,
     }
 
     # Notify on replacement
-    potential_names <- list_cell_metadata(
+    potential_names <- .list_cell_metadata(
         gobject,
         spat_unit = spat_unit
     )[, feat_type]
@@ -830,7 +830,7 @@ setMethod("setFeatureMetadata", signature("gAny"), function(gobject,
     }
 
     # Notify on replacement
-    potential_names <- list_feat_metadata(
+    potential_names <- .list_feat_metadata(
         gobject,
         spat_unit = spat_unit
     )[, feat_type]
@@ -940,7 +940,7 @@ setMethod("getExpression", signature("gAny"), function(
         .set_default_nesting(gobject, spat_unit, feat_type)
     }
 
-    potential_names <- list_expression_names(
+    potential_names <- .list_expression_names(
         gobject = gobject,
         spat_unit = spat_unit,
         feat_type = feat_type
@@ -1116,7 +1116,7 @@ setMethod("setExpression", signature("gAny"), function(gobject, x,
     }
 
     # Notify on replacement
-    potential_names <- list_expression_names(gobject,
+    potential_names <- .list_expression_names(gobject,
         spat_unit = spat_unit,
         feat_type = feat_type
     )
@@ -1531,8 +1531,8 @@ setMethod("setSpatialLocations", signature("giotto"), function(gobject,
 
     # check hierarchical slots
     if (getOption("giotto.check_valid", TRUE)) {
-        avail_ex <- list_expression(gobject)
-        avail_si <- list_spatial_info(gobject)
+        avail_ex <- .list_expression(gobject)
+        avail_si <- .list_spatial_info(gobject)
         if (is.null(avail_ex) && is.null(avail_si)) {
             stop(wrap_txt(
                 "Add expression or spatial (polygon) information first"
@@ -1597,7 +1597,7 @@ setMethod("setSpatialLocations", signature("giotto"), function(gobject,
     if (is.null(name)) name <- "raw"
 
     # Notify on replacement
-    potential_names <- list_spatial_locations_names(gobject,
+    potential_names <- .list_spatial_locations_names(gobject,
         spat_unit = spat_unit
     )
     if (name %in% potential_names) {
@@ -1676,7 +1676,7 @@ setMethod("getDimReduction", signature("gAny"), function(gobject,
         .set_default_nesting(gobject, spat_unit, feat_type)
     }
 
-    potential_drs <- list_dim_reductions_names(
+    potential_drs <- .list_dim_reductions_names(
         gobject = gobject,
         spat_unit = spat_unit,
         feat_type = feat_type,
@@ -1760,7 +1760,7 @@ setMethod("setDimReduction", signature("gAny"), function(gobject,
 
     # check hierarchical slots
     if (getOption("giotto.check_valid", TRUE)) {
-        avail_ex <- list_expression(gobject)
+        avail_ex <- .list_expression(gobject)
         if (is.null(avail_ex)) stop(wrap_txt("Add expression information first"))
     }
 
@@ -1835,7 +1835,7 @@ setMethod("setDimReduction", signature("gAny"), function(gobject,
     }
 
     # Notify on replacement
-    potential_names <- list_dim_reductions_names(gobject,
+    potential_names <- .list_dim_reductions_names(gobject,
         spat_unit = spat_unit,
         feat_type = feat_type,
         data_type = reduction,
@@ -1999,7 +1999,7 @@ setMethod("setNearestNetwork", signature("gAny"), function(gobject,
 
     # check hierarchical slots
     if (getOption("giotto.check_valid", TRUE)) {
-        avail_dr <- list_dim_reductions(gobject)
+        avail_dr <- .list_dim_reductions(gobject)
         if (is.null(avail_dr)) {
             stop(wrap_txt("Add dimension reduction information first"))
         }
@@ -2069,7 +2069,7 @@ setMethod("setNearestNetwork", signature("gAny"), function(gobject,
     }
 
     # Notify on replacement
-    potential_names <- list_nearest_networks_names(gobject,
+    potential_names <- .list_nearest_networks_names(gobject,
         spat_unit = spat_unit,
         feat_type = feat_type,
         nn_type = nn_type
@@ -2284,7 +2284,7 @@ setMethod("setSpatialNetwork", signature("giotto"), function(gobject,
 
     # check hierarchical slots
     if (getOption("giotto.check_valid", TRUE)) {
-        avail_sl <- list_spatial_locations(gobject)
+        avail_sl <- .list_spatial_locations(gobject)
         if (is.null(avail_sl)) {
             stop(wrap_txt("Add spatial location information first"))
         }
@@ -2348,7 +2348,7 @@ setMethod("setSpatialNetwork", signature("giotto"), function(gobject,
     x <- read_s4_nesting(x)
 
     # Notify on replacement
-    potential_names <- list_spatial_networks_names(
+    potential_names <- .list_spatial_networks_names(
         gobject = gobject,
         spat_unit = spat_unit
     )
@@ -2422,7 +2422,7 @@ getSpatialGrid <- function(gobject,
         names(gobject@spatial_grid[[spat_unit]][[feat_type]])[[1]]
     )) {
         # If gobject has nothing for this feat_type
-        available <- list_spatial_grids(gobject,
+        available <- .list_spatial_grids(gobject,
             spat_unit = spat_unit
         )
         if (nrow(available) > 0 && is.null(available$feat_type)) {
@@ -3100,7 +3100,7 @@ setMethod("getSpatialEnrichment", signature("gAny"), function(gobject,
     # Fall back to first available result if no name supplied
     if (is.null(name)) {
         if (!is.null(gobject@spatial_enrichment)) {
-            name <- list_spatial_enrichments_names(gobject,
+            name <- .list_spatial_enrichments_names(gobject,
                 spat_unit = spat_unit,
                 feat_type = feat_type
             )[[1]]
@@ -3110,7 +3110,7 @@ setMethod("getSpatialEnrichment", signature("gAny"), function(gobject,
         }
     }
 
-    potential_names <- list_spatial_enrichments_names(gobject,
+    potential_names <- .list_spatial_enrichments_names(gobject,
         spat_unit = spat_unit,
         feat_type = feat_type
     )
@@ -3188,12 +3188,12 @@ setMethod("setSpatialEnrichment", signature("gAny"), function(gobject,
     # check hierarchical slots (spatial_locs check is giotto-only — giottoMulti
     # has no @spatial_locs slot; spatial info lives in @objects children)
     if (getOption("giotto.check_valid", TRUE)) {
-        avail_ex <- list_expression(gobject)
+        avail_ex <- .list_expression(gobject)
         if (is.null(avail_ex)) {
             stop(wrap_txt("Add expression and spatial information first"))
         }
         if (inherits(gobject, "giotto")) {
-            avail_sl <- list_spatial_locations(gobject)
+            avail_sl <- .list_spatial_locations(gobject)
             if (is.null(avail_sl)) {
                 stop(wrap_txt("Add spatial location information first"))
             }
@@ -3261,7 +3261,7 @@ setMethod("setSpatialEnrichment", signature("gAny"), function(gobject,
     }
 
     # Notify on replacement
-    potential_names <- list_spatial_enrichments_names(
+    potential_names <- .list_spatial_enrichments_names(
         gobject = gobject,
         spat_unit = spat_unit,
         feat_type = feat_type
@@ -3326,7 +3326,7 @@ setMethod("getGiottoImage", signature("giotto"), function(gobject,
         return(all_imgs)
     }
 
-    g_image_names <- list_images(gobject)$name
+    g_image_names <- .list_images(gobject)$name
     if (is.null(g_image_names)) {
         stop("No images have been found \n")
     }
@@ -3436,7 +3436,7 @@ setMethod("setGiottoImage", signature("giotto"), function(gobject,
     if (is.null(name)) name <- objName(x)
 
     # Find existing names
-    potential_names <- list_images_names(gobject = gobject)
+    potential_names <- .list_images_names(gobject = gobject)
 
     if (name %in% potential_names) {
         vmsg(

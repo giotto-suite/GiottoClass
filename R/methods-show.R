@@ -72,13 +72,13 @@ setMethod(
         if (!is.null(object@spatial_info)) {
             cat(
                 "polygons      :",
-                wrap_txt(list_spatial_info_names(object)), "\n"
+                wrap_txt(.list_spatial_info_names(object)), "\n"
             )
         }
         if (!is.null(object@feat_info)) {
             cat(
                 "features      :",
-                wrap_txt(list_feature_info_names(object)), "\n"
+                wrap_txt(.list_feature_info_names(object)), "\n"
             )
         }
 
@@ -108,43 +108,43 @@ setMethod(
 
 
         cat("[AGGREGATE INFO]\n")
-        avail_expr <- list_expression(object)
+        avail_expr <- .list_expression(object)
         if (!is.null(avail_expr)) {
             cat("expression -----------------------\n")
             mini_avail_print(avail_expr)
         }
 
-        avail_sl <- list_spatial_locations(object)
+        avail_sl <- .list_spatial_locations(object)
         if (!is.null(avail_sl)) {
             cat("spatial locations ----------------\n")
             mini_avail_print(avail_sl)
         }
 
-        avail_sn <- list_spatial_networks(object)
+        avail_sn <- .list_spatial_networks(object)
         if (!is.null(avail_sn)) {
             cat("spatial networks -----------------\n")
             mini_avail_print(avail_sn)
         }
 
-        avail_se <- list_spatial_enrichments(object)
+        avail_se <- .list_spatial_enrichments(object)
         if (!is.null(avail_se)) {
             cat("spatial enrichments --------------\n")
             mini_avail_print(avail_se)
         }
 
-        avail_dim <- list_dim_reductions(object)
+        avail_dim <- .list_dim_reductions(object)
         if (!is.null(avail_dim)) {
             cat("dim reduction --------------------\n")
             mini_avail_print(avail_dim)
         }
 
-        avail_nn <- list_nearest_networks(object)
+        avail_nn <- .list_nearest_networks(object)
         if (!is.null(avail_nn)) {
             cat("nearest neighbor networks --------\n")
             mini_avail_print(avail_nn)
         }
 
-        avail_im <- list_images(object)
+        avail_im <- .list_images(object)
         if (!is.null(avail_im)) {
             cat("attached images ------------------\n")
             if (!is.null(avail_im)) {

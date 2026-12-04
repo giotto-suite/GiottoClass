@@ -667,7 +667,7 @@ joinGiottoObjects <- function(gobject_list,
 
     ## expression and feat IDs
     vmsg(.v = verbose, "2. expression data")
-    avail_expr <- list_expression(gobject = first_obj)
+    avail_expr <- .list_expression(gobject = first_obj)
 
     if (!is.null(avail_expr)) {
         for (exprObj_i in seq(nrow(avail_expr))) {
@@ -774,7 +774,7 @@ joinGiottoObjects <- function(gobject_list,
     ## spatial locations
     vmsg(.v = verbose, "5. spatial locations")
 
-    available_locs <- list_spatial_locations(first_obj)
+    available_locs <- .list_spatial_locations(first_obj)
 
     for (slObj_i in seq(nrow(available_locs))) {
         sl_list <- lapply(updated_object_list, function(gobj) {
@@ -831,7 +831,7 @@ joinGiottoObjects <- function(gobject_list,
     ## feat metadata
     # check if any already exists in first_obj
     # otherwise, skip and generate feat_metadata de novo at end
-    avail_featmeta <- list_feat_metadata(gobject = first_obj)
+    avail_featmeta <- .list_feat_metadata(gobject = first_obj)
     if (!is.null(avail_featmeta)) {
         vmsg(.v = verbose, "   feature metadata")
         for (fmObj_i in seq(nrow(avail_featmeta))) {
@@ -874,7 +874,7 @@ joinGiottoObjects <- function(gobject_list,
 
 
     ## If no feature_metadata exists, then generate now
-    if (is.null(list_cell_metadata(comb_gobject))) {
+    if (is.null(.list_cell_metadata(comb_gobject))) {
         comb_gobject <- init_feat_metadata(comb_gobject)
     }
 

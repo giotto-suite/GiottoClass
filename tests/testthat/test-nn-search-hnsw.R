@@ -191,7 +191,7 @@ test_that("an sNN build keeps the kNN it was derived from", {
     g <- createNearestNetwork(g, type = "sNN", dim_reduction_to_use = "pca",
         dimensions_to_use = 1:10, k = 10, engine = "hnsw", verbose = FALSE)
 
-    nets <- list_nearest_networks(g)
+    nets <- .list_nearest_networks(g)
     expect_true("sNN" %in% nets$nn_type)
     # the kNN used to be computed, used once and dropped, which left nothing
     # for runUMAP() to share -- it had to repeat an identical search
@@ -213,7 +213,7 @@ test_that("an sNN build keeps the kNN it was derived from", {
     g2 <- createNearestNetwork(g2, type = "sNN", dim_reduction_to_use = "pca",
         dimensions_to_use = 1:10, k = 10, engine = "hnsw",
         keep_knn = FALSE, verbose = FALSE)
-    expect_false("kNN.pca" %in% list_nearest_networks(g2)$name)
+    expect_false("kNN.pca" %in% .list_nearest_networks(g2)$name)
 })
 
 test_that("an sNN build searches its kept kNN with the requested distance", {

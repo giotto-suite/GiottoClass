@@ -979,7 +979,7 @@ annotateSpatialNetwork <- function(gobject,
 
     # get network
     if (!spatial_network_name %in%
-        list_spatial_networks_names(gobject, spat_unit)) {
+        .list_spatial_networks_names(gobject, spat_unit)) {
         stop(
             "\n spatial network with name: ",
             spatial_network_name, " does not exist \n"
@@ -1495,7 +1495,7 @@ createSpatialDefaultGrid <- function(gobject,
     # object return
     if (return_gobject == TRUE) {
         # 1. check if name has already been used
-        spg_names <- list_spatial_grids_names(
+        spg_names <- .list_spatial_grids_names(
             gobject = gobject,
             spat_unit = spat_unit,
             feat_type = feat_type

@@ -1012,7 +1012,7 @@ addSpatialCentroidLocationsLayer <- function(gobject,
 
     if (return_gobject == TRUE) {
         # spatial location
-        spat_locs_names <- list_spatial_locations_names(gobject,
+        spat_locs_names <- .list_spatial_locations_names(gobject,
             spat_unit = poly_info
         )
         if (spat_loc_name %in% spat_locs_names) {
@@ -1125,7 +1125,7 @@ addSpatialCentroidLocations <- function(gobject,
         ))
     }
 
-    potential_polygon_names <- list_spatial_info_names(gobject)
+    potential_polygon_names <- .list_spatial_info_names(gobject)
 
     return_list <- list()
 

@@ -5,7 +5,8 @@
   `detail = "keys"` reads keys and classes only, at the cost of listing a
   slot; `"contents"` adds cached cell and feature IDs, column names and
   dimensions; `"full"` is the fingerprinted manifest as before. The table
-  output has one row per subobject.
+  output has one row per subobject, and records can be filtered by their
+  keys, such as `spat_unit =`.
 - `objManifest()` works on a `giottoMulti`. Its records describe what the
   multi's getters return: joint content stored on the multi, joint expression
   and metadata assembled through the mapping, and each sample's spatial
@@ -29,8 +30,10 @@
   means a coordinate frame.
 - Manifest records are keyed by where their subobject sits, which is what a
   getter fetches by. A record whose subobject's own tags disagree is flagged.
-- The `list_*()` functions read `objManifest()`. On a `giottoMulti` they report
-  what its getters return, and `list_spatial_networks()` lists its joint and
+- The 25 `list_*()` functions are deprecated in favour of
+  `objManifest(output = "data.table")`, one table of every slot's subobjects
+  and their keys. They read it now, so on a `giottoMulti` they report what its
+  getters return, and `list_spatial_networks()` lists its joint and
   per-sample networks instead of refusing.
 - `manifestDiff()` compares fingerprints only between two full manifests.
 - `spatValues()` skips a slot whose names cannot hold the requested values
