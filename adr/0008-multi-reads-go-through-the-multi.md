@@ -116,6 +116,6 @@ narrows the multi's own output and never returns a child's own content.
 - `vignettes/articles/design_gmulti.Rmd`: *The access layer*, *What does not
   live at the parent* (the decomposition test), *Carry-keys discipline*.
 - adr/0006: readers keep `view =` / `space =` / `samples =`; writers take none.
-- `vignettes/articles/design_introspection.Rmd` (proposed): `getGiotto()`
-  accepts the shorthand on the call; `gkey()` rejects `::` names.
+- adr/0012: `getGiotto()` accepts the shorthand on the call; `gkey()` refuses
+  `::` names.
 - `0120cf69`: the commit that introduced the shorthand and the access layer.
