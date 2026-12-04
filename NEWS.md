@@ -13,9 +13,10 @@
 - `::` is reserved in names on a `giottoMulti`: its setters, mapping handles
   and group names refuse a name containing it, since `"a::raw"` reads as
   sample `a`, name `raw`.
-- `getSpatialNetwork(mg, samples = )` narrows a network stored on the multi to
-  those samples' cells, rather than reading the samples' own networks in its
-  place.
+- `getSpatialNetwork()` on a `giottoMulti` reads a network stored on the
+  multi only by name; with no name it reads each sample's own. `samples =`
+  narrows a stored network to those samples' cells, rather than reading the
+  samples' own networks in its place.
 
 ## new
 - `gmultiMapping()` records a join per feature type, `"inner"` by default:
@@ -41,7 +42,8 @@
 - Joint cell metadata on a `giottoMulti` takes the union of the samples'
   columns, `NA` where a sample lacks one.
 - `gmultiMapping<-` says directly when an entry is not character.
-- The per-sample spatial getters on a `giottoMulti` read only the samples the
+- The per-sample spatial getters on a `giottoMulti`, and
+  `createSpatialNetwork()` building in each sample, use only the samples the
   mapping keys to the requested spatial unit or feature type, under each
   sample's own name for it.
 

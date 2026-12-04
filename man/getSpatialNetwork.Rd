@@ -54,8 +54,8 @@ object (default = TRUE)}
 there is a length of 1.}
 
 \item{samples}{(giottoMulti) samples to narrow the result to. A network
-stored on the multi is narrowed to their cells; otherwise only their
-networks are read. \code{NULL} = all samples}
+stored on the multi, which is read only by \code{name}, is narrowed to their
+cells; otherwise only their own networks are read. \code{NULL} = all samples}
 }
 \value{
 spatialNetworkObj of data.table

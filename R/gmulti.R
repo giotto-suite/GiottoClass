@@ -4005,8 +4005,8 @@ setMethod("setSpatialLocations", signature("giottoMulti"),
 
 #' @rdname getSpatialNetwork
 #' @param samples (giottoMulti) samples to narrow the result to. A network
-#'   stored on the multi is narrowed to their cells; otherwise only their
-#'   networks are read. `NULL` = all samples
+#'   stored on the multi, which is read only by `name`, is narrowed to their
+#'   cells; otherwise only their own networks are read. `NULL` = all samples
 #' @export
 setMethod("getSpatialNetwork", signature("giottoMulti"),
     function(gobject, spat_unit = NULL, name = NULL, ...,
@@ -4023,8 +4023,12 @@ setMethod("getSpatialNetwork", signature("giottoMulti"),
         # for the frame it was built in, so a plain name lookup finds it --
         # no second parameter saying "look in the joint slot". `samples =`
         # narrows it rather than reaching past it to the children (adr/0008).
-        joint <- .gm_joint_pick(
-            .gm_joint_level(gobject@spatial_network, su), name)
+        # Only a name reaches it: with none, the read is each sample's own
+        # default, since a combined space is not the samples' default frame.
+        joint <- if (!is.null(name)) {
+            .gm_joint_level(.gm_joint_level(gobject@spatial_network, su),
+                name)
+        }
         if (!is.null(joint)) {
             # joint content is already in globals, so the view's set
             # applies directly -- no localization step

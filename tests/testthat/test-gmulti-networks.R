@@ -520,3 +520,27 @@ test_that("a perSampleSpace builds one network per child, in the frame", {
     # an appended record would land twice
     expect_identical(sum(names(p) == "space"), 1L)
 })
+
+test_that("with no name, a read is each sample's own network, not the joint", {
+    # a combined space is not the samples' default frame (adr/0006)
+    mg <- .netfix_joint(.netfix_multi())
+    mg <- createSpatialNetwork(mg, method = "kNN", k = 3, name = "own")
+    out <- getSpatialNetwork(mg)
+    expect_identical(names(out), c("a", "b"))
+    expect_identical(objName(out$a), "own")
+    # by name, the joint one is found, and samples = narrows it
+    sn <- getSpatialNetwork(mg, name = "atlas_kNN_network", samples = "b")
+    expect_s4_class(sn, "spatialNetworkObj")
+    expect_true(all(startsWith(names(igraph::V(sn@network)), "b::")))
+})
+
+test_that("a per-sample network is built under each sample's own spat_unit", {
+    mg <- .netfix_multi()
+    gmultiMapping(mg, "spat_unit") <- list(unit = c(a = "cell", b = "cell"))
+    mg <- createSpatialNetwork(mg, spat_unit = "unit", method = "kNN", k = 3,
+        name = "own")
+    # written where the mapping reads it back from
+    expect_identical(names(mg@objects$a@spatial_network), "cell")
+    out <- getSpatialNetwork(mg, spat_unit = "unit", name = "own")
+    expect_identical(names(out), c("a", "b"))
+})

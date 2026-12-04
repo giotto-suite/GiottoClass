@@ -603,11 +603,17 @@ createSpatialNetwork <- function(gobject,
             "`return_gobject = TRUE`. A combinedSpace builds one network ",
             "and can return it.", call. = FALSE)
     }
-    for (nm in names(gobject@objects)) {
+    # the multi's spat_unit is a mapping handle; each child builds under its
+    # own name for it, which is where the mapping reads it back from, and a
+    # child the handle skips builds nothing (adr/0010)
+    su <- spat_unit %||% .gm_default_handle(gobject, "spat_unit")
+    su_names <- .gm_handle_names(gobject, "spat_unit", su,
+        names(gobject@objects), samples = NULL, "createSpatialNetwork")
+    for (nm in names(su_names)) {
         gobject@objects[[nm]] <- .create_spatial_network_from_param(
             gobject = gobject@objects[[nm]],
             param = param, method = method, parameters = parameters,
-            spat_unit = spat_unit, spat_loc_name = spat_loc_name,
+            spat_unit = su_names[[nm]], spat_loc_name = spat_loc_name,
             dimensions = dimensions,
             # composed once at the container, so every child agrees
             name = name,
