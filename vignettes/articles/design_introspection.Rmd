@@ -91,7 +91,7 @@ reads a populated joint slot first.
   its item is flagged on the record, since the read errors on it.
 - The record carries its feature type's join from `@mapping`. At the
   `"contents"` level the feature IDs are the intersection over contributors
-  under `"inner"`, and the union with the `<sample>::measured` columns under
+  under `"inner"`, and the union with the `measured_<sample>` columns under
   `"outer"`. Cell metadata columns are always the union.
 
 **Derived joint slots** (`@dimension_reduction`, `@nn_network`,
