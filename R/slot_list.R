@@ -1,5 +1,71 @@
 # List functions ####
 
+# Every list_*() reads the keys walk of objManifest(), so on a giottoMulti
+# they report what its getters return - stored, assemblable and per-sample
+# content - rather than whatever its own slots happen to hold (adr/0011).
+# Code pointer: they are to be retired in favour of
+# objManifest(output = "data.table").
+
+# The key records of one slot that match `filters` (a NULL filter keeps
+# everything). On a giotto these are the walk's entries, read straight off
+# the nesting; a multi's come from its records method, which knows what its
+# getters return.
+.list_recs <- function(gobject, slot, filters = list()) {
+    filters <- filters[!vapply(filters, is.null, logical(1L))]
+    recs <- if (inherits(gobject, "giottoMulti")) {
+        .manifest_records(gobject, slots = slot, detail = "keys",
+            wenv = .manifest_wenv(), tags = FALSE)
+    } else if (slot %in% c("cell_ID", "feat_ID")) {
+        .manifest_ids(gobject, .manifest_wenv(), slot, detail = "keys")
+    } else {
+        lapply(.manifest_walk(gobject, slot, filters), function(e) {
+            list(keys = e$keys, class = class(e$obj)[[1L]])
+        })
+    }
+    if (length(filters) == 0L) return(recs)
+    Filter(function(r) {
+        all(vapply(names(filters), function(k) {
+            isTRUE(r$keys[[k]] %in% filters[[k]])
+        }, logical(1L)))
+    }, recs)
+}
+
+# One key across matching records, once each. NULL when there are none, as
+# the list_*_names() functions have always returned.
+.list_names <- function(gobject, slot, key, filters = list()) {
+    out <- unique(vapply(.list_recs(gobject, slot, filters), function(r) {
+        r$keys[[key]] %||% NA_character_
+    }, character(1L)))
+    if (length(out) == 0L) NULL else out
+}
+
+# The rows of one slot's key table: `cols` kept (keys, or `class`), one row
+# per item - a multi's per-sample records collapse - and columns renamed to
+# the list_*() names. NULL when empty, as the list_*() functions have always
+# returned.
+.list_slot <- function(gobject, slot, cols, filters = list(), rename = NULL) {
+    recs <- .list_recs(gobject, slot, filters)
+    if (length(recs) == 0L) return(NULL)
+    out <- lapply(cols, function(cn) {
+        vapply(recs, function(r) {
+            v <- if (cn == "class") r$class else r$keys[[cn]]
+            if (is.null(v)) NA_character_ else v
+        }, character(1L))
+    })
+    names(out) <- if (is.null(rename)) cols else {
+        ifelse(cols %in% names(rename), rename[cols], cols)
+    }
+    keep <- !duplicated(do.call(paste, c(out, sep = "\r")))
+    data.table::setDT(lapply(out, `[`, keep))
+}
+
+# `return_uniques = TRUE`: the distinct names at each level of the slot.
+.list_uniques <- function(gobject, slot, cols) {
+    dt <- .list_slot(gobject, slot, cols)
+    if (is.null(dt)) return(list())
+    lapply(as.list(dt), unique)
+}
+
 #' @title list_giotto_data
 #' @name list_giotto_data
 #' @description list the available data within specified giotto object slot
@@ -70,45 +136,8 @@ list_giotto_data <- function(gobject = NULL,
 list_expression <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL) {
-    availableExpr <- data.table()
-    for (spatial_unit in names(gobject@expression)) {
-        for (feature_type in names(gobject@expression[[spatial_unit]])) {
-            for (mat_i in
-                names(gobject@expression[[spatial_unit]][[feature_type]])) {
-                availableExpr <- rbind(
-                    availableExpr,
-                    list(
-                        spat_unit = spatial_unit,
-                        feat_type = feature_type,
-                        name = mat_i
-                    )
-                )
-            }
-        }
-    }
-
-    # check if a specific category is desired
-    if (!is.null(spat_unit)) {
-        spat_unit_subset <- availableExpr$spat_unit %in%
-            spat_unit
-    } else {
-        spat_unit_subset <- TRUE
-    }
-    if (!is.null(feat_type)) {
-        feat_type_subset <- availableExpr$feat_type %in%
-            feat_type
-    } else {
-        feat_type_subset <- TRUE
-    }
-
-    availableExpr <- availableExpr[spat_unit_subset & feat_type_subset, ]
-
-    # return data.table (NULL if empty)
-    if (nrow(availableExpr) == 0) {
-        return(NULL)
-    } else {
-        return(availableExpr)
-    }
+    .list_slot(gobject, "expression", c("spat_unit", "feat_type", "name"),
+        filters = list(spat_unit = spat_unit, feat_type = feat_type))
 }
 
 
@@ -129,10 +158,8 @@ list_expression_names <- function(gobject,
     feat_type = NULL) {
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
     if (is.null(feat_type)) stop("feat_type must be given\n")
-
-    expression_names <- names(gobject@expression[[spat_unit]][[feat_type]])
-
-    return(expression_names)
+    .list_names(gobject, "expression", "name",
+        filters = list(spat_unit = spat_unit, feat_type = feat_type))
 }
 
 
@@ -149,21 +176,7 @@ list_expression_names <- function(gobject,
 #' list_cell_id_names(g)
 #' @export
 list_cell_id_names <- function(gobject) {
-    nms <- names(gobject@cell_ID)
-    # On a fresh giottoMulti @cell_ID is empty until narrowing or a first
-    # setCellMetadata materializes state. Setter check_valid paths call this
-    # to validate spat_unit; fall back to the mapping's declared handles
-    # (the authoritative universe), then the union of children's spat_units,
-    # so a first-write into the joint slot can resolve.
-    if (length(nms) == 0L && inherits(gobject, "giottoMulti")) {
-        nms <- names(gobject@mapping$spat_unit)
-        if (length(nms) == 0L) {
-            nms <- unique(unlist(lapply(gobject@objects, function(g) {
-                names(g@cell_ID)
-            }), use.names = FALSE))
-        }
-    }
-    nms
+    .list_names(gobject, "cell_ID", "spat_unit")
 }
 
 
@@ -179,7 +192,7 @@ list_cell_id_names <- function(gobject) {
 #' list_feat_id_names(g)
 #' @export
 list_feat_id_names <- function(gobject) {
-    return(names(gobject@feat_ID))
+    .list_names(gobject, "feat_ID", "feat_type")
 }
 
 
@@ -197,48 +210,12 @@ list_cell_metadata <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL,
     return_uniques = FALSE) {
-    availableCMet <- data.table()
-    uniques <- list()
-    for (spatial_unit in names(gobject@cell_metadata)) {
-        uniques$spat_unit <- c(uniques$spat_unit, spatial_unit)
-        for (feature_type in names(gobject@cell_metadata[[spatial_unit]])) {
-            uniques$feat_type <- c(uniques$feat_type, feature_type)
-            availableCMet <- rbind(
-                availableCMet,
-                list(
-                    spat_unit = spatial_unit,
-                    feat_type = feature_type
-                )
-            )
-        }
+    if (isTRUE(return_uniques)) {
+        return(.list_uniques(gobject, "cell_metadata",
+            c("spat_unit", "feat_type")))
     }
-
-    # check if a specific category is desired
-    if (!is.null(spat_unit)) {
-        spat_unit_subset <- availableCMet$spat_unit %in%
-            spat_unit
-    } else {
-        spat_unit_subset <- TRUE
-    }
-    if (!is.null(feat_type)) {
-        feat_type_subset <- availableCMet$feat_type %in%
-            feat_type
-    } else {
-        feat_type_subset <- TRUE
-    }
-
-    availableCMet <- availableCMet[spat_unit_subset & feat_type_subset, ]
-
-    if (!isTRUE(return_uniques)) {
-        # return data.table (NULL if empty)
-        if (nrow(availableCMet) == 0) {
-            return(NULL)
-        } else {
-            return(availableCMet)
-        }
-    } else {
-        return(lapply(uniques, unique))
-    }
+    .list_slot(gobject, "cell_metadata", c("spat_unit", "feat_type"),
+        filters = list(spat_unit = spat_unit, feat_type = feat_type))
 }
 
 
@@ -257,48 +234,12 @@ list_feat_metadata <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL,
     return_uniques = FALSE) {
-    availableFMet <- data.table()
-    uniques <- list()
-    for (spatial_unit in names(gobject@feat_metadata)) {
-        uniques$spat_unit <- c(uniques$spat_unit, spatial_unit)
-        for (feature_type in names(gobject@feat_metadata[[spatial_unit]])) {
-            uniques$feat_type <- c(uniques$feat_type, feature_type)
-            availableFMet <- rbind(
-                availableFMet,
-                list(
-                    spat_unit = spatial_unit,
-                    feat_type = feature_type
-                )
-            )
-        }
+    if (isTRUE(return_uniques)) {
+        return(.list_uniques(gobject, "feat_metadata",
+            c("spat_unit", "feat_type")))
     }
-
-    # check if a specific category is desired
-    if (!is.null(spat_unit)) {
-        spat_unit_subset <- availableFMet$spat_unit %in%
-            spat_unit
-    } else {
-        spat_unit_subset <- TRUE
-    }
-    if (!is.null(feat_type)) {
-        feat_type_subset <- availableFMet$feat_type %in%
-            feat_type
-    } else {
-        feat_type_subset <- TRUE
-    }
-
-    availableFMet <- availableFMet[spat_unit_subset & feat_type_subset, ]
-
-    if (!isTRUE(return_uniques)) {
-        # return data.table (NULL if empty)
-        if (nrow(availableFMet) == 0) {
-            return(NULL)
-        } else {
-            return(availableFMet)
-        }
-    } else {
-        return(lapply(uniques, unique))
-    }
+    .list_slot(gobject, "feat_metadata", c("spat_unit", "feat_type"),
+        filters = list(spat_unit = spat_unit, feat_type = feat_type))
 }
 
 
@@ -316,46 +257,11 @@ list_feat_metadata <- function(gobject,
 list_spatial_locations <- function(gobject,
     spat_unit = NULL,
     return_uniques = FALSE) {
-    availableSpatLocs <- data.table()
-    uniques <- list()
-    for (spatial_unit in names(gobject@spatial_locs)) {
-        uniques$spat_unit <- c(uniques$spat_unit, spatial_unit)
-        for (spatloc_name in names(gobject@spatial_locs[[spatial_unit]])) {
-            uniques$name <- c(uniques$name, spatloc_name)
-            if (inherits(
-                slot(gobject, "spatial_locs")[[spatial_unit]][[spatloc_name]],
-                c("data.table", "spatLocsObj")
-            )) {
-                availableSpatLocs <- rbind(
-                    availableSpatLocs,
-                    list(
-                        spat_unit = spatial_unit,
-                        name = spatloc_name
-                    )
-                )
-            }
-        }
+    if (isTRUE(return_uniques)) {
+        return(.list_uniques(gobject, "spatial_locs", c("spat_unit", "name")))
     }
-
-    # check if a specific category is desired
-    if (!is.null(spat_unit)) {
-        spat_unit_subset <- availableSpatLocs$spat_unit %in%
-            spat_unit
-    } else {
-        spat_unit_subset <- TRUE
-    }
-
-    availableSpatLocs <- availableSpatLocs[spat_unit_subset, ]
-
-    if (!isTRUE(return_uniques)) {
-        if (nrow(availableSpatLocs) == 0) {
-            return(NULL)
-        } else {
-            return(availableSpatLocs)
-        }
-    } else {
-        return(lapply(uniques, unique))
-    }
+    .list_slot(gobject, "spatial_locs", c("spat_unit", "name"),
+        filters = list(spat_unit = spat_unit))
 }
 
 
@@ -375,10 +281,8 @@ list_spatial_locations <- function(gobject,
 list_spatial_locations_names <- function(gobject,
     spat_unit = NULL) {
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
-
-    spatlocs_names <- names(gobject@spatial_locs[[spat_unit]])
-
-    return(spatlocs_names)
+    .list_names(gobject, "spatial_locs", "name",
+        filters = list(spat_unit = spat_unit))
 }
 
 
@@ -396,48 +300,9 @@ list_spatial_locations_names <- function(gobject,
 list_spatial_enrichments <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL) {
-    availableSpatEnr <- data.table()
-
-    for (spatial_unit in names(gobject@spatial_enrichment)) {
-        for (feature_type in
-            names(gobject@spatial_enrichment[[spatial_unit]])) {
-            for (spatenr_name in
-                names(gobject@spatial_enrichment[[
-                    spatial_unit
-                ]][[feature_type]])) {
-                availableSpatEnr <- rbind(
-                    availableSpatEnr,
-                    list(
-                        spat_unit = spatial_unit,
-                        feat_type = feature_type,
-                        name = spatenr_name
-                    )
-                )
-            }
-        }
-    }
-
-    # check if a specific category is desired
-    if (!is.null(spat_unit)) {
-        spat_unit_subset <- availableSpatEnr$spat_unit %in%
-            spat_unit
-    } else {
-        spat_unit_subset <- TRUE
-    }
-    if (!is.null(feat_type)) {
-        feat_type_subset <- availableSpatEnr$feat_type %in%
-            feat_type
-    } else {
-        feat_type_subset <- TRUE
-    }
-
-    availableSpatEnr <- availableSpatEnr[spat_unit_subset & feat_type_subset, ]
-
-    if (nrow(availableSpatEnr) == 0) {
-        return(NULL)
-    } else {
-        return(availableSpatEnr)
-    }
+    .list_slot(gobject, "spatial_enrichment",
+        c("spat_unit", "feat_type", "name"),
+        filters = list(spat_unit = spat_unit, feat_type = feat_type))
 }
 
 
@@ -460,10 +325,8 @@ list_spatial_enrichments_names <- function(gobject,
     feat_type = NULL) {
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
     if (is.null(feat_type)) stop("feat_type must be given\n")
-
-    spatenr_names <- names(gobject@spatial_enrichment[[spat_unit]][[feat_type]])
-
-    return(spatenr_names)
+    .list_names(gobject, "spatial_enrichment", "name",
+        filters = list(spat_unit = spat_unit, feat_type = feat_type))
 }
 
 
@@ -487,68 +350,11 @@ list_dim_reductions <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL,
     dim_type = NULL) {
-    availableDimRed <- data.table()
-    for (dataType in names(slot(gobject, "dimension_reduction"))) {
-        for (spatUnit in
-            names(slot(gobject, "dimension_reduction")[[dataType]])) {
-            for (featType in names(slot(gobject, "dimension_reduction")[[dataType]][[spatUnit]])) {
-                for (dimType in names(slot(gobject, "dimension_reduction")[[dataType]][[spatUnit]][[featType]])) {
-                    for (subType in names(slot(gobject, "dimension_reduction")[[dataType]][[spatUnit]][[featType]][[dimType]])) {
-                        if (inherits(slot(gobject, "dimension_reduction")[[dataType]][[spatUnit]][[
-                            featType
-                        ]][[dimType]][[subType]], "dimObj")) {
-                            availableDimRed <- rbind(
-                                availableDimRed,
-                                list(
-                                    data_type = dataType,
-                                    spat_unit = spatUnit,
-                                    feat_type = featType,
-                                    dim_type = dimType,
-                                    name = subType
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    # check if a specific category is desired
-    if (!is.null(data_type)) {
-        data_type_subset <- availableDimRed$data_type %in%
-            data_type
-    } else {
-        data_type_subset <- TRUE
-    }
-    if (!is.null(spat_unit)) {
-        spat_unit_subset <- availableDimRed$spat_unit %in%
-            spat_unit
-    } else {
-        spat_unit_subset <- TRUE
-    }
-    if (!is.null(feat_type)) {
-        feat_type_subset <- availableDimRed$feat_type %in%
-            feat_type
-    } else {
-        feat_type_subset <- TRUE
-    }
-    if (!is.null(dim_type)) {
-        dimred_type_subset <- availableDimRed$dim_type %in%
-            dim_type
-    } else {
-        dimred_type_subset <- TRUE
-    }
-
-    availableDimRed <- availableDimRed[data_type_subset & spat_unit_subset &
-        feat_type_subset & dimred_type_subset, ]
-
-    # NULL if there is no data
-    if (nrow(availableDimRed) == 0) {
-        return(NULL)
-    } else {
-        return(availableDimRed)
-    }
+    .list_slot(gobject, "dimension_reduction",
+        c("reduction", "spat_unit", "feat_type", "reduction_method", "name"),
+        filters = list(reduction = data_type, spat_unit = spat_unit,
+            feat_type = feat_type, reduction_method = dim_type),
+        rename = c(reduction = "data_type", reduction_method = "dim_type"))
 }
 
 
@@ -577,10 +383,9 @@ list_dim_reductions_names <- function(gobject,
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
     if (is.null(feat_type)) stop("feat_type must be given\n")
     if (is.null(dim_type)) stop("dim_type must be given\n")
-
-    dim_red_object_names <- names(slot(gobject, "dimension_reduction")[[data_type]][[spat_unit]][[feat_type]][[dim_type]])
-
-    return(dim_red_object_names)
+    .list_names(gobject, "dimension_reduction", "name",
+        filters = list(reduction = data_type, spat_unit = spat_unit,
+            feat_type = feat_type, reduction_method = dim_type))
 }
 
 
@@ -601,70 +406,14 @@ list_nearest_networks <- function(gobject,
     feat_type = NULL,
     nn_type = NULL,
     return_uniques = FALSE) {
-    # TODO remove uniques
-
-    availableNN <- data.table()
-    uniques <- list()
-    for (spatUnit in names(slot(gobject, "nn_network"))) {
-        uniques$spat_unit <- c(uniques$spat_unit, spatUnit)
-        for (featType in names(slot(gobject, "nn_network")[[spatUnit]])) {
-            uniques$feat_type <- c(uniques$feat_type, featType)
-            for (nnType in names(slot(gobject, "nn_network")[[spatUnit]][[featType]])) {
-                uniques$nn_type <- c(uniques$nn_type, nnType)
-                for (nnNet in names(slot(gobject, "nn_network")[[spatUnit]][[featType]][[nnType]])) {
-                    uniques$name <- c(uniques$name, nnNet)
-                    if (inherits(
-                        slot(gobject, "nn_network")[[spatUnit]][[featType]][[nnType]][[nnNet]],
-                        c("igraph", "nnData")
-                    )) {
-                        availableNN <- rbind(
-                            availableNN,
-                            list(
-                                spat_unit = spatUnit,
-                                feat_type = featType,
-                                nn_type = nnType,
-                                name = nnNet
-                            )
-                        )
-                    }
-                }
-            }
-        }
+    if (isTRUE(return_uniques)) {
+        return(.list_uniques(gobject, "nn_network",
+            c("spat_unit", "feat_type", "nn_type", "name")))
     }
-
-    # check if a specific category is desired
-    if (!is.null(spat_unit)) {
-        spat_unit_subset <- availableNN$spat_unit %in%
-            spat_unit
-    } else {
-        spat_unit_subset <- TRUE
-    }
-    if (!is.null(feat_type)) {
-        feat_type_subset <- availableNN$feat_type %in%
-            feat_type
-    } else {
-        feat_type_subset <- TRUE
-    }
-    if (!is.null(nn_type)) {
-        nn_type_subset <- availableNN$nn_type %in%
-            nn_type
-    } else {
-        nn_type_subset <- TRUE
-    }
-
-    availableNN <- availableNN[spat_unit_subset &
-        feat_type_subset & nn_type_subset, ]
-
-    if (!isTRUE(return_uniques)) {
-        # NULL if there is no data
-        if (nrow(availableNN) == 0) {
-            return(NULL)
-        } else {
-            return(availableNN)
-        }
-    } else {
-        return(lapply(uniques, unique))
-    }
+    .list_slot(gobject, "nn_network",
+        c("spat_unit", "feat_type", "nn_type", "name"),
+        filters = list(spat_unit = spat_unit, feat_type = feat_type,
+            nn_type = nn_type))
 }
 
 
@@ -691,12 +440,9 @@ list_nearest_networks_names <- function(gobject,
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
     if (is.null(feat_type)) stop("feat_type must be given\n")
     if (is.null(nn_type)) stop("nn_type must be given\n")
-
-    nn_object_names <- names(
-        slot(gobject, "nn_network")[[spat_unit]][[feat_type]][[nn_type]]
-    )
-
-    return(nn_object_names)
+    .list_names(gobject, "nn_network", "name",
+        filters = list(spat_unit = spat_unit, feat_type = feat_type,
+            nn_type = nn_type))
 }
 
 
@@ -712,19 +458,8 @@ list_nearest_networks_names <- function(gobject,
 #' list_spatial_info(g)
 #' @export
 list_spatial_info <- function(gobject) {
-    availableSpatInfo <- data.table()
-    for (info in names(gobject@spatial_info)) {
-        availableSpatInfo <- rbind(
-            availableSpatInfo,
-            list(spat_info = info)
-        )
-    }
-
-    if (nrow(availableSpatInfo) == 0) {
-        return(NULL)
-    } else {
-        return(availableSpatInfo)
-    }
+    .list_slot(gobject, "spatial_info", "name",
+        rename = c(name = "spat_info"))
 }
 
 
@@ -742,9 +477,7 @@ list_spatial_info <- function(gobject) {
 #' list_spatial_info_names(g)
 #' @export
 list_spatial_info_names <- function(gobject) {
-    spat_info_names <- names(gobject@spatial_info)
-
-    return(spat_info_names)
+    .list_names(gobject, "spatial_info", "name")
 }
 
 
@@ -760,19 +493,8 @@ list_spatial_info_names <- function(gobject) {
 #' list_feature_info(g)
 #' @export
 list_feature_info <- function(gobject) {
-    availableFeatInfo <- data.table()
-    for (info in names(gobject@feat_info)) {
-        availableFeatInfo <- rbind(
-            availableFeatInfo,
-            list(feat_info = info)
-        )
-    }
-
-    if (nrow(availableFeatInfo) == 0) {
-        return(NULL)
-    } else {
-        return(availableFeatInfo)
-    }
+    .list_slot(gobject, "feat_info", "feat_type",
+        rename = c(feat_type = "feat_info"))
 }
 
 
@@ -787,9 +509,7 @@ list_feature_info <- function(gobject) {
 #' list_feature_info_names(g)
 #' @export
 list_feature_info_names <- function(gobject) {
-    feat_info_names <- names(gobject@feat_info)
-
-    return(feat_info_names)
+    .list_names(gobject, "feat_info", "feat_type")
 }
 
 
@@ -809,56 +529,12 @@ list_feature_info_names <- function(gobject) {
 list_spatial_networks <- function(gobject,
     spat_unit = NULL,
     return_uniques = FALSE) {
-    # The multi's own slot has giotto's shape, so this walk would run --
-    # and report only the multi-level networks, silently omitting every
-    # per-child one. A partial answer that looks complete is worse than
-    # refusing; listing both needs a `level =` this does not have yet.
-    if (inherits(gobject, "giottoMulti")) {
-        stop("[list_spatial_networks] not yet supported on a giottoMulti: ",
-            "its networks live in two places (the multi's own slot and each ",
-            "child's), and this would report only the first.",
-            call. = FALSE)
+    if (isTRUE(return_uniques)) {
+        return(.list_uniques(gobject, "spatial_network",
+            c("spat_unit", "name")))
     }
-    availableSpatNetworks <- data.table()
-    uniques <- list()
-    for (spatial_unit in names(gobject@spatial_network)) {
-        uniques$spat_unit <- c(uniques$spat_unit, spatial_unit)
-        for (spat_network_name in
-            names(gobject@spatial_network[[spatial_unit]])) {
-            uniques$name <- c(uniques$name, spat_network_name)
-            if (inherits(gobject@spatial_network[[
-                spatial_unit
-            ]][[spat_network_name]], "spatialNetworkObj")) {
-                availableSpatNetworks <- rbind(
-                    availableSpatNetworks,
-                    list(
-                        spat_unit = spatial_unit,
-                        name = spat_network_name
-                    )
-                )
-            }
-        }
-    }
-
-    # check if a specific category is desired
-    if (!is.null(spat_unit)) {
-        spat_unit_subset <- availableSpatNetworks$spat_unit %in%
-            spat_unit
-    } else {
-        spat_unit_subset <- TRUE
-    }
-
-    availableSpatNetworks <- availableSpatNetworks[spat_unit_subset, ]
-
-    if (!isTRUE(return_uniques)) {
-        if (nrow(availableSpatNetworks) == 0) {
-            return(NULL)
-        } else {
-            return(availableSpatNetworks)
-        }
-    } else {
-        return(lapply(uniques, unique))
-    }
+    .list_slot(gobject, "spatial_network", c("spat_unit", "name"),
+        filters = list(spat_unit = spat_unit))
 }
 
 
@@ -874,19 +550,9 @@ list_spatial_networks <- function(gobject,
 #' @export
 list_spatial_networks_names <- function(gobject,
     spat_unit = NULL) {
-    # See list_spatial_networks(): the multi's slot is keyed by frame
-    # first, so `[[spat_unit]]` would index frames and return spat_unit
-    # names as if they were network names.
-    if (inherits(gobject, "giottoMulti")) {
-        stop("[list_spatial_networks_names] not yet supported on a ",
-            "giottoMulti; its @spatial_network is keyed by coordinate ",
-            "frame first.", call. = FALSE)
-    }
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
-
-    spat_network_names <- names(gobject@spatial_network[[spat_unit]])
-
-    return(spat_network_names)
+    .list_names(gobject, "spatial_network", "name",
+        filters = list(spat_unit = spat_unit))
 }
 
 
@@ -909,58 +575,12 @@ list_spatial_grids <- function(gobject,
     spat_unit = NULL,
     feat_type = NULL,
     return_uniques = FALSE) {
-    availableSpatGrids <- data.table()
-    uniques <- list()
-    for (spatial_unit in names(gobject@spatial_grid)) {
-        uniques$spat_unit <- c(uniques$spat_unit, spatial_unit)
-        for (feature_type in names(gobject@spatial_grid[[spatial_unit]])) {
-            uniques$feat_type <- c(uniques$feat_type, feature_type)
-            for (grid_names in
-                names(gobject@spatial_grid[[spatial_unit]][[feature_type]])) {
-                uniques$name <- c(uniques$name, grid_names)
-                if (inherits(gobject@spatial_grid[[
-                    spatial_unit
-                ]][[feature_type]][[grid_names]], "spatialGridObj")) {
-                    availableSpatGrids <- rbind(
-                        availableSpatGrids,
-                        list(
-                            spat_unit = spatial_unit,
-                            feat_type = feature_type,
-                            name = grid_names
-                        )
-                    )
-                }
-            }
-        }
+    if (isTRUE(return_uniques)) {
+        return(.list_uniques(gobject, "spatial_grid",
+            c("spat_unit", "feat_type", "name")))
     }
-
-
-    # check if a specific category is desired
-    if (!is.null(spat_unit)) {
-        spat_unit_subset <- availableSpatGrids$spat_unit %in%
-            spat_unit
-    } else {
-        spat_unit_subset <- TRUE
-    }
-    if (!is.null(feat_type)) {
-        feat_type_subset <- availableSpatGrids$feat_type %in%
-            feat_type
-    } else {
-        feat_type_subset <- TRUE
-    }
-
-    availableSpatGrids <- availableSpatGrids[spat_unit_subset &
-        feat_type_subset, ]
-
-    if (!isTRUE(return_uniques)) {
-        if (nrow(availableSpatGrids) == 0) {
-            return(NULL)
-        } else {
-            return(availableSpatGrids)
-        }
-    } else {
-        return(lapply(uniques, unique))
-    }
+    .list_slot(gobject, "spatial_grid", c("spat_unit", "feat_type", "name"),
+        filters = list(spat_unit = spat_unit, feat_type = feat_type))
 }
 
 
@@ -986,10 +606,8 @@ list_spatial_grids_names <- function(gobject,
     return_uniques = FALSE) {
     if (is.null(spat_unit)) stop("spat_unit must be given\n")
     if (is.null(feat_type)) stop("feat_type must be given\n")
-
-    spat_grid_names <- names(gobject@spatial_grid[[spat_unit]][[feat_type]])
-
-    return(spat_grid_names)
+    .list_names(gobject, "spatial_grid", "name",
+        filters = list(spat_unit = spat_unit, feat_type = feat_type))
 }
 
 
@@ -1007,36 +625,12 @@ list_spatial_grids_names <- function(gobject,
 #' @export
 list_images <- function(gobject,
     img_type = NULL) {
-    img_info <- lapply(
-        slot(gobject, "images"),
-        function(img) {
-            data.table::data.table(
-                name = objName(img),
-                img_type = if (inherits(img, "giottoLargeImage")) {
-                    "largeImage"
-                } else if (inherits(img, "giottoImage")) {
-                    "image"
-                }
-            )
-        }
-    )
-    avail_imgs <- data.table::rbindlist(img_info)
-
-    # check if a specific category is desired
-    if (!is.null(img_type)) {
-        img_type_subset <- avail_imgs$img_type %in% img_type
-    } else {
-        img_type_subset <- TRUE
-    }
-
-    avail_imgs <- avail_imgs[img_type_subset, ]
-
-    # NULL if there is no data
-    if (nrow(avail_imgs) == 0) {
-        return(NULL)
-    } else {
-        return(avail_imgs)
-    }
+    dt <- .list_slot(gobject, "images", c("name", "class"))
+    if (is.null(dt)) return(NULL)
+    types <- ifelse(dt$class == "giottoImage", "image", "largeImage")
+    dt <- data.table::data.table(name = dt$name, img_type = types)
+    if (!is.null(img_type)) dt <- dt[types %in% img_type]
+    if (nrow(dt) == 0L) NULL else dt
 }
 
 

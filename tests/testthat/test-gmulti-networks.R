@@ -358,12 +358,17 @@ test_that("a joint network blocks adding a sample it would not cover", {
     expect_error(mg[["c"]] <- .netfix_giotto(), "spatial_network")
 })
 
-test_that("list_spatial_networks refuses a giottoMulti", {
-    # Its walk assumes giotto's `spat_unit -> name`; on the multi's
-    # `frame -> spat_unit -> name` it would report frame names in the
-    # spat_unit column rather than failing.
+test_that("list_spatial_networks lists a multi's joint and per-sample networks", {
+    # it reads the keys walk, which knows both places a multi's networks
+    # live (adr/0011)
     mg <- .netfix_joint(.netfix_multi())
-    expect_error(list_spatial_networks(mg), "not yet supported")
+    mg <- createSpatialNetwork(mg, method = "kNN", k = 3, name = "own")
+    nets <- list_spatial_networks(mg)
+    expect_setequal(nets$name, c("atlas_kNN_network", "own"))
+    expect_identical(unique(nets$spat_unit), "cell")
+    src <- objManifest(mg, slots = "spatial_network", output = "data.table")
+    expect_identical(src[name == "atlas_kNN_network"]$source, "stored")
+    expect_setequal(src[name == "own"]$sample, c("a", "b"))
 })
 
 

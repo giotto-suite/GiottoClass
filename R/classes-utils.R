@@ -145,6 +145,30 @@ setClass("networkParam", contains = "VIRTUAL", slots = list(param = "list"))
 
 
 
+# ** gkey ####
+#' @name gkey-class
+#' @title Subobject key
+#' @description
+#' Identity of one subobject: its `slot` and the keys a manifest record
+#' carries. Built with [gkey()] and read with [getGiotto()]. A key carries no
+#' `view`, `space` or `samples`; those are settings of a read (adr/0012).
+#' @slot slot character. The slot, such as `"expression"`
+#' @slot spat_unit,feat_type,name,reduction,reduction_method,nn_type
+#'   the record's keys; `NULL` where a key does not apply or is left to the
+#'   object's default
+#' @exportClass gkey
+setClass("gkey",
+    slots = list(
+        slot = "character",
+        spat_unit = "nullOrChar",
+        feat_type = "nullOrChar",
+        name = "nullOrChar",
+        reduction = "nullOrChar",
+        reduction_method = "nullOrChar",
+        nn_type = "nullOrChar"
+    )
+)
+
 # ** svkey ####
 
 #' @name svkey-class

@@ -8,8 +8,10 @@
 \usage{
 \S4method{objManifest}{gAny}(
   x,
+  slots = NULL,
+  detail = c("full", "contents", "keys"),
   levels = FALSE,
-  output = c("gmanifest", "json"),
+  output = c("gmanifest", "json", "data.table"),
   file = NULL,
   pretty = TRUE,
   ...
@@ -36,6 +38,13 @@
 \code{\link[=saveGiotto]{saveGiotto()}} folder or its \code{manifest.json}. A disk-backed project directory is read through its
 source: pass \code{name} to pick a snapshot (the most recent by default).}
 
+\item{slots}{character. Slots to report, such as \code{"expression"} or
+\code{"view"}. \code{NULL} (default) reports all of them; \code{"spatial_grid"} is
+reported only when named.}
+
+\item{detail}{character. \code{"full"} (default), \code{"contents"} or \code{"keys"}; see
+\emph{Levels of detail}. With \code{output = "data.table"}, defaults to \code{"keys"}.}
+
 \item{levels}{logical. Whether to count the distinct values of each
 metadata column (\code{n_levels}), which shows a clustering result with its number
 of groups. Off by default: it is a full pass over every column, and the
@@ -43,7 +52,9 @@ per-column fingerprints already detect the change. The id column is never
 counted. Not used when reading from a path.}
 
 \item{output}{character. \code{"gmanifest"} (default) returns the manifest as an
-R list; \code{"json"} returns it as a JSON string.}
+R list; \code{"json"} returns it as a JSON string; \code{"data.table"} returns one row
+per record: \code{slot}, the key columns and \code{class}, plus \code{source} and \code{sample}
+on a \code{giottoMulti}.}
 
 \item{file}{character. Optional path to write the manifest to as JSON.
 When given, the path is returned invisibly and \code{output} is ignored.}
@@ -53,8 +64,8 @@ When given, the path is returned invisibly and \code{output} is ignored.}
 \item{...}{additional params (none implemented)}
 }
 \value{
-list of class \code{gmanifest}, a JSON string, or the \code{file} path
-invisibly
+list of class \code{gmanifest}, a JSON string, a \code{data.table}, or the
+\code{file} path invisibly
 }
 \description{
 Machine-readable inventory of a \code{giotto} object's contents: identity,
@@ -63,6 +74,10 @@ carries the keys that retrieve it under \code{keys} (\code{spat_unit}, \code{fea
 \code{name}, and \code{reduction} / \code{reduction_method} / \code{nn_type} where they apply),
 named as the accessor arguments. Derived on demand, so it is always current.
 
+A record is keyed by where its subobject sits in the slot, which is what a
+getter fetches it by. A record whose subobject's own tags disagree with
+that position carries \code{tags_disagree}, and is listed in \code{warnings}.
+
 Companion to \code{\link[=objHistory]{objHistory()}}, which records \emph{why} an object looks the way it
 does. The manifest records \emph{what it is}. Object state is never reconstructed
 by replaying history.
@@ -70,14 +85,53 @@ by replaying history.
 Every accessor used is individually guarded: a field that cannot be read
 becomes \code{NULL} and its path is listed in the \code{warnings} element, rather than
 erroring the manifest.
-Every record carries a content fingerprint from \code{\link[=fingerprint_data]{fingerprint_data()}}. That
-is what detects a step that overwrites a matrix or a column in place, which
-leaves every name unchanged. In-memory content is hashed in full;
-disk-backed payloads are identified from their handle; images from their
-pixels at display resolution. Geometry is stride-sampled, with coordinates
-compared to 12 significant digits so a shapefile round trip does not read
-as a change. Sizes and extents are not reported: on a disk-backed object
-they cost a scan.
+}
+\section{Levels of detail}{
+
+\code{detail} sets how much is read per record, and the manifest records it.
+\itemize{
+\item \code{"keys"}: the keys and class only. It reads tags, never payloads, so its
+cost follows the number of subobjects, not their size.
+\item \code{"contents"}: also what each subobject holds, from what is cached: cell
+and feature IDs, column names and dimensions. A field that would need a
+store query is listed in \code{unread} instead of being read.
+\item \code{"full"} (default): the record's description and a content fingerprint
+from \code{\link[=fingerprint_data]{fingerprint_data()}}. That is what detects a step that overwrites a
+matrix or a column in place, which leaves every name unchanged.
+In-memory content is hashed in full; disk-backed payloads are identified
+from their handle; images from their pixels at display resolution.
+Geometry is stride-sampled, with coordinates compared to 12 significant
+digits so a shapefile round trip does not read as a change. Sizes and
+extents are not reported: on a disk-backed object they cost a scan.
+}
+
+\code{\link[=manifestDiff]{manifestDiff()}} compares fingerprints only between two \code{"full"}
+manifests.
+}
+
+\section{giottoMulti}{
+
+A \code{giottoMulti}'s records describe what its getters return, and carry a
+\code{source}:
+\itemize{
+\item \code{"stored"}: content in the multi's own joint slots.
+\item \code{"assemblable"}: expression and metadata the getters assemble from the
+samples through \code{\link[=gmultiMapping]{gmultiMapping()}}, keyed by the mapping's handles, with
+their \code{contributors} and, for expression and feature metadata, \code{join}. A
+contributor whose sample cannot produce the item is listed in
+\code{unsatisfiable}, since the read errors on it. A stored record shadows an
+assemblable one with the same keys.
+\item \code{"sample"}: spatial content that belongs to one \code{sample}, one record per
+sample, under the mapping's handles. Spatial locations list the
+\code{combinedSpace}s they fold under in \code{combined_in}.
+}
+
+A sample's own content in a joint-type slot, such as its own PCA, is not a
+record of the multi. The frozen subset is applied to \code{"contents"}; views
+are not, since a view is a setting of a read.
+}
+
+\section{Reading back}{
 
 A manifest can also be read back without loading the object: pass the
 folder written by \code{\link[=saveGiotto]{saveGiotto()}}, or the path to its \code{manifest.json}. The
@@ -91,11 +145,15 @@ keys so two manifests of the same state serialize identically, and \code{NA},
 \code{NaN} and \code{Inf} are encoded as the strings \code{"NA"}, \code{"NaN"}, \code{"Inf"} and
 \code{"-Inf"}.
 }
+
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
 
 m <- objManifest(g)
 names(m$slots)
+
+objManifest(g, output = "data.table")
+objManifest(g, slots = "expression", detail = "contents")
 
 cat(substr(objManifest(g, output = "json"), 1, 200))
 }

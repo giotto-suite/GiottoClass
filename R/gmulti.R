@@ -3118,8 +3118,7 @@ setMethod("getExpression", "giottoMulti",
         # default name comes from the mapping's values axis, never from
         # whatever the slot happens to hold first.
         joint_avail <- if (!is.null(spat_unit) && !is.null(feat_type)) {
-            list_expression_names(gobject,
-                spat_unit = spat_unit, feat_type = feat_type)
+            names(gobject@expression[[spat_unit]][[feat_type]])
         } else {
             character()
         }

@@ -860,6 +860,18 @@ setMethod("show", signature("processParam"), function(object) {
     print_list(object[])
 })
 
+# gkey ####
+setMethod("show", signature("gkey"), function(object) {
+    keys <- .gkey_keys(object)
+    cat(sprintf("<gkey> %s
+", as.character(object)))
+    for (k in setdiff(names(keys), "slot")) {
+        cat(sprintf("  %s: %s
+", k, keys[[k]]))
+    }
+    invisible(object)
+})
+
 # svkey ####
 setMethod("show", signature("svkey"), function(object) {
     cat(sprintf("<%s>\n", class(object)))

@@ -1,3 +1,32 @@
+# GiottoClass 0.8.7
+
+## new
+- `objManifest()` takes `slots =`, `detail =` and `output = "data.table"`.
+  `detail = "keys"` reads keys and classes only, at the cost of listing a
+  slot; `"contents"` adds cached cell and feature IDs, column names and
+  dimensions; `"full"` is the fingerprinted manifest as before. The table
+  output has one row per subobject.
+- `objManifest()` works on a `giottoMulti`. Its records describe what the
+  multi's getters return: joint content stored on the multi, joint expression
+  and metadata assembled through the mapping, and each sample's spatial
+  content.
+- `getGiotto()` fetches one subobject by its keys from whichever slot holds
+  it, through that slot's getter. Ambiguous keys are an error naming the key
+  that tells the candidates apart, such as `slot =` for a `raw` that is both
+  an expression matrix and spatial locations.
+- `gkey()` makes a subobject key to pass as `getGiotto(key = )`. A key is
+  identity only: views, spaces and samples are settings of the read. Its
+  string form, `@slot/feat_type/name/method`, is the GiottoLens item key
+  without the item.
+
+## changes
+- Manifest records are keyed by where their subobject sits, which is what a
+  getter fetches by. A record whose subobject's own tags disagree is flagged.
+- The `list_*()` functions read `objManifest()`. On a `giottoMulti` they report
+  what its getters return, and `list_spatial_networks()` lists its joint and
+  per-sample networks instead of refusing.
+- `manifestDiff()` compares fingerprints only between two full manifests.
+
 # GiottoClass 0.8.6
 
 ## breaking changes
