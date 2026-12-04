@@ -68,7 +68,10 @@ NULL
 #'   `samples =` (see [getExpression()])
 #' @param ... the remaining keys, named as the typed getters name them:
 #'   `reduction`, `reduction_method`, `nn_type`
-#' @param key a [gkey()], or its string form, in place of the separate keys
+#' @param key a [gkey()], or its string form. Separate keys fill what it
+#'   leaves out where its slot is keyed by them, so a verb can pass its
+#'   `spat_unit` / `feat_type` beside a caller's key; one that contradicts it
+#'   is an error
 #' @param view,space,samples settings of the read, passed to the typed
 #'   getter where it takes them
 #' @returns the subobject, as its typed getter returns it
@@ -95,14 +98,7 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
     given <- c(list(slot = slot, spat_unit = spat_unit, feat_type = feat_type,
         name = name), dots)
     given <- given[!vapply(given, is.null, logical(1L))]
-    if (!is.null(key)) {
-        if (length(given) > 0L) {
-            stop(sprintf(paste0("[%s] pass either `key` or the separate keys ",
-                "(%s), not both."), site, paste(names(given), collapse = ", ")),
-                call. = FALSE)
-        }
-        given <- .gkey_keys(gkey(key))
-    }
+    if (!is.null(key)) given <- .gkey_merge(gkey(key), given, site)
 
     # `sample::name` narrows the read; it never selects a different record
     if (inherits(gobject, "giottoMulti") && !is.null(given$name)) {
@@ -317,6 +313,26 @@ gkey <- function(slot, spat_unit = NULL, feat_type = NULL, name = NULL,
         return(build(old_value))
     }
     if (is.null(key)) default else gkey(key)
+}
+
+# A key's fields, with the separate keys filling what it leaves out where its
+# slot is keyed by them. A separate key that says otherwise is an error, so
+# a key is never silently overridden.
+.gkey_merge <- function(k, given, site) {
+    out <- .gkey_keys(k)
+    nest <- c("slot", .MANIFEST_NESTING[[k@slot]])
+    for (f in names(given)) {
+        v <- as.character(given[[f]])
+        if (!is.null(out[[f]])) {
+            if (!identical(out[[f]], v)) {
+                stop(sprintf(paste0("[%s] `%s = \"%s\"` contradicts the key ",
+                    "(%s = \"%s\")"), site, f, v, f, out[[f]]), call. = FALSE)
+            }
+        } else if (f %in% nest) {
+            out[[f]] <- v
+        }
+    }
+    out
 }
 
 # The keys a gkey carries, with `slot`.

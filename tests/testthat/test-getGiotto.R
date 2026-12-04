@@ -91,7 +91,12 @@ test_that("a gkey is identity only and round-trips its string form", {
     expect_error(gkey(slot = "expression", samples = "a"), "identity only")
     expect_error(gkey(slot = "nope"), "unknown slot")
     expect_error(gkey("@expression/rna/raw/pca"), "no method part")
-    expect_error(getGiotto(g, slot = "expression", key = k), "not both")
+    # separate keys fill what a key leaves out, and may not contradict it
+    expect_s4_class(getGiotto(g, key = "@expression//raw/", spat_unit = "cell",
+        feat_type = "rna"), "exprObj")
+    expect_s4_class(getGiotto(g, key = "@spatial_locs//raw/",
+        feat_type = "rna"), "spatLocsObj")
+    expect_error(getGiotto(g, slot = "expression", key = k), "contradicts")
 })
 
 test_that("gkey's string form is the GiottoLens item key without its item", {
