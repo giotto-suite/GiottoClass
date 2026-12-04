@@ -611,8 +611,8 @@ setMethod("createNetwork", signature("dimObj", "networkParam"),
 #'   network from: a dimension reduction or a set of spatial locations.
 #'   `NULL` (default) reads what the method always has: the `pca` reduction
 #'   for kNN and sNN networks, and spatial locations `raw` for radius and
-#'   Delaunay networks. Keys it leaves out (`spat_unit`, `feat_type`) come
-#'   from those arguments, then the object's defaults
+#'   Delaunay networks. `spat_unit` and `feat_type`, when given, take
+#'   precedence over the key's; what neither gives is the object's default
 #' @param space,dim_reduction_to_use,dim_reduction_name,spat_loc_name
 #'   `r lifecycle::badge("deprecated")` pick the input; use `key` instead.
 #'   `space = "spatial"` is `key = gkey(slot = "spatial_locs", name =
@@ -628,16 +628,18 @@ setMethod("createNetwork", signature("giotto", "NNNetworkParam"),
             dimensions_to_use = seq_len(10L),
             space = NULL, dim_reduction_to_use = NULL,
             dim_reduction_name = NULL, spat_loc_name = NULL, ...) {
-        spat_unit <- set_default_spat_unit(x, spat_unit = spat_unit)
-        feat_type <- set_default_feat_type(x,
-            spat_unit = spat_unit, feat_type = feat_type
-        )
-        key <- .net_input_key(param, key, feat_type = feat_type,
+        # only what the caller gave overrides the key; defaults fill in only
+        # what the key leaves out (getGiotto())
+        default_ft <- if (is.null(key)) {
+            set_default_feat_type(x, feat_type = feat_type,
+                spat_unit = set_default_spat_unit(x, spat_unit = spat_unit))
+        }
+        key <- .net_input_key(param, key, feat_type = default_ft,
             space = space, dim_reduction_to_use = dim_reduction_to_use,
             dim_reduction_name = dim_reduction_name,
             spat_loc_name = spat_loc_name)
-        input <- getGiotto(x, key = .gkey_fill(key, spat_unit = spat_unit,
-            feat_type = feat_type))
+        input <- getGiotto(x, key = key, spat_unit = spat_unit,
+            feat_type = feat_type)
         if (inherits(input, "dimObj")) {
             return(createNetwork(input, param,
                 dimensions_to_use = dimensions_to_use, ...))
@@ -650,9 +652,8 @@ setMethod("createNetwork", signature("giotto", "NNNetworkParam"),
 setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
     function(x, param, spat_unit = NULL, key = NULL, spat_loc_name = NULL,
             ...) {
-        spat_unit <- set_default_spat_unit(x, spat_unit = spat_unit)
         key <- .net_input_key(param, key, spat_loc_name = spat_loc_name)
-        sl <- getGiotto(x, key = .gkey_fill(key, spat_unit = spat_unit))
+        sl <- getGiotto(x, key = key, spat_unit = spat_unit)
         createNetwork(sl, param, ...)
     }
 )

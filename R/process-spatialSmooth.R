@@ -96,8 +96,8 @@ setMethod("processData",
 #' @rdname processData
 #' @param spat_unit,feat_type spatial unit and feature type
 #' @param key a [gkey()], or its string form, naming the expression to
-#'   smooth. `NULL` (default) is the `normalized` expression. Keys it leaves
-#'   out come from `spat_unit` and `feat_type`
+#'   smooth. `NULL` (default) is the `normalized` expression. `spat_unit` and
+#'   `feat_type`, when given, take precedence over the key's
 #' @param feats features to smooth (default all)
 #' @param expression_values,spatial_network_name
 #'   `r lifecycle::badge("deprecated")` use `key` and `network` instead
@@ -111,9 +111,6 @@ setMethod("processData",
     function(x, param, ..., spat_unit = NULL, feat_type = NULL, key = NULL,
         network = NULL, feats = NULL, expression_values = NULL,
         spatial_network_name = NULL) {
-        spat_unit <- set_default_spat_unit(gobject = x, spat_unit = spat_unit)
-        feat_type <- set_default_feat_type(gobject = x, spat_unit = spat_unit,
-            feat_type = feat_type)
         key <- .deprecated_key("processData", key, "expression_values",
             expression_values, function(v) gkey(slot = "expression", name = v),
             default = gkey(slot = "expression", name = "normalized"))
@@ -122,9 +119,11 @@ setMethod("processData",
             function(v) gkey(slot = "spatial_network", name = v),
             default = gkey(slot = "spatial_network", name = "Delaunay_network"),
             arg = "network")
-        eo <- getGiotto(x, key = .gkey_fill(key, spat_unit = spat_unit,
-            feat_type = feat_type))
-        net <- getGiotto(x, key = .gkey_fill(network, spat_unit = spat_unit))
+        # only what the caller gave overrides a key (getGiotto()); the
+        # network is read in the expression's spatial unit
+        eo <- getGiotto(x, key = key, spat_unit = spat_unit,
+            feat_type = feat_type)
+        net <- getGiotto(x, key = network, spat_unit = spatUnit(eo))
         m <- eo[]
         if (!is.null(feats)) m <- m[.present_feats(m, feats), , drop = FALSE]
         eo[] <- processData(m, param, network = net[])

@@ -91,12 +91,16 @@ test_that("a gkey is identity only and round-trips its string form", {
     expect_error(gkey(slot = "expression", samples = "a"), "identity only")
     expect_error(gkey(slot = "nope"), "unknown slot")
     expect_error(gkey("@expression/rna/raw/pca"), "no method part")
-    # separate keys fill what a key leaves out, and may not contradict it
+    # separate keys fill what a key leaves out and take precedence over its
+    # own, as a setter's arguments do over a subobject's tags
     expect_s4_class(getGiotto(g, key = "@expression//raw/", spat_unit = "cell",
         feat_type = "rna"), "exprObj")
     expect_s4_class(getGiotto(g, key = "@spatial_locs//raw/",
         feat_type = "rna"), "spatLocsObj")
-    expect_error(getGiotto(g, slot = "expression", key = k), "contradicts")
+    expect_identical(getGiotto(g, key = "@expression/rna/raw/",
+        name = "normalized")@name, "normalized")
+    expect_s4_class(getGiotto(g, key = k, slot = "dimension_reduction",
+        name = "pca", reduction_method = "pca"), "dimObj")
 })
 
 test_that("gkey's string form is the GiottoLens item key without its item", {
@@ -105,4 +109,19 @@ test_that("gkey's string form is the GiottoLens item key without its item", {
     parts <- strsplit(item_key, "/", fixed = TRUE)[[1L]]
     k <- gkey(paste(parts[1:4], collapse = "/"))
     expect_identical(paste0(as.character(k), "/Dim.1"), item_key)
+})
+
+test_that("a verb's defaults never override a key; what the caller gives does", {
+    gv <- GiottoData::loadGiottoMini("vizgen", verbose = FALSE)
+    p <- kNNNetworkParam(k = 3, output = "data.table")
+    ids <- function(dt) unique(c(dt$from, dt$to))
+    # the default spatial unit is not z0, and does not replace the key's
+    on_z0 <- createNetwork(gv, p,
+        key = gkey(slot = "spatial_locs", spat_unit = "z0", name = "raw"))
+    expect_setequal(ids(on_z0), spatIDs(gv, spat_unit = "z0"))
+    # an argument the caller gives takes precedence
+    on_agg <- createNetwork(gv, p,
+        key = gkey(slot = "spatial_locs", spat_unit = "z0", name = "raw"),
+        spat_unit = "aggregate")
+    expect_setequal(ids(on_agg), spatIDs(gv, spat_unit = "aggregate"))
 })

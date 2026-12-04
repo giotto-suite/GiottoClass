@@ -83,8 +83,8 @@ to keep when building the network. \code{NULL} (default) keeps all.}
 network from: a dimension reduction or a set of spatial locations.
 \code{NULL} (default) reads what the method always has: the \code{pca} reduction
 for kNN and sNN networks, and spatial locations \code{raw} for radius and
-Delaunay networks. Keys it leaves out (\code{spat_unit}, \code{feat_type}) come
-from those arguments, then the object's defaults}
+Delaunay networks. \code{spat_unit} and \code{feat_type}, when given, take
+precedence over the key's; what neither gives is the object's default}
 
 \item{space, dim_reduction_to_use, dim_reduction_name, spat_loc_name}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} pick the input; use \code{key} instead.
 \code{space = "spatial"} is \code{key = gkey(slot = "spatial_locs", name = spat_loc_name)}, and \code{"expression"} a dimension reduction}

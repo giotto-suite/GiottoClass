@@ -68,10 +68,8 @@ NULL
 #'   `samples =` (see [getExpression()])
 #' @param ... the remaining keys, named as the typed getters name them:
 #'   `reduction`, `reduction_method`, `nn_type`
-#' @param key a [gkey()], or its string form. Separate keys fill what it
-#'   leaves out where its slot is keyed by them, so a verb can pass its
-#'   `spat_unit` / `feat_type` beside a caller's key; one that contradicts it
-#'   is an error
+#' @param key a [gkey()], or its string form. Separate keys given beside it
+#'   take precedence over its own, where its slot is keyed by them
 #' @param view,space,samples settings of the read, passed to the typed
 #'   getter where it takes them
 #' @returns the subobject, as its typed getter returns it
@@ -281,22 +279,6 @@ gkey <- function(slot, spat_unit = NULL, feat_type = NULL, name = NULL,
         keys[!vapply(keys, is.null, logical(1L))]))
 }
 
-# A key with the `spat_unit` / `feat_type` it leaves out filled in, where its
-# slot is keyed by them: what a verb's own arguments add to a key.
-.gkey_fill <- function(k, spat_unit = NULL, feat_type = NULL) {
-    k <- gkey(k)
-    nest <- .MANIFEST_NESTING[[k@slot]]
-    if (is.null(k@spat_unit) && !is.null(spat_unit) &&
-        "spat_unit" %in% nest) {
-        k@spat_unit <- spat_unit
-    }
-    if (is.null(k@feat_type) && !is.null(feat_type) &&
-        "feat_type" %in% nest) {
-        k@feat_type <- feat_type
-    }
-    k
-}
-
 # A verb's input key from `key` or the deprecated selector that names the
 # same input (adr/0013): the key when given, else the one the selector
 # builds, else the method's default. Passing both is an error; the selector
@@ -315,22 +297,15 @@ gkey <- function(slot, spat_unit = NULL, feat_type = NULL, name = NULL,
     if (is.null(key)) default else gkey(key)
 }
 
-# A key's fields, with the separate keys filling what it leaves out where its
-# slot is keyed by them. A separate key that says otherwise is an error, so
-# a key is never silently overridden.
+# A key's fields with the separate keys laid over them, where its slot is
+# keyed by them. A separate key wins, as a setter's arguments win over a
+# subobject's tags: it is the more likely to be what the caller just typed.
+# Callers pass only the keys their caller supplied, never their defaults.
 .gkey_merge <- function(k, given, site) {
     out <- .gkey_keys(k)
-    nest <- c("slot", .MANIFEST_NESTING[[k@slot]])
-    for (f in names(given)) {
-        v <- as.character(given[[f]])
-        if (!is.null(out[[f]])) {
-            if (!identical(out[[f]], v)) {
-                stop(sprintf(paste0("[%s] `%s = \"%s\"` contradicts the key ",
-                    "(%s = \"%s\")"), site, f, v, f, out[[f]]), call. = FALSE)
-            }
-        } else if (f %in% nest) {
-            out[[f]] <- v
-        }
+    nest <- c("slot", .MANIFEST_NESTING[[given$slot %||% k@slot]])
+    for (f in intersect(names(given), nest)) {
+        out[[f]] <- as.character(given[[f]])
     }
     out
 }

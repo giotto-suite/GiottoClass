@@ -36,8 +36,8 @@ processData(x, param, ...)
 \item{spat_unit, feat_type}{spatial unit and feature type}
 
 \item{key}{a \code{\link[=gkey]{gkey()}}, or its string form, naming the expression to
-smooth. \code{NULL} (default) is the \code{normalized} expression. Keys it leaves
-out come from \code{spat_unit} and \code{feat_type}}
+smooth. \code{NULL} (default) is the \code{normalized} expression. \code{spat_unit} and
+\code{feat_type}, when given, take precedence over the key's}
 
 \item{feats}{features to smooth (default all)}
 

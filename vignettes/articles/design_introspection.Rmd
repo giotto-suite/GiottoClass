@@ -164,9 +164,9 @@ getGiotto(gobject, slot = NULL, spat_unit = NULL, feat_type = NULL,
 
 `...` takes the remaining manifest keys (`reduction`, `reduction_method`,
 `nn_type`), named as the typed getters name them. `key` takes their place;
-separate keys given beside it fill what it leaves out, which is how a verb
-adds its own `spat_unit` and `feat_type` to a caller's key, and one that
-contradicts it is an error. `view`, `space` and `samples` are read-time
+separate keys given beside it take precedence over its own, as a setter's
+arguments do over a subobject's tags. A verb passes on only the `spat_unit`
+and `feat_type` its caller gave, so its defaults never override a key. `view`, `space` and `samples` are read-time
 settings passed to the typed getter.
 
 1. Run the keys walk, limited to `slot` when given.

@@ -38,8 +38,10 @@ and keeps one subobject to one key.
   exists; **more than one errors**, listing the candidates and the key that
   separates them. One item across a multi's samples is one match.
 - `key =` takes the place of the separate keys. Separate keys given beside it
-  fill what it leaves out, so a verb can add its own `spat_unit` and
-  `feat_type` to a caller's key; one that contradicts the key errors.
+  take precedence over its own, as a setter's arguments do over a subobject's
+  tags: they are the more likely to be what the caller just typed. A verb
+  therefore passes on only the keys its caller supplied, never its defaults,
+  which fill only what neither gives.
 - `view`, `space` and `samples` are read-time settings passed to the typed getter.
   `name` accepts the `sample::name` shorthand, parsed into `samples =` before
   resolution (adr/0008).
