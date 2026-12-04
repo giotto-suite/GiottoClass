@@ -217,7 +217,7 @@ return contract** (ADR 0003), and they are distinct, not synonyms:
 | `processData()` | same-shape transform |
 | `filterData()` | a selection (IDs to keep) |
 | `reduceData()` | a decomposition / embedding |
-| `clusterData()` | cluster assignments (`param` takes `bluster::BlusterParam`) |
+| `clusterData()` | cluster assignments (`param` takes `bluster::BlusterParam`, or a `spatialDomainParam` engine for methods that use the spatial network) |
 | `analyzeData()` | computed outputs and summary statistics |
 
 A new algorithm is a **new `Param` subclass plus a method in Giotto or
