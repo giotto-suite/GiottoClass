@@ -265,3 +265,20 @@ setGeneric("as.sf", function(x, ...) standardGeneric("as.sf"))
 setGeneric("as.sp", function(x, ...) standardGeneric("as.sp"))
 setGeneric("as.stars", function(x, ...) standardGeneric("as.stars"))
 setGeneric("as.terra", function(x, ...) standardGeneric("as.terra"))
+
+# images ####
+# Methods and documentation in image-metadata.R and image-tiles.R
+setGeneric("imageMetadata", function(x, ...) standardGeneric("imageMetadata"))
+setGeneric("imageMetadata<-",
+    function(x, ..., value) standardGeneric("imageMetadata<-"))
+setGeneric("imageValueRange",
+    function(x, ...) standardGeneric("imageValueRange"))
+setGeneric("imageLevels", function(x, ...) standardGeneric("imageLevels"))
+setGeneric("imageFile", function(x, ...) standardGeneric("imageFile"))
+setGeneric("imageFile<-", function(x, ..., value) standardGeneric("imageFile<-"))
+setGeneric("pixelSize", function(x, ...) standardGeneric("pixelSize"))
+setGeneric("imageLayerIndex",
+    function(x, layers, ...) standardGeneric("imageLayerIndex"))
+setGeneric("imageTilePlan", function(image, ...) standardGeneric("imageTilePlan"))
+setGeneric("imageTileApply",
+    function(x, FUN, ...) standardGeneric("imageTileApply"))

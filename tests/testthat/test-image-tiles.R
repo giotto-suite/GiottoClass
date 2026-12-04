@@ -29,7 +29,7 @@ test_that("pixelSize of an affine image follows the transform", {
         tolerance = 1e-9)
     expect_equal(pixelSize(affine(img, diag(c(1, 4)))), c(x = 0.5, y = 2),
         tolerance = 1e-9)
-    expect_error(pixelSize(terra::rast()), "giottoLargeImage")
+    expect_error(pixelSize(terra::rast()))
 })
 
 # brute force: the tile centred on pixel (row, col), fill outside

@@ -5,6 +5,7 @@
 \alias{affine,giotto,matrix-method}
 \alias{affine,missing,missing-method}
 \alias{affine,ANY,missing-method}
+\alias{affine,giottoAffineImage,missing-method}
 \alias{affine,ANY,affine2d-method}
 \alias{affine,SpatVector,matrix-method}
 \alias{affine,giottoPoints,matrix-method}
@@ -31,6 +32,8 @@
 \S4method{affine}{missing,missing}(x)
 
 \S4method{affine}{ANY,missing}(x)
+
+\S4method{affine}{giottoAffineImage,missing}(x)
 
 \S4method{affine}{ANY,affine2d}(x, y, ...)
 
