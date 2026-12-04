@@ -37,7 +37,8 @@ NULL
 #'     current) and any further per-channel columns.
 #'   * `level`: integer, the overview level read (0 = full resolution).
 #'   * `history`: list of processing records.
-#'   * any other fields that were set.
+#'   * any other fields that were set, such as `value_range` (see
+#'     [imageValueRange()]).
 #'
 #' The setter returns `x`. Setting `channels` with a `name` column renames
 #' the layers.
@@ -97,6 +98,10 @@ setMethod("imageMetadata<-", signature("giottoLargeImage"),
         if ("history" %in% names(value)) {
             checkmate::assert_list(value$history)
         }
+        if ("value_range" %in% names(value) && !is.null(value$value_range)) {
+            .check_value_range(value$value_range, "imageMetadata")
+            value$value_range <- as.numeric(value$value_range)
+        }
         if ("channels" %in% names(value) && !is.null(value$channels)) {
             ch <- as.data.frame(value$channels)
             nl <- terra::nlyr(x@raster_object)
@@ -116,6 +121,97 @@ setMethod("imageMetadata<-", signature("giottoLargeImage"),
         x
     }
 )
+
+# imageValueRange ####
+
+#' @title Value range of an image
+#' @name imageValueRange
+#' @description
+#' The range of values an image's pixels can take: what black and white (or
+#' no and full signal) are. Image processing, tiles for image models and
+#' exports scale pixel values with it, so an 8-bit, 16-bit or float image is
+#' treated the same way.
+#'
+#' In order of precedence:
+#' 1. `imageMetadata(x)$value_range`, when set (for example a 16-bit file
+#'    that holds 12-bit camera data: `list(value_range = c(0, 4095))`).
+#' 2. The full range of the file's integer data type (`0..255` for uint8,
+#'    `0..65535` for uint16, and so on).
+#' 3. For integer values without a stored type (in-memory rasters): the
+#'    smallest of the 8, 16 or 32-bit unsigned ranges that holds them.
+#' 4. For floating point values: `0..1` when the values lie within it, else
+#'    their minimum and maximum (from terra's stored statistics or, for
+#'    large images, a sample).
+#' @param x a `giottoLargeImage` or `SpatRaster`
+#' @param ... additional params to pass
+#' @returns numeric `c(min, max)`
+#' @seealso [imageMetadata()]
+#' @examples
+#' r <- terra::rast(nrows = 10, ncols = 10, vals = sample(0:200, 100, TRUE))
+#' imageValueRange(r)
+#' imageValueRange(r / 200)
+#' @export
+setGeneric("imageValueRange", function(x, ...) {
+    standardGeneric("imageValueRange")
+})
+
+#' @rdname imageValueRange
+#' @export
+setMethod("imageValueRange", signature("giottoLargeImage"), function(x, ...) {
+    vr <- .image_metadata_slot(x)$value_range
+    if (!is.null(vr)) return(vr)
+    mm <- c(x@min_intensity, x@max_intensity)
+    is_int <- x@is_int
+    if (length(mm) != 2L || anyNA(mm) || !length(is_int) || is.na(is_int)) {
+        mm <- is_int <- NULL
+    }
+    .raster_value_range(x@raster_object, minmax = mm, is_int = is_int)
+})
+
+#' @rdname imageValueRange
+#' @export
+setMethod("imageValueRange", signature("SpatRaster"), function(x, ...) {
+    .raster_value_range(x)
+})
+
+# full ranges of terra's integer data types
+.int_type_range <- list(
+    INT1U = c(0, 255), INT2U = c(0, 65535), INT4U = c(0, 2^32 - 1),
+    INT1S = c(-128, 127), INT2S = c(-32768, 32767),
+    INT4S = c(-2^31, 2^31 - 1)
+)
+
+# `minmax` and `is_int` as stored by giottoLargeImage, else computed here
+.raster_value_range <- function(r, minmax = NULL, is_int = NULL) {
+    dt <- unique(terra::datatype(r))
+    if (length(dt) == 1L && dt %in% names(.int_type_range)) {
+        return(.int_type_range[[dt]])
+    }
+    if (is.null(minmax) || is.null(is_int)) {
+        sv <- .spatraster_sample_values(r)
+        minmax <- unname(.spatraster_intensity_range(r, sv))
+        is_int <- .spatraster_is_int(r, sv)
+    }
+    minmax <- as.numeric(minmax)
+    if (isTRUE(is_int) && minmax[[1L]] >= 0) {
+        bits <- c(8, 16, 32)
+        b <- bits[which(2^bits - 1 >= minmax[[2L]])[1L]]
+        if (!is.na(b)) return(c(0, 2^b - 1))
+    }
+    if (minmax[[1L]] >= 0 && minmax[[2L]] <= 1) return(c(0, 1))
+    if (minmax[[2L]] <= minmax[[1L]]) return(c(minmax[[1L]], minmax[[1L]] + 1))
+    minmax
+}
+
+.check_value_range <- function(x, fn) {
+    if (!is.numeric(x) || length(x) != 2L || anyNA(x) || !all(is.finite(x)) ||
+            x[[2L]] <= x[[1L]]) {
+        stop("[", fn, "] `value_range` must be two finite numbers, ",
+            "min < max", call. = FALSE)
+    }
+    invisible(x)
+}
+
 
 # metadata slot of `x`, empty for objects made before the slot existed
 .image_metadata_slot <- function(x) {

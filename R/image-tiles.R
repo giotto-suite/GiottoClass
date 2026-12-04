@@ -81,6 +81,10 @@ pixelSize <- function(x) {
 #'   or RGB when `rgb = TRUE`.
 #' @param rgb logical. Return tiles as RGB 0-255 integers (a single channel
 #'   repeated, only the first three of more used), white outside the image.
+#'   Values are rescaled from `value_range` to 0-255, so 16-bit and float
+#'   images give the same tiles as their 8-bit equivalent.
+#' @param value_range numeric `c(min, max)` mapped to 0-255 when `rgb = TRUE`.
+#'   Default [imageValueRange()] of the image.
 #' @param fill value outside the image. Default 255 for `rgb`, else `NA`.
 #' @param tol relative tolerance for square pixels (default 1%)
 #' @returns `imageTilePlan()`: an `imageTilePlan` list with `plan` (a
@@ -98,7 +102,8 @@ pixelSize <- function(x) {
 #' @family image building blocks
 #' @export
 imageTilePlan <- function(image, polygons = NULL, centers = NULL, tile_um,
-        channels = NULL, rgb = FALSE, fill = NULL, tol = 0.01) {
+        channels = NULL, rgb = FALSE, fill = NULL, value_range = NULL,
+        tol = 0.01) {
     package_check("tilework", repository = "github:drieslab/tilework")
     if (!inherits(image, c("giottoLargeImage", "giottoAffineImage"))) {
         stop("[imageTilePlan] image must be a giottoLargeImage or ",
@@ -106,6 +111,12 @@ imageTilePlan <- function(image, polygons = NULL, centers = NULL, tile_um,
     }
     checkmate::assert_number(tile_um, lower = 0)
     checkmate::assert_flag(rgb)
+    if (rgb) {
+        value_range <- value_range %null% imageValueRange(image)
+        .check_value_range(value_range, "imageTilePlan")
+    } else {
+        value_range <- NULL
+    }
     if (is.null(polygons) == is.null(centers)) {
         stop("[imageTilePlan] give either polygons or centers", call. = FALSE)
     }
@@ -160,7 +171,8 @@ imageTilePlan <- function(image, polygons = NULL, centers = NULL, tile_um,
 
     structure(list(plan = plan, raster = r, lyr = lyr, channels = nms[lyr],
         ids = ids, polygons = pr, um_per_px = um_per_px, tile_px = tile_px,
-        rgb = rgb, fill = fill %null% (if (rgb) 255L else NA)),
+        rgb = rgb, fill = fill %null% (if (rgb) 255L else NA),
+        value_range = value_range),
         class = "imageTilePlan")
 }
 
@@ -224,18 +236,11 @@ imageTileApply <- function(x, FUN, batch_size = 64L, block = 2048L,
     rx <- if (all(nzchar(terra::sources(r)))) r else .tile_token(r)
     fill <- x$fill
     rgb <- x$rgb
-    prep <- function(tiles) {
-        if (!rgb) return(tiles)
-        # NA pixels inside the image are rare: test before allocating
-        if (anyNA(tiles)) tiles[is.na(tiles)] <- fill
-        if (!is.integer(tiles)) {
-            tiles <- round(tiles)
-            storage.mode(tiles) <- "integer"
-        }
-        tiles
-    }
+    vr <- x$value_range %null% c(0, 255)
+    prep <- function(tiles) .tile_rgb(tiles, vr, fill, rgb)
     a <- list(rx, tiles = tg, merge_read = TRUE, batch_size = batch_size,
-        get_params_x = list(lyr = x$lyr, fill = fill), simplify = TRUE)
+        get_params_x = list(lyr = x$lyr, fill = if (rgb) NA else fill),
+        simplify = TRUE)
     if (!parallel) a$parallel_params <- list(method = "sequential")
     if (is.null(x$polygons)) {
         a$FUN <- function(tiles, .I) FUN(.I, prep(tiles), NULL)
@@ -249,6 +254,24 @@ imageTileApply <- function(x, FUN, batch_size = 64L, block = 2048L,
         }
     }
     do.call(tilework::tileApply, a)
+}
+
+# RGB tiles as 0-255 integers: `value_range` mapped to 0-255 (values outside
+# clipped), NA pixels inside the image set to `fill`
+.tile_rgb <- function(tiles, value_range, fill, rgb = TRUE) {
+    if (!rgb) return(tiles)
+    if (!identical(as.numeric(value_range), c(0, 255))) {
+        tiles <- (tiles - value_range[[1L]]) *
+            (255 / (value_range[[2L]] - value_range[[1L]]))
+        tiles[] <- pmin(pmax(tiles, 0), 255)
+    }
+    # NA pixels inside the image are rare: test before allocating
+    if (anyNA(tiles)) tiles[is.na(tiles)] <- fill
+    if (!is.integer(tiles)) {
+        tiles <- round(tiles)
+        storage.mode(tiles) <- "integer"
+    }
+    tiles
 }
 
 # a terra object as a tilework token, packed so it can travel to workers

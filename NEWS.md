@@ -108,6 +108,13 @@
   and gains `metadata =` and `level =`: read a coarser pyramid level, listed
   by `imageLevels()`. `reconnect()` reopens an image at its level and with
   its layer names. Objects saved before this load with empty metadata.
+- `imageValueRange()`: the range of values an image's pixels can take
+  (`imageMetadata(x)$value_range` when set, else the file's integer type
+  range, else derived from the values), the one place image processing,
+  model tiles and exports take black and white from.
+  `imageTilePlan(rgb = TRUE)` rescales it to 0-255 (new `value_range =`), so
+  16-bit and float images no longer reach image models as wrapped 8-bit
+  values.
 
 ## breaking changes
 
