@@ -17,3 +17,19 @@ test_that("markersParam and cccParam are virtual analyzeParam families", {
             where = asNamespace("GiottoClass")))
     }
 })
+
+test_that("spatialDomainParam is a virtual clusterData family, not bluster's", {
+    def <- methods::getClass("spatialDomainParam")
+    expect_true(def@virtual)
+    expect_false(methods::extends("spatialDomainParam", "BlusterParam"))
+    expect_false(methods::existsMethod("clusterData",
+        c("ANY", "spatialDomainParam"), where = asNamespace("GiottoClass")))
+    # an engine gets the `$` accessors of the family
+    setClass("toyDomainParam", contains = "spatialDomainParam",
+        where = globalenv())
+    on.exit(methods::removeClass("toyDomainParam", where = globalenv()))
+    p <- new("toyDomainParam", param = list(k = 3L))
+    expect_identical(p$k, 3L)
+    p$k <- 5L
+    expect_identical(p$k, 5L)
+})

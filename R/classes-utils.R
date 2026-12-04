@@ -190,6 +190,25 @@ setClass("markersParam", contains = c("VIRTUAL", "analyzeParam"))
 #' @exportClass cccParam
 setClass("cccParam", contains = c("VIRTUAL", "analyzeParam"))
 
+# ** spatialDomainParam ####
+
+#' @title Spatial domain parameter family
+#' @name spatialDomainParam-class
+#' @description
+#' Virtual family class for methods that find spatial domains: cluster labels
+#' that use the cells' spatial neighbours (a spatial network or grid) as well
+#' as their values. Each engine is a concrete subclass with a
+#' [clusterData()] method that returns a `data.table` with the columns
+#' `cell_ID` and `cluster`; to run from a `giotto` object, an engine also
+#' defines `clusterData()` on `giotto`, which reads its inputs (values and
+#' spatial network) and returns the same table. Unlike the
+#' `bluster::BlusterParam` classes, which cluster the rows of a matrix, these
+#' need the spatial context. Giotto provides HMRF (see `Giotto::hmrfParam()`).
+#' @slot param list. Named parameters, accessed and updated with `$`.
+#' @exportClass spatialDomainParam
+setClass("spatialDomainParam", contains = "VIRTUAL",
+    slots = list(param = "list"))
+
 
 
 # ** svkey ####

@@ -507,6 +507,30 @@ setMethod(
     }
 )
 
+#' @rdname subset_dollar
+#' @section \code{`$`} methods:
+#'   Select param from `spatialDomainParam` inheriting objects
+#' @export
+setMethod("$", signature("spatialDomainParam"), function(x, name) {
+    x@param[[name]]
+})
+#' @export
+.DollarNames.spatialDomainParam <- function(x, pattern) {
+    names(x@param)
+}
+
+#' @rdname replace_dollar
+#' @section \code{`$<-`} methods:
+#'   Set values by param name into `spatialDomainParam` inheriting objects
+#' @export
+setMethod(
+    "$<-", signature("spatialDomainParam"),
+    function(x, name, value) {
+        x@param[[name]] <- value
+        return(initialize(x))
+    }
+)
+
 # [ S4 access generic ####
 
 
