@@ -64,10 +64,13 @@ makes sparse data dense.
 - `@mapping` records a join per feature-type handle, `"inner"` or `"outer"`.
   Discovery seeds it `"inner"` for every feature-type handle at construction, as it
   seeds the values axis `"raw"`, so the setting is visible in `gmultiMapping(mg)`
-  before anything is read and no read changes the mapping. The first assembly that
-  finds differing panels sends a message giving the shared and union feature
-  counts, and warns when under half the union is shared (a naming mismatch, such
-  as symbols against stable IDs, looks like this). Identical panels give the same
+  before anything is read and no read changes the mapping. Construction and every
+  mapping edit profile the mapped children's feature IDs per feature type: when
+  panels differ, a message gives the shared and union counts, and a warning
+  follows when under half the union is shared (a naming mismatch, such as symbols
+  against stable IDs, looks like this). Reads stay silent. An assembled result is
+  never stored back on the multi, since a getter cannot change the caller's
+  object, so a read has no "first" to report on. Identical panels give the same
   result under either join. It is changed with `gmultiMapping()`, which drops that
   spatial unit / feature type pair's joint content as mapping edits already do.
   Feature-type handles added after construction are seeded the same way.
