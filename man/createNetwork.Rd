@@ -10,7 +10,6 @@
 \alias{createNetwork,spatLocsObj,networkParam-method}
 \alias{createNetwork,dimObj,networkParam-method}
 \alias{createNetwork,giotto,NNNetworkParam-method}
-\alias{createNetwork,giotto,radiusNetworkParam-method}
 \alias{createNetwork,giotto,delaunayNetworkParam-method}
 \title{Create a Network}
 \usage{
@@ -47,17 +46,23 @@ createNetwork(x, param, ...)
   param,
   spat_unit = NULL,
   feat_type = NULL,
-  space = c("expression", "spatial"),
-  dim_reduction_to_use = "pca",
-  dim_reduction_name = NULL,
+  key = NULL,
   dimensions_to_use = seq_len(10L),
-  spat_loc_name = "raw",
+  space = NULL,
+  dim_reduction_to_use = NULL,
+  dim_reduction_name = NULL,
+  spat_loc_name = NULL,
   ...
 )
 
-\S4method{createNetwork}{giotto,radiusNetworkParam}(x, param, space = c("spatial", "expression"), ...)
-
-\S4method{createNetwork}{giotto,delaunayNetworkParam}(x, param, spat_unit = NULL, spat_loc_name = "raw", ...)
+\S4method{createNetwork}{giotto,delaunayNetworkParam}(
+  x,
+  param,
+  spat_unit = NULL,
+  key = NULL,
+  spat_loc_name = NULL,
+  ...
+)
 }
 \arguments{
 \item{x}{a data object (matrix, \link[=spatLocsObj-class]{spatLocsObj}, \link[=dimObj-class]{dimObj},
@@ -74,19 +79,15 @@ to keep when building the network. \code{NULL} (default) keeps all.}
 
 \item{feat_type}{feature type (\code{giotto} method, NN networks)}
 
-\item{space}{for NN networks on a \code{giotto} object: which space the
-neighborhood is defined in. Default \code{"expression"} (pulls a
-dimension reduction such as PCA). Set to \code{"spatial"} to build a
-spatial kNN/sNN from cell coordinates.}
+\item{key}{a \code{\link[=gkey]{gkey()}}, or its string form, naming the input to build the
+network from: a dimension reduction or a set of spatial locations.
+\code{NULL} (default) reads what the method always has: the \code{pca} reduction
+for kNN and sNN networks, and spatial locations \code{raw} for radius and
+Delaunay networks. Keys it leaves out (\code{spat_unit}, \code{feat_type}) come
+from those arguments, then the object's defaults}
 
-\item{dim_reduction_to_use}{name of the reduction family to pull from the
-\code{giotto} object (default \code{"pca"}). Only used when \code{space = "expression"}.}
-
-\item{dim_reduction_name}{specific reduction name. Only used when
-\code{space = "expression"}.}
-
-\item{spat_loc_name}{spatial-locations name. Used by the Delaunay method
-and by NN methods when \code{space = "spatial"}.}
+\item{space, dim_reduction_to_use, dim_reduction_name, spat_loc_name}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} pick the input; use \code{key} instead.
+\code{space = "spatial"} is \code{key = gkey(slot = "spatial_locs", name = spat_loc_name)}, and \code{"expression"} a dimension reduction}
 }
 \value{
 A network. Concrete type depends on the Param's \code{output} slot
@@ -103,10 +104,8 @@ such as \code{\link[=processData]{processData()}}, \code{\link[=filterData]{filt
 \code{\link[=analyzeData]{analyzeData()}}.
 }
 \details{
-\code{radiusNetworkParam} defaults to \code{space = "spatial"} rather than
-\code{"expression"}. A radius is a distance with units, and for a radius graph
-those units are almost always the tissue's -- "cells within 25 um". Reaching
-it through the general NN method would have silently measured \code{eps} in PCA
-units instead. Pass \code{space = "expression"} to get the PCA-space behaviour
-back.
+On a \code{giotto}, a radius network reads spatial locations unless \code{key} says
+otherwise. A radius is a distance with units, and for a radius graph those
+units are almost always the tissue's -- "cells within 25 um". Reading a
+reduction by default would have silently measured \code{eps} in PCA units.
 }

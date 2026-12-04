@@ -607,83 +607,90 @@ setMethod("createNetwork", signature("dimObj", "networkParam"),
 #' @rdname createNetwork
 #' @param spat_unit spatial unit (`giotto` method)
 #' @param feat_type feature type (`giotto` method, NN networks)
-#' @param space for NN networks on a `giotto` object: which space the
-#'   neighborhood is defined in. Default `"expression"` (pulls a
-#'   dimension reduction such as PCA). Set to `"spatial"` to build a
-#'   spatial kNN/sNN from cell coordinates.
-#' @param dim_reduction_to_use name of the reduction family to pull from the
-#'   `giotto` object (default `"pca"`). Only used when `space = "expression"`.
-#' @param dim_reduction_name specific reduction name. Only used when
-#'   `space = "expression"`.
-#' @param spat_loc_name spatial-locations name. Used by the Delaunay method
-#'   and by NN methods when `space = "spatial"`.
+#' @param key a [gkey()], or its string form, naming the input to build the
+#'   network from: a dimension reduction or a set of spatial locations.
+#'   `NULL` (default) reads what the method always has: the `pca` reduction
+#'   for kNN and sNN networks, and spatial locations `raw` for radius and
+#'   Delaunay networks. Keys it leaves out (`spat_unit`, `feat_type`) come
+#'   from those arguments, then the object's defaults
+#' @param space,dim_reduction_to_use,dim_reduction_name,spat_loc_name
+#'   `r lifecycle::badge("deprecated")` pick the input; use `key` instead.
+#'   `space = "spatial"` is `key = gkey(slot = "spatial_locs", name =
+#'   spat_loc_name)`, and `"expression"` a dimension reduction
+#' @details
+#' On a `giotto`, a radius network reads spatial locations unless `key` says
+#' otherwise. A radius is a distance with units, and for a radius graph those
+#' units are almost always the tissue's -- "cells within 25 um". Reading a
+#' reduction by default would have silently measured `eps` in PCA units.
 setMethod("createNetwork", signature("giotto", "NNNetworkParam"),
     function(x, param,
-            spat_unit = NULL, feat_type = NULL,
-            space = c("expression", "spatial"),
-            dim_reduction_to_use = "pca", dim_reduction_name = NULL,
+            spat_unit = NULL, feat_type = NULL, key = NULL,
             dimensions_to_use = seq_len(10L),
-            spat_loc_name = "raw", ...) {
-        space <- match.arg(space)
+            space = NULL, dim_reduction_to_use = NULL,
+            dim_reduction_name = NULL, spat_loc_name = NULL, ...) {
         spat_unit <- set_default_spat_unit(x, spat_unit = spat_unit)
-
-        if (space == "spatial") {
-            sl <- getSpatialLocations(x,
-                spat_unit = spat_unit,
-                name = spat_loc_name,
-                output = "spatLocsObj"
-            )
-            return(createNetwork(sl, param, ...))
-        }
-
         feat_type <- set_default_feat_type(x,
             spat_unit = spat_unit, feat_type = feat_type
         )
-        if (is.null(dim_reduction_name)) {
-            dim_reduction_name <- if (feat_type == "rna") {
-                dim_reduction_to_use
-            } else {
-                paste0(feat_type, ".", dim_reduction_to_use)
-            }
+        key <- .net_input_key(param, key, feat_type = feat_type,
+            space = space, dim_reduction_to_use = dim_reduction_to_use,
+            dim_reduction_name = dim_reduction_name,
+            spat_loc_name = spat_loc_name)
+        input <- getGiotto(x, key = .gkey_fill(key, spat_unit = spat_unit,
+            feat_type = feat_type))
+        if (inherits(input, "dimObj")) {
+            return(createNetwork(input, param,
+                dimensions_to_use = dimensions_to_use, ...))
         }
-        dim_obj <- getDimReduction(x,
-            spat_unit = spat_unit, feat_type = feat_type,
-            reduction = "cells", reduction_method = dim_reduction_to_use,
-            name = dim_reduction_name, output = "dimObj"
-        )
-        createNetwork(dim_obj, param,
-            dimensions_to_use = dimensions_to_use, ...)
-    }
-)
-
-#' @rdname createNetwork
-#' @details
-#' `radiusNetworkParam` defaults to `space = "spatial"` rather than
-#' `"expression"`. A radius is a distance with units, and for a radius graph
-#' those units are almost always the tissue's -- "cells within 25 um". Reaching
-#' it through the general NN method would have silently measured `eps` in PCA
-#' units instead. Pass `space = "expression"` to get the PCA-space behaviour
-#' back.
-setMethod("createNetwork", signature("giotto", "radiusNetworkParam"),
-    function(x, param, space = c("spatial", "expression"), ...) {
-        space <- match.arg(space)
-        callNextMethod(x = x, param = param, space = space, ...)
+        createNetwork(input, param, ...)
     }
 )
 
 #' @rdname createNetwork
 setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
-    function(x, param,
-            spat_unit = NULL, spat_loc_name = "raw", ...) {
+    function(x, param, spat_unit = NULL, key = NULL, spat_loc_name = NULL,
+            ...) {
         spat_unit <- set_default_spat_unit(x, spat_unit = spat_unit)
-        sl <- getSpatialLocations(x,
-            spat_unit = spat_unit,
-            name = spat_loc_name,
-            output = "spatLocsObj"
-        )
+        key <- .net_input_key(param, key, spat_loc_name = spat_loc_name)
+        sl <- getGiotto(x, key = .gkey_fill(key, spat_unit = spat_unit))
         createNetwork(sl, param, ...)
     }
 )
+
+# The input of an object-level createNetwork(): `key`, or the key its
+# deprecated selectors describe, or the method's default -- spatial
+# locations for radius and Delaunay networks, a reduction otherwise
+# (adr/0013).
+.net_input_key <- function(param, key, feat_type = NULL, space = NULL,
+    dim_reduction_to_use = NULL, dim_reduction_name = NULL,
+    spat_loc_name = NULL) {
+    old <- list(space = space, dim_reduction_to_use = dim_reduction_to_use,
+        dim_reduction_name = dim_reduction_name, spat_loc_name = spat_loc_name)
+    old <- old[!vapply(old, is.null, logical(1L))]
+    if (length(old) > 0L) {
+        if (!is.null(key)) {
+            stop("[createNetwork] pass `key`, or the deprecated ",
+                paste(sprintf("`%s`", names(old)), collapse = ", "),
+                ", not both", call. = FALSE)
+        }
+        deprecate_soft("0.8.7",
+            sprintf("createNetwork(%s = )", names(old)[[1L]]),
+            "createNetwork(key = )")
+    }
+    if (!is.null(key)) return(gkey(key))
+    spatial <- inherits(param, c("radiusNetworkParam",
+        "delaunayNetworkParam"))
+    space <- match.arg(space %||% if (spatial) "spatial" else "expression",
+        c("expression", "spatial"))
+    if (space == "spatial") {
+        return(gkey(slot = "spatial_locs", name = spat_loc_name %||% "raw"))
+    }
+    method <- dim_reduction_to_use %||% "pca"
+    name <- dim_reduction_name %||% if (identical(feat_type, "rna") ||
+        is.null(feat_type)) method else paste0(feat_type, ".", method)
+    gkey(slot = "dimension_reduction", reduction = "cells",
+        reduction_method = method, name = name)
+}
 
 
 # x input is a matrix

@@ -727,12 +727,6 @@ describe("Network Creation Functions", {
                 spat_unit = "cell", feat_type = "rna"
             ))
 
-            # a dedicated method exists rather than inheriting the NN one
-            expect_identical(
-                selectMethod("createNetwork", c("giotto", "radiusNetworkParam"))@defined[[2L]],
-                "radiusNetworkParam"
-            )
-
             spatial <- createNetwork(g,
                 radiusNetworkParam(eps = 60, output = "data.table")
             )
@@ -744,10 +738,16 @@ describe("Network Creation Functions", {
             # the PCA-space behaviour is still reachable, but only on request
             expr <- createNetwork(g,
                 radiusNetworkParam(eps = 3, output = "data.table"),
-                space = "expression"
+                key = gkey(slot = "dimension_reduction", name = "pca")
             )
             ref_pca <- as.matrix(stats::dist(emb))
             expect_equal(nrow(expr), sum(ref_pca > 0 & ref_pca <= 3) / 2L)
+            # the deprecated selector builds the same key
+            expect_identical(createNetwork(g,
+                radiusNetworkParam(eps = 3, output = "data.table"),
+                space = "expression"), expr)
+            expect_error(createNetwork(g, radiusNetworkParam(eps = 3),
+                key = "@spatial_locs//raw/", space = "spatial"), "not both")
         })
 
         it("createSpatialNetwork gives radiusNetworkParam a user path", {

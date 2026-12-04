@@ -20,6 +20,13 @@
   without the item.
 
 ## changes
+- `createNetwork()` on a `giotto` and `processData()` with
+  `spatialSmoothParam()` take `key =` naming their input, the same key
+  `getGiotto()` takes, defaulting to what they read before. The smoothing's
+  network is `network =`. `space`, `dim_reduction_to_use`,
+  `dim_reduction_name`, `spat_loc_name`, `expression_values` and
+  `spatial_network_name` are deprecated in their favour; `space` now always
+  means a coordinate frame.
 - Manifest records are keyed by where their subobject sits, which is what a
   getter fetches by. A record whose subobject's own tags disagree is flagged.
 - The `list_*()` functions read `objManifest()`. On a `giottoMulti` they report

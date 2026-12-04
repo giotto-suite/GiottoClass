@@ -285,6 +285,40 @@ gkey <- function(slot, spat_unit = NULL, feat_type = NULL, name = NULL,
         keys[!vapply(keys, is.null, logical(1L))]))
 }
 
+# A key with the `spat_unit` / `feat_type` it leaves out filled in, where its
+# slot is keyed by them: what a verb's own arguments add to a key.
+.gkey_fill <- function(k, spat_unit = NULL, feat_type = NULL) {
+    k <- gkey(k)
+    nest <- .MANIFEST_NESTING[[k@slot]]
+    if (is.null(k@spat_unit) && !is.null(spat_unit) &&
+        "spat_unit" %in% nest) {
+        k@spat_unit <- spat_unit
+    }
+    if (is.null(k@feat_type) && !is.null(feat_type) &&
+        "feat_type" %in% nest) {
+        k@feat_type <- feat_type
+    }
+    k
+}
+
+# A verb's input key from `key` or the deprecated selector that names the
+# same input (adr/0013): the key when given, else the one the selector
+# builds, else the method's default. Passing both is an error; the selector
+# warns once as deprecated.
+.deprecated_key <- function(fun, key, old_name, old_value, build, default,
+    arg = "key") {
+    if (!is.null(old_value)) {
+        if (!is.null(key)) {
+            stop(sprintf("[%s] pass `%s` or the deprecated `%s`, not both",
+                fun, arg, old_name), call. = FALSE)
+        }
+        deprecate_soft("0.8.7", sprintf("%s(%s = )", fun, old_name),
+            sprintf("%s(%s = )", fun, arg))
+        return(build(old_value))
+    }
+    if (is.null(key)) default else gkey(key)
+}
+
 # The keys a gkey carries, with `slot`.
 .gkey_keys <- function(k) {
     out <- lapply(c("slot", .MANIFEST_KEY_FIELDS), function(f) slot(k, f))
