@@ -727,6 +727,12 @@ describe("Network Creation Functions", {
                 spat_unit = "cell", feat_type = "rna"
             ))
 
+            # a dedicated method exists rather than inheriting the NN one
+            expect_identical(
+                selectMethod("createNetwork", c("giotto", "radiusNetworkParam"))@defined[[2L]],
+                "radiusNetworkParam"
+            )
+
             spatial <- createNetwork(g,
                 radiusNetworkParam(eps = 60, output = "data.table")
             )
@@ -746,8 +752,10 @@ describe("Network Creation Functions", {
             expect_identical(createNetwork(g,
                 radiusNetworkParam(eps = 3, output = "data.table"),
                 space = "expression"), expr)
-            expect_error(createNetwork(g, radiusNetworkParam(eps = 3),
-                key = "@spatial_locs//raw/", space = "spatial"), "not both")
+            # the call's selector wins over a key
+            expect_identical(createNetwork(g,
+                radiusNetworkParam(eps = 3, output = "data.table"),
+                key = "@spatial_locs//raw/", space = "expression"), expr)
         })
 
         it("createSpatialNetwork gives radiusNetworkParam a user path", {

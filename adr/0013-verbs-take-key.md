@@ -41,6 +41,8 @@ ignores the ones that do not apply to the chosen input:
 - A verb that also reads other subobjects keeps a named argument for each
   (`network =`, `groups =`), and each accepts a key.
 - The existing selector arguments become deprecated aliases that build the key.
+  Given beside `key`, they take precedence: a key may be stale, and is a
+  template the call refines, as with the separate keys of `getGiotto()`.
   `createNetwork()`'s `space` is one of them, which leaves `space` meaning a
   frame everywhere.
 - `processData(<gAny>, processParam)` takes over from `processExpression()`,

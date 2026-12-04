@@ -10,6 +10,7 @@
 \alias{createNetwork,spatLocsObj,networkParam-method}
 \alias{createNetwork,dimObj,networkParam-method}
 \alias{createNetwork,giotto,NNNetworkParam-method}
+\alias{createNetwork,giotto,radiusNetworkParam-method}
 \alias{createNetwork,giotto,delaunayNetworkParam-method}
 \title{Create a Network}
 \usage{
@@ -54,6 +55,8 @@ createNetwork(x, param, ...)
   spat_loc_name = NULL,
   ...
 )
+
+\S4method{createNetwork}{giotto,radiusNetworkParam}(x, param, key = NULL, ...)
 
 \S4method{createNetwork}{giotto,delaunayNetworkParam}(
   x,
@@ -104,8 +107,8 @@ such as \code{\link[=processData]{processData()}}, \code{\link[=filterData]{filt
 \code{\link[=analyzeData]{analyzeData()}}.
 }
 \details{
-On a \code{giotto}, a radius network reads spatial locations unless \code{key} says
-otherwise. A radius is a distance with units, and for a radius graph those
-units are almost always the tissue's -- "cells within 25 um". Reading a
-reduction by default would have silently measured \code{eps} in PCA units.
+\code{radiusNetworkParam} on a \code{giotto} reads spatial locations unless \code{key}
+says otherwise. A radius is a distance with units, and for a radius graph
+those units are almost always the tissue's -- "cells within 25 um". Reading
+a reduction by default would have silently measured \code{eps} in PCA units.
 }

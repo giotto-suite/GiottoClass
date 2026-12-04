@@ -280,16 +280,12 @@ gkey <- function(slot, spat_unit = NULL, feat_type = NULL, name = NULL,
 }
 
 # A verb's input key from `key` or the deprecated selector that names the
-# same input (adr/0013): the key when given, else the one the selector
-# builds, else the method's default. Passing both is an error; the selector
-# warns once as deprecated.
+# same input (adr/0013): the one the selector builds when given, else the
+# key, else the method's default. A key loses to whatever the call says
+# beside it, being possibly stale; the selector warns once as deprecated.
 .deprecated_key <- function(fun, key, old_name, old_value, build, default,
     arg = "key") {
     if (!is.null(old_value)) {
-        if (!is.null(key)) {
-            stop(sprintf("[%s] pass `%s` or the deprecated `%s`, not both",
-                fun, arg, old_name), call. = FALSE)
-        }
         deprecate_soft("0.8.7", sprintf("%s(%s = )", fun, old_name),
             sprintf("%s(%s = )", fun, arg))
         return(build(old_value))

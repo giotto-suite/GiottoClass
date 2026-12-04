@@ -617,11 +617,6 @@ setMethod("createNetwork", signature("dimObj", "networkParam"),
 #'   `r lifecycle::badge("deprecated")` pick the input; use `key` instead.
 #'   `space = "spatial"` is `key = gkey(slot = "spatial_locs", name =
 #'   spat_loc_name)`, and `"expression"` a dimension reduction
-#' @details
-#' On a `giotto`, a radius network reads spatial locations unless `key` says
-#' otherwise. A radius is a distance with units, and for a radius graph those
-#' units are almost always the tissue's -- "cells within 25 um". Reading a
-#' reduction by default would have silently measured `eps` in PCA units.
 setMethod("createNetwork", signature("giotto", "NNNetworkParam"),
     function(x, param,
             spat_unit = NULL, feat_type = NULL, key = NULL,
@@ -630,10 +625,8 @@ setMethod("createNetwork", signature("giotto", "NNNetworkParam"),
             dim_reduction_name = NULL, spat_loc_name = NULL, ...) {
         # only what the caller gave overrides the key; defaults fill in only
         # what the key leaves out (getGiotto())
-        default_ft <- if (is.null(key)) {
-            set_default_feat_type(x, feat_type = feat_type,
-                spat_unit = set_default_spat_unit(x, spat_unit = spat_unit))
-        }
+        default_ft <- set_default_feat_type(x, feat_type = feat_type,
+            spat_unit = set_default_spat_unit(x, spat_unit = spat_unit))
         key <- .net_input_key(param, key, feat_type = default_ft,
             space = space, dim_reduction_to_use = dim_reduction_to_use,
             dim_reduction_name = dim_reduction_name,
@@ -649,6 +642,20 @@ setMethod("createNetwork", signature("giotto", "NNNetworkParam"),
 )
 
 #' @rdname createNetwork
+#' @details
+#' `radiusNetworkParam` on a `giotto` reads spatial locations unless `key`
+#' says otherwise. A radius is a distance with units, and for a radius graph
+#' those units are almost always the tissue's -- "cells within 25 um". Reading
+#' a reduction by default would have silently measured `eps` in PCA units.
+setMethod("createNetwork", signature("giotto", "radiusNetworkParam"),
+    function(x, param, key = NULL, ...) {
+        # the input default is the spatial one, chosen in .net_input_key()
+        # from the param's class; the NN method does the rest
+        callNextMethod(x = x, param = param, key = key, ...)
+    }
+)
+
+#' @rdname createNetwork
 setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
     function(x, param, spat_unit = NULL, key = NULL, spat_loc_name = NULL,
             ...) {
@@ -658,8 +665,8 @@ setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
     }
 )
 
-# The input of an object-level createNetwork(): `key`, or the key its
-# deprecated selectors describe, or the method's default -- spatial
+# The input of an object-level createNetwork(): the key its deprecated
+# selectors describe, else `key`, else the method's default -- spatial
 # locations for radius and Delaunay networks, a reduction otherwise
 # (adr/0013).
 .net_input_key <- function(param, key, feat_type = NULL, space = NULL,
@@ -669,16 +676,14 @@ setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
         dim_reduction_name = dim_reduction_name, spat_loc_name = spat_loc_name)
     old <- old[!vapply(old, is.null, logical(1L))]
     if (length(old) > 0L) {
-        if (!is.null(key)) {
-            stop("[createNetwork] pass `key`, or the deprecated ",
-                paste(sprintf("`%s`", names(old)), collapse = ", "),
-                ", not both", call. = FALSE)
-        }
         deprecate_soft("0.8.7",
             sprintf("createNetwork(%s = )", names(old)[[1L]]),
             "createNetwork(key = )")
+    } else if (!is.null(key)) {
+        # a key loses to whatever the call says beside it: it may be stale,
+        # and is a template the call refines
+        return(gkey(key))
     }
-    if (!is.null(key)) return(gkey(key))
     spatial <- inherits(param, c("radiusNetworkParam",
         "delaunayNetworkParam"))
     space <- match.arg(space %||% if (spatial) "spatial" else "expression",

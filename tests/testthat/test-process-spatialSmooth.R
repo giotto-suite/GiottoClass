@@ -91,6 +91,10 @@ test_that("the giotto method takes its inputs as keys; the old names alias them"
         spatial_network_name = "spatial_network", feats = feats)
     expect_identical(getExpression(by_key, values = "smoothed")[],
         getExpression(by_old, values = "smoothed")[])
-    expect_error(processData(g, p, key = "@expression/rna/raw/",
-        expression_values = "raw"), "not both")
+    # the call's selector wins over a key
+    by_both <- processData(g, p, key = "@expression/rna/normalized/",
+        expression_values = "raw",
+        network = "@spatial_network//spatial_network/", feats = feats)
+    expect_identical(getExpression(by_both, values = "smoothed")[],
+        getExpression(by_key, values = "smoothed")[])
 })
