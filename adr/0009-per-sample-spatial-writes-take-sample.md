@@ -54,7 +54,8 @@ one child that owns it.
   to local IDs; local IDs are accepted as given; an ID carrying another sample's
   prefix is refused. Read, edit and write back is therefore safe.
 - **Additions are allowed** whenever the write leaves an existing spatial unit's cell
-  set unchanged: a new name, an image, points, or a new spatial unit. A new spatial
+  set unchanged: a new name, an image, points (including a new feature type), or
+  a new spatial unit. A new spatial
   unit is not narrowed by an existing subset, since `subset()` narrows only the
   spatial unit it is given.
 - **Writes that change an existing spatial unit's cell set are refused**: polygons or
@@ -88,8 +89,9 @@ one child that owns it.
 - A multi whose children live in different projects keeps per-child writes in each
   child's vault. Bringing a multi into one project is a separate decision; children
   shared between multis complicate it.
-- A new spatial unit written this way also enters `@mapping`, as a new child's
-  handles do (adr/0010), or it cannot be read through the multi.
+- A new spatial unit, or points of a new feature type, written this way also
+  enter `@mapping`, as a new child's handles do, with a new feature type's join
+  seeded (adr/0010); otherwise they cannot be read through the multi.
 
 ## Alternatives considered
 
