@@ -73,11 +73,9 @@ setMethod("imageMetadata", signature("giottoLargeImage"), function(x, ...) {
     } else {
         ch$name <- nm
     }
-    md$channels <- ch
-    md$level <- md$level %null% 0L
-    md$history <- md$history %null% list()
-    md[c("um_per_px", "channels", "level", "history",
-        setdiff(names(md), c("um_per_px", "channels", "level", "history")))]
+    core <- list(um_per_px = md$um_per_px, channels = ch,
+        level = md$level %null% 0L, history = md$history %null% list())
+    c(core, md[setdiff(names(md), names(core))])
 })
 
 #' @rdname imageMetadata
