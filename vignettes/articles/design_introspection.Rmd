@@ -44,8 +44,9 @@ question. A class with different reading rules states them once, in its method.
 ## The keys walk
 
 ```r
-objManifest(x, slots = NULL, detail = c("full", "contents", "keys"),
-            output = c("gmanifest", "json", "data.table"), ...)
+objManifest(x, slots = NULL, spat_unit = NULL, feat_type = NULL, name = NULL,
+            ..., detail = c("full", "contents", "keys"),
+            output = c("gmanifest", "json", "data.table"))
 ```
 
 | `detail` | a record holds | cost |
@@ -54,7 +55,9 @@ objManifest(x, slots = NULL, detail = c("full", "contents", "keys"),
 | `"contents"` | + feature / cell IDs, column names, dims | reads cached IDs and names, no hashing |
 | `"full"` | + fingerprints, `levels`, summary block | hashes every payload |
 
-`slots =` limits the walk. Every level returns the same `gmanifest` shape, and
+`slots =` limits the walk, and the keys filter its records (`...` takes
+`reduction`, `reduction_method` and `nn_type`); a record without a filtered key
+is left out. Every level returns the same `gmanifest` shape, and
 the manifest records which level it is, so `manifestDiff()` never reads missing
 fingerprints as removed content. `output = "data.table"` gives one row per
 record: `slot`, the key columns, `class`, and on a multi `source` and `sample`.

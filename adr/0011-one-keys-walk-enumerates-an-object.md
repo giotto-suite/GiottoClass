@@ -44,8 +44,9 @@ and use in tutorials and the website. They are released API.
 `objManifest()` is the one enumeration, at three levels of detail, and every
 consumer reads it.
 
-- `objManifest(x, slots = NULL, detail = c("full", "contents", "keys"),
-  output = c("gmanifest", "json", "data.table"))`. `"keys"` reads tags only;
+- `objManifest(x, slots = NULL, <keys>, detail = c("full", "contents",
+  "keys"), output = c("gmanifest", "json", "data.table"))`, where the keys
+  (`spat_unit`, `feat_type`, `name`, ...) filter the records. `"keys"` reads tags only;
   `"contents"` adds IDs, column names and dims from what is cached and marks
   anything that would need a store query as unread; `"full"` is today's manifest.
   The manifest records its level, and `manifestDiff()` does not compare
