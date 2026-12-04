@@ -61,12 +61,16 @@ makes sparse data dense.
 
 **Joins are recorded, not passed per call.**
 
-- `@mapping` records a join per feature-type handle, `"inner"` or `"outer"`. It is
-  set to `"inner"` at the first assembly of that handle, with a message giving the
-  shared and union feature counts, and warns when under half the union is shared
-  (a naming mismatch, such as symbols against stable IDs, looks like this). It is
-  changed with `gmultiMapping()`, which drops that spatial unit / feature type
-  pair's joint content as mapping edits already do.
+- `@mapping` records a join per feature-type handle, `"inner"` or `"outer"`.
+  Discovery seeds it `"inner"` for every feature-type handle at construction, as it
+  seeds the values axis `"raw"`, so the setting is visible in `gmultiMapping(mg)`
+  before anything is read and no read changes the mapping. The first assembly that
+  finds differing panels sends a message giving the shared and union feature
+  counts, and warns when under half the union is shared (a naming mismatch, such
+  as symbols against stable IDs, looks like this). Identical panels give the same
+  result under either join. It is changed with `gmultiMapping()`, which drops that
+  spatial unit / feature type pair's joint content as mapping edits already do.
+  Feature-type handles added after construction are seeded the same way.
 - Joint cell metadata always takes the union of columns, filled with `NA`.
 - **An outer join records what was measured.** Absent features keep a sparse 0 in
   the joint matrix, and joint feature metadata gains one logical column per
