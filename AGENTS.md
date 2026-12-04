@@ -296,6 +296,10 @@ Do not use non-UTF-8 characters; use Unicode escapes instead (e.g. `\u00F6`).
 - **Data tables:** prefer `data.table` idioms over base R for tabular work.
 - **Never edit `NAMESPACE` or `man/` directly.** Run `devtools::document()`
   after changing any `@export`, `@importFrom`, or `@param` tag.
+- **`::` is reserved in names on a `giottoMulti`.** It separates a sample from
+  a name in a read (`getExpression(mg, name = "a::raw")` is `samples = "a"`),
+  so the multi's setters, mapping handles and group names refuse it
+  (adr/0008).
 
 ---
 

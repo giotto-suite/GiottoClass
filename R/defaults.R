@@ -36,17 +36,9 @@ set_default_spat_unit <- function(gobject,
             !is.null(gobject@expression) && length(gobject@expression) > 0L) {
             spat_unit <- names(gobject@expression)[[1L]]
         } else if (inherits(gobject, "giottoMulti")) {
-            # giottoMulti has no @spatial_info. Prefer the mapping's
-            # combined default (the authoritative universe); fall back to
-            # the first child's live default, read fresh each call.
+            # giottoMulti has no @spatial_info. Its default comes from the
+            # mapping alone, never a child's (adr/0010).
             spat_unit <- .gm_combined_default_or_null(gobject, "spat_unit")
-            if (is.null(spat_unit) || is.na(spat_unit)) {
-                first_child <- gobject@objects[[1L]]
-                spat_unit <- if (!is.null(first_child)) {
-                    tryCatch(set_default_spat_unit(first_child),
-                        error = function(e) NULL)
-                } else NULL
-            }
             if (is.null(spat_unit) || is.na(spat_unit)) {
                 warning("No default for spat_unit could be set \n")
                 spat_unit <- NULL
@@ -103,17 +95,9 @@ set_default_feat_type <- function(gobject,
                                 spat_unit"))
             }
         } else if (inherits(gobject, "giottoMulti")) {
-            # giottoMulti has no @feat_info. Prefer the mapping's combined
-            # default (the authoritative universe); fall back to the first
-            # child's live default, read fresh each call.
+            # giottoMulti has no @feat_info. Its default comes from the
+            # mapping alone, as for spat_unit.
             feat_type <- .gm_combined_default_or_null(gobject, "feat_type")
-            if (is.null(feat_type) || is.na(feat_type)) {
-                first_child <- gobject@objects[[1L]]
-                feat_type <- if (!is.null(first_child)) {
-                    tryCatch(set_default_feat_type(first_child,
-                        spat_unit = spat_unit), error = function(e) NULL)
-                } else NULL
-            }
             if (is.null(feat_type) || is.na(feat_type)) {
                 warning("No default for feat_type could be set \n")
                 feat_type <- NULL

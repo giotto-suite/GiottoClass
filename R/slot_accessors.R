@@ -1111,6 +1111,9 @@ setMethod("setExpression", signature("gAny"), function(gobject, x,
     # Fallback for the rare case where neither the caller nor the
     # subobject supplied a name (objName(x) is NA).
     if (is.null(name)) name <- "raw"
+    if (inherits(gobject, "giottoMulti")) {
+        .gm_refuse_sep_name(name, "setExpression")
+    }
 
     # Notify on replacement
     potential_names <- list_expression_names(gobject,
@@ -1827,6 +1830,9 @@ setMethod("setDimReduction", signature("gAny"), function(gobject,
     # Fallback for the rare case where neither the caller nor the
     # subobject supplied a name (objName(x) is NA).
     if (is.null(name)) name <- "pca"
+    if (inherits(gobject, "giottoMulti")) {
+        .gm_refuse_sep_name(name, "setDimReduction")
+    }
 
     # Notify on replacement
     potential_names <- list_dim_reductions_names(gobject,
@@ -2058,6 +2064,9 @@ setMethod("setNearestNetwork", signature("gAny"), function(gobject,
     # Fallback for the rare case where neither the caller nor the
     # subobject supplied a name (objName(x) is NA).
     if (is.null(name)) name <- "sNN.pca"
+    if (inherits(gobject, "giottoMulti")) {
+        .gm_refuse_sep_name(name, "setNearestNetwork")
+    }
 
     # Notify on replacement
     potential_names <- list_nearest_networks_names(gobject,
@@ -3247,6 +3256,9 @@ setMethod("setSpatialEnrichment", signature("gAny"), function(gobject,
     # Fallback for the rare case where neither the caller nor the
     # subobject supplied a name (objName(x) is NA).
     if (is.null(name)) name <- "enrichment"
+    if (inherits(gobject, "giottoMulti")) {
+        .gm_refuse_sep_name(name, "setSpatialEnrichment")
+    }
 
     # Notify on replacement
     potential_names <- list_spatial_enrichments_names(

@@ -1,3 +1,50 @@
+# GiottoClass 0.8.6
+
+## breaking changes
+- On a `giottoMulti`, `@mapping` is the only way sample content becomes joint
+  content. Asking for a spatial unit, feature type or matrix the mapping does
+  not declare is an error, instead of quietly reading whichever samples happen
+  to carry that name. Joint content stored on the multi is still read by any
+  name.
+- `on_missing` is removed from `getExpression()`, `getCellMetadata()` and
+  `getFeatureMetadata()` on a `giottoMulti`. A mapped sample that cannot
+  produce the item is always an error, and the mapping says how panels and
+  columns join.
+- `::` is reserved in names on a `giottoMulti`: its setters, mapping handles
+  and group names refuse a name containing it, since `"a::raw"` reads as
+  sample `a`, name `raw`.
+- `getSpatialNetwork(mg, samples = )` narrows a network stored on the multi to
+  those samples' cells, rather than reading the samples' own networks in its
+  place.
+
+## new
+- `gmultiMapping()` records a join per feature type, `"inner"` by default:
+  `gmultiMapping(mg, "join", "rna") <- "outer"` keeps every sample's
+  features, with a 0 where a sample did not measure one and a logical
+  `measured_<sample>` column per sample in the joint feature metadata.
+- Building a `giottoMulti` and editing its mapping report feature panels that
+  differ across samples, and warn when under half the features are shared.
+- `setSpatialLocations()`, `setPolygonInfo()`, `setFeatureInfo()` and
+  `setGiottoImage()` on a `giottoMulti` take `sample =`, writing into that
+  sample, also after joint results or a subset exist. IDs read through the
+  multi can be written back as they are. A write may add content, including a
+  new spatial unit or feature type, which joins the mapping, but not change
+  an existing spatial unit's cells.
+- `getDimReduction()`, `getNearestNetwork()` and `getSpatialEnrichment()` on a
+  `giottoMulti` take `samples =`, narrowing the joint result to those samples'
+  cells.
+- `"sample::name"` works on every `giottoMulti` getter with a `name` or
+  `values` argument, as shorthand for `samples = "sample", name = "name"`. The
+  prefix may be a group, and several prefixed entries must share one name.
+
+## changes
+- Joint cell metadata on a `giottoMulti` takes the union of the samples'
+  columns, `NA` where a sample lacks one.
+- `gmultiMapping<-` says directly when an entry is not character.
+- The per-sample spatial getters on a `giottoMulti` read only the samples the
+  mapping keys to the requested spatial unit or feature type, under each
+  sample's own name for it.
+
 # GiottoClass 0.8.4
 
 ## changes

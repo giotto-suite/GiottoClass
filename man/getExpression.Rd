@@ -30,7 +30,6 @@ getExpression(gobject, spat_unit = NULL, feat_type = NULL, name = NULL, ...)
   output = c("exprObj", "matrix"),
   set_defaults = TRUE,
   samples = NULL,
-  on_missing = c("error", "drop", "fill"),
   view = NULL
 )
 }
@@ -67,19 +66,21 @@ space; accepted for API symmetry (no-op on expression — tabular)}
 
 \item{samples}{(giottoMulti) character vector of sample names to slice
 the joint result to; \code{NULL} (default) returns all participants}
-
-\item{on_missing}{(giottoMulti) how assembly treats a keyed child that
-cannot produce the requested content, and mismatched feature panels:
-\code{"error"} (default — a partial federation cannot pass as a full one),
-\code{"drop"} (drop the child / intersect panels, with a warning), or
-\code{"fill"} (union panels with 0-fill; a fully-missing child is still
-dropped, with a warning)}
 }
 \value{
 exprObj or matrix depending on output param
 }
 \description{
 Function to get expression values from giotto object
+}
+\details{
+On a \code{giottoMulti}, a matrix not stored on the multi is assembled from the
+samples through \code{\link[=gmultiMapping]{gmultiMapping()}}: a sample mapped to the requested
+matrix that cannot produce it is an error, and differing feature panels
+are joined as the mapping records for that feature type. An inner join
+keeps the shared features; an outer join keeps all of them, with a sparse
+0 where a sample did not measure a feature and \verb{measured_<sample>}
+columns in the feature metadata to tell the two apart.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

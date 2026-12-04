@@ -18,7 +18,7 @@ setPolygonInfo(gobject, x, name = NULL, ...)
   ...
 )
 
-\S4method{setPolygonInfo}{giottoMulti}(gobject, x, name = NULL, ...)
+\S4method{setPolygonInfo}{giottoMulti}(gobject, x, name = NULL, ..., sample = NULL)
 }
 \arguments{
 \item{gobject}{giotto object}
@@ -40,6 +40,11 @@ to additionally set them as a set of spatial locations (default = FALSE)}
 
 \item{initialize}{(default = FALSE) whether to initialize the gobject before
 returning}
+
+\item{sample}{(giottoMulti) the one sample the polygons belong to. IDs
+may be the sample's own or \code{sample::id}, as read through the multi. A
+write may add a polygon set, but not change an existing spatial unit's
+cells}
 }
 \value{
 giotto object
