@@ -154,6 +154,14 @@ setMethod("affine", signature(x = "ANY", y = "missing"), function(x) {
     return(res)
 })
 
+# * giottoAffineImage, missing ####
+# the image's transform (an `affine2d`; its matrix is `affine(x)[]`)
+#' @rdname affine
+#' @export
+setMethod("affine", signature(x = "giottoAffineImage", y = "missing"),
+    function(x) x@affine
+)
+
 # * ANY, affine2d ####
 #' @rdname affine
 #' @export

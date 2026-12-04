@@ -2,12 +2,18 @@
 % Please edit documentation in R/image-tiles.R
 \name{pixelSize}
 \alias{pixelSize}
+\alias{pixelSize,giottoLargeImage-method}
+\alias{pixelSize,giottoAffineImage-method}
 \title{Pixel size of an image}
 \usage{
-pixelSize(x)
+\S4method{pixelSize}{giottoLargeImage}(x, ...)
+
+\S4method{pixelSize}{giottoAffineImage}(x, ...)
 }
 \arguments{
 \item{x}{a \code{giottoLargeImage} or \code{giottoAffineImage}}
+
+\item{...}{additional params to pass}
 }
 \value{
 named numeric \code{c(x = , y = )}. Equal values mean square pixels
@@ -34,6 +40,7 @@ pixelSize(affine(img, diag(c(2, 2))))
 }
 \seealso{
 Other image building blocks:
+\code{\link[=imageLayerIndex]{imageLayerIndex()}},
 \code{\link[=imageTilePlan]{imageTilePlan()}}
 }
 \concept{image building blocks}

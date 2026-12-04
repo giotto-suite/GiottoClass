@@ -108,6 +108,16 @@
   and gains `metadata =` and `level =`: read a coarser pyramid level, listed
   by `imageLevels()`. `reconnect()` reopens an image at its level and with
   its layer names. Objects saved before this load with empty metadata.
+- Image building blocks are S4: `pixelSize()`, `imageTilePlan()` (an
+  `imageTilePlan` class; fields read with `$` as before) and
+  `imageTileApply()` are generics with methods for `giottoLargeImage` and
+  `giottoAffineImage`, so other packages can add methods.
+  `imageTileApply()` runs on tilework's `pointTileApply()` (tilework >=
+  1.0.0.9006). New accessors: `imageFile()` / `imageFile<-` (the file an
+  image was read from), `affine(<giottoAffineImage>)` (its transform) and
+  `imageLayerIndex()` (layer names or indices to indices, with an error
+  listing the image's layers). `imageValueRange()` marks integer images
+  with an `"integer"` attribute.
 - `imageValueRange()`: the range of values an image's pixels can take
   (`imageMetadata(x)$value_range` when set, else the file's integer type
   range, else derived from the values), the one place image processing,

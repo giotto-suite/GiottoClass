@@ -2,15 +2,10 @@
 % Please edit documentation in R/image-metadata.R
 \name{imageMetadata}
 \alias{imageMetadata}
-\alias{imageMetadata<-}
 \alias{imageMetadata,giottoLargeImage-method}
 \alias{imageMetadata<-,giottoLargeImage-method}
 \title{Image metadata}
 \usage{
-imageMetadata(x, ...)
-
-imageMetadata(x, ...) <- value
-
 \S4method{imageMetadata}{giottoLargeImage}(x, ...)
 
 \S4method{imageMetadata}{giottoLargeImage}(x, ...) <- value

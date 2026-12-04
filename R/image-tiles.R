@@ -1,3 +1,7 @@
+#' @include generics.R
+#' @include classes-images.R
+NULL
+
 # image building blocks ####
 #
 # Small, composable pieces for analysing image pixels in a giotto object's
@@ -28,6 +32,7 @@
 #' Image building blocks such as [imageTilePlan()] use it to convert sizes in
 #' microns to pixels and to check that pixels are square.
 #' @param x a `giottoLargeImage` or `giottoAffineImage`
+#' @param ... additional params to pass
 #' @returns named numeric `c(x = , y = )`. Equal values mean square pixels
 #'   in the object's frame.
 #' @examples
@@ -36,22 +41,78 @@
 #' pixelSize(img)
 #' pixelSize(affine(img, diag(c(2, 2))))
 #' @family image building blocks
+NULL
+
+#' @rdname pixelSize
 #' @export
-pixelSize <- function(x) {
-    if (!inherits(x, c("giottoLargeImage", "giottoAffineImage"))) {
-        stop("[pixelSize] x must be a giottoLargeImage or giottoAffineImage",
-            call. = FALSE)
-    }
-    res <- terra::res(x@raster_object)
-    if (!inherits(x, "giottoAffineImage")) {
-        return(c(x = res[[1L]], y = res[[2L]]))
-    }
+setMethod("pixelSize", signature("giottoLargeImage"), function(x, ...) {
+    res <- terra::res(x[])
+    c(x = res[[1L]], y = res[[2L]])
+})
+
+#' @rdname pixelSize
+#' @export
+setMethod("pixelSize", signature("giottoAffineImage"), function(x, ...) {
     # scale of the transform applied to raster units
-    lin <- x@affine$affine[1:2, 1:2] %*% diag(res, 2L)
+    lin <- affine(x)[][1:2, 1:2] %*% diag(terra::res(x[]), 2L)
     s <- abs(.decomp_affine(lin)$scale)
     c(x = s[["x"]], y = s[["y"]])
+})
+
+
+#' @title Layer indices of an image
+#' @name imageLayerIndex
+#' @description
+#' Resolve layers given by name or index to layer indices of an image, with
+#' an error naming the image's layers when one is not there. Layers without
+#' unique names are called `channel_<i>`.
+#' @param x a `giottoLargeImage` or `SpatRaster`
+#' @param layers character (names) or integer (indices). `NULL`: all.
+#' @param ... additional params to pass
+#' @returns integer layer indices; attribute `"names"` holds the resolved
+#'   layer names of the image.
+#' @examples
+#' r <- terra::rast(nrows = 2, ncols = 2, nlyrs = 3, vals = 1:12)
+#' names(r) <- c("DAPI", "CD3", "CD8")
+#' imageLayerIndex(r, c("CD8", "DAPI"))
+#' @family image building blocks
+NULL
+
+#' @rdname imageLayerIndex
+#' @export
+setMethod("imageLayerIndex", signature("giottoLargeImage"),
+    function(x, layers = NULL, ...) imageLayerIndex(x[], layers)
+)
+
+#' @rdname imageLayerIndex
+#' @export
+setMethod("imageLayerIndex", signature("SpatRaster"),
+    function(x, layers = NULL, ...) {
+        nms <- .image_layer_names(x)
+        if (is.null(layers)) return(stats::setNames(seq_along(nms), nms))
+        idx <- if (is.numeric(layers)) as.integer(layers) else
+            match(layers, nms)
+        bad <- is.na(idx) | idx < 1L | idx > length(nms)
+        if (any(bad)) {
+            stop("[imageLayerIndex] layers not in the image: ",
+                toString(layers[bad]), ". It has: ", toString(nms),
+                call. = FALSE)
+        }
+        stats::setNames(idx, nms[idx])
+    }
+)
+
+# layer names, `channel_<i>` unless unique and non-empty
+.image_layer_names <- function(r) {
+    nms <- names(r)
+    if (is.null(nms) || anyDuplicated(nms) || !all(nzchar(nms))) {
+        nms <- sprintf("channel_%d", seq_len(terra::nlyr(r)))
+    }
+    nms
 }
 
+
+# imageTilePlan ####
 
 #' @title Tiles of an image centred on polygons or points
 #' @name imageTilePlan
@@ -63,12 +124,12 @@ pixelSize <- function(x) {
 #' polygons, their masks, and calls a function on each batch.
 #'
 #' The tiling is \pkg{tilework}'s ([tilework::pointTilePlan()],
-#' [tilework::blockGroup()], [tilework::cutTiles()]); these functions only put
-#' a Giotto image and polygons into the raster's own frame. For a
-#' `giottoAffineImage` the centres and polygons are mapped into the
-#' untransformed raster with `affine(inv = TRUE)`, so pixels are never
-#' resampled. Tiles are square in pixels, so the image's pixels must be
-#' square in the object's frame (see [pixelSize()]).
+#' [tilework::pointTileApply()]); these functions only put a Giotto image
+#' and polygons into the raster's own frame. For a `giottoAffineImage` the
+#' centres and polygons are mapped into the untransformed raster with
+#' `affine(inv = TRUE)`, so pixels are never resampled. Tiles are square in
+#' pixels, so the image's pixels must be square in the object's frame (see
+#' [pixelSize()]).
 #' @param image a `giottoLargeImage` or `giottoAffineImage`
 #' @param polygons a `giottoPolygon` (or polygon `SpatVector` with a
 #'   `poly_ID` column) in the object's frame: one tile per polygon, centred
@@ -83,14 +144,16 @@ pixelSize <- function(x) {
 #'   repeated, only the first three of more used), white outside the image.
 #'   Values are rescaled from `value_range` to 0-255, so 16-bit and float
 #'   images give the same tiles as their 8-bit equivalent.
+#' @param fill value outside the image. Default 255 for `rgb`, else `NA`.
 #' @param value_range numeric `c(min, max)` mapped to 0-255 when `rgb = TRUE`.
 #'   Default [imageValueRange()] of the image.
-#' @param fill value outside the image. Default 255 for `rgb`, else `NA`.
 #' @param tol relative tolerance for square pixels (default 1%)
-#' @returns `imageTilePlan()`: an `imageTilePlan` list with `plan` (a
-#'   tilework `pointTilePlan`), `raster`, `lyr`, `channels`, `ids`,
-#'   `polygons` (in the raster's frame, field `.idx`), `um_per_px`,
-#'   `tile_px`, `rgb` and `fill`.
+#' @param ... additional params to pass
+#' @returns `imageTilePlan()`: an `imageTilePlan` object. Its fields, read
+#'   with `$`: `plan` (a tilework `pointTilePlan`), `raster`, `lyr`,
+#'   `channels`, `ids`, `polygons` (in the raster's frame, field `.idx`),
+#'   `um_per_px`, `tile_px`, `rgb`, `fill` and `value_range` (`NULL` unless
+#'   `rgb`).
 #' @examples
 #' r <- terra::rast(nrows = 100, ncols = 100, nlyrs = 3, vals = 1,
 #'     ext = c(0, 50, 0, 50))
@@ -100,20 +163,52 @@ pixelSize <- function(x) {
 #' tp
 #' sizes <- imageTileApply(tp, function(k, tiles, masks) dim(tiles))
 #' @family image building blocks
+NULL
+
+#' @rdname imageTilePlan
+#' @exportClass imageTilePlan
+setClass("imageTilePlan", slots = list(
+    plan = "ANY", raster = "ANY", lyr = "integer", channels = "character",
+    ids = "character", polygons = "ANY", um_per_px = "numeric",
+    tile_px = "integer", rgb = "logical", fill = "ANY", value_range = "ANY"
+))
+
+#' @rdname imageTilePlan
+#' @param name field name
 #' @export
-imageTilePlan <- function(image, polygons = NULL, centers = NULL, tile_um,
+setMethod("$", signature("imageTilePlan"), function(x, name) {
+    methods::slot(x, name)
+})
+
+#' @export
+.DollarNames.imageTilePlan <- function(x, pattern) {
+    methods::slotNames("imageTilePlan")
+}
+
+#' @rdname imageTilePlan
+#' @param object an `imageTilePlan`
+#' @export
+setMethod("show", signature("imageTilePlan"), function(object) {
+    cat(sprintf("<imageTilePlan> %d tiles of %d px (%.4g units per px)%s\n",
+        length(object@ids), object@tile_px, object@um_per_px,
+        if (is.null(object@polygons)) "" else ", with polygon masks"))
+    cat("channels:", toString(object@channels), if (object@rgb) "(RGB)",
+        "\n")
+    invisible(object)
+})
+
+#' @rdname imageTilePlan
+#' @export
+setMethod("imageTilePlan", signature("giottoLargeImage"),
+    function(image, polygons = NULL, centers = NULL, tile_um,
         channels = NULL, rgb = FALSE, fill = NULL, value_range = NULL,
-        tol = 0.01) {
-    package_check("tilework", repository = "github:drieslab/tilework")
-    if (!inherits(image, c("giottoLargeImage", "giottoAffineImage"))) {
-        stop("[imageTilePlan] image must be a giottoLargeImage or ",
-            "giottoAffineImage", call. = FALSE)
-    }
+        tol = 0.01, ...) {
+    .tilework_check()
     checkmate::assert_number(tile_um, lower = 0)
     checkmate::assert_flag(rgb)
     if (rgb) {
         value_range <- value_range %null% imageValueRange(image)
-        .check_value_range(value_range, "imageTilePlan")
+        .check_value_range(as.numeric(value_range), "imageTilePlan")
     } else {
         value_range <- NULL
     }
@@ -132,13 +227,21 @@ imageTilePlan <- function(image, polygons = NULL, centers = NULL, tile_um,
     tile_px <- max(1L, as.integer(round(tile_um / um_per_px)))
     if (tile_px %% 2L == 0L) tile_px <- tile_px + 1L
 
-    r <- image@raster_object
-    nms <- names(r)
-    if (is.null(nms) || anyDuplicated(nms) || !all(nzchar(nms))) {
-        nms <- sprintf("channel_%d", seq_len(terra::nlyr(r)))
+    r <- image[]
+    nms <- .image_layer_names(r)
+    lyr <- if (is.null(channels) && rgb) {
+        if (length(nms) >= 3L) 1:3 else rep(1L, 3L)
+    } else {
+        unname(imageLayerIndex(r, channels))
     }
-    lyr <- .image_tile_lyr(channels, nms, rgb)
-    is_aff <- inherits(image, "giottoAffineImage")
+    # into the raster's own frame
+    to_raster <- function(v) {
+        if (inherits(image, "giottoAffineImage")) {
+            affine(v, affine(image), inv = TRUE)
+        } else {
+            v
+        }
+    }
 
     if (!is.null(polygons)) {
         if (inherits(polygons, "SpatVector")) {
@@ -146,9 +249,7 @@ imageTilePlan <- function(image, polygons = NULL, centers = NULL, tile_um,
         }
         checkmate::assert_class(polygons, "giottoPolygon")
         ids <- polygons[]$poly_ID
-        pr <- if (is_aff) affine(polygons, image@affine, inv = TRUE)[] else
-            polygons[]
-        pr <- pr[, "poly_ID"]
+        pr <- to_raster(polygons)[][, "poly_ID"]
         pr$.idx <- seq_along(ids)
         xy <- terra::crds(terra::centroids(pr))
     } else {
@@ -156,51 +257,19 @@ imageTilePlan <- function(image, polygons = NULL, centers = NULL, tile_um,
         checkmate::assert_matrix(centers, mode = "numeric", ncols = 2L)
         ids <- rownames(centers) %null% as.character(seq_len(nrow(centers)))
         pr <- NULL
-        xy <- centers
-        if (is_aff) {
-            inv <- solve(image@affine$affine)
-            xy <- t(inv %*% rbind(t(centers), 1))[, 1:2, drop = FALSE]
-        }
+        xy <- terra::crds(to_raster(terra::vect(unname(centers))))
     }
 
     plan <- tilework::pointTilePlan(input = "spatial", output = "pixel",
         coords = unname(as.matrix(xy[, 1:2, drop = FALSE])),
         width = tile_px, height = tile_px)
-    plan$rast_dims <- dim(r)[1:2]
-    plan$extent <- terra::ext(r)
 
-    structure(list(plan = plan, raster = r, lyr = lyr, channels = nms[lyr],
-        ids = ids, polygons = pr, um_per_px = um_per_px, tile_px = tile_px,
-        rgb = rgb, fill = fill %null% (if (rgb) 255L else NA),
-        value_range = value_range),
-        class = "imageTilePlan")
-}
-
-# layer indices to read
-.image_tile_lyr <- function(channels, nms, rgb) {
-    if (is.null(channels)) {
-        if (!rgb) return(seq_along(nms))
-        return(if (length(nms) >= 3L) 1:3 else rep(1L, 3L))
-    }
-    idx <- if (is.numeric(channels)) as.integer(channels) else
-        match(channels, nms)
-    bad <- is.na(idx) | idx < 1L | idx > length(nms)
-    if (any(bad)) {
-        stop("[imageTilePlan] channels not in the image: ",
-            toString(channels[bad]), ". It has: ", toString(nms),
-            call. = FALSE)
-    }
-    idx
-}
-
-#' @export
-print.imageTilePlan <- function(x, ...) {
-    cat(sprintf("<imageTilePlan> %d tiles of %d px (%.4g units per px)%s\n",
-        length(x$ids), x$tile_px, x$um_per_px,
-        if (is.null(x$polygons)) "" else ", with polygon masks"))
-    cat("channels:", toString(x$channels), if (x$rgb) "(RGB)", "\n")
-    invisible(x)
-}
+    methods::new("imageTilePlan", plan = plan, raster = r,
+        lyr = as.integer(lyr), channels = nms[lyr], ids = as.character(ids),
+        polygons = pr, um_per_px = um_per_px, tile_px = tile_px, rgb = rgb,
+        fill = fill %null% (if (rgb) 255L else NA),
+        value_range = value_range)
+})
 
 #' @rdname imageTilePlan
 #' @param x an `imageTilePlan`
@@ -219,42 +288,25 @@ print.imageTilePlan <- function(x, ...) {
 #' @returns `imageTileApply()`: list of `FUN`'s results, one per batch, in
 #'   block order
 #' @export
-imageTileApply <- function(x, FUN, batch_size = 64L, block = 2048L,
-        parallel = FALSE) {
-    package_check("tilework", repository = "github:drieslab/tilework")
-    checkmate::assert_class(x, "imageTilePlan")
-    checkmate::assert_function(FUN)
+setMethod("imageTileApply", signature("imageTilePlan", "function"),
+    function(x, FUN, batch_size = 64L, block = 2048L, parallel = FALSE,
+        ...) {
+    .tilework_check()
     checkmate::assert_int(batch_size, lower = 1L)
     checkmate::assert_int(block, lower = 1L)
     checkmate::assert_flag(parallel)
-    r <- x$raster
-    tg <- tilework::blockGroup(x$plan, block = block, raster = r)
-    if (length(tg@groups) == 0L) return(list())
-
-    # the raster is reopened from its file in each worker; in-memory data
-    # (and the polygons) travel as packed terra objects
-    rx <- if (all(nzchar(terra::sources(r)))) r else .tile_token(r)
-    fill <- x$fill
-    rgb <- x$rgb
-    vr <- x$value_range %null% c(0, 255)
-    prep <- function(tiles) .tile_rgb(tiles, vr, fill, rgb)
-    a <- list(rx, tiles = tg, merge_read = TRUE, batch_size = batch_size,
-        get_params_x = list(lyr = x$lyr, fill = if (rgb) NA else fill),
-        simplify = TRUE)
-    if (!parallel) a$parallel_params <- list(method = "sequential")
-    if (is.null(x$polygons)) {
-        a$FUN <- function(tiles, .I) FUN(.I, prep(tiles), NULL)
-    } else {
-        a$y <- .tile_token(x$polygons)
-        a$get_params_y <- list(field = ".idx", background = 0L)
-        # labels hold polygon indices; the first dimension is the tile, so
-        # `.I` recycles per tile
-        a$FUN <- function(tiles, labels, .I) {
-            FUN(.I, prep(tiles), labels == .I)
-        }
-    }
-    do.call(tilework::tileApply, a)
-}
+    vr <- x@value_range %null% c(0, 255)
+    rgb <- x@rgb
+    fill <- x@fill
+    # RGB tiles read NA outside the image and get the fill after rescaling
+    tilework::pointTileApply(x@raster, x@plan,
+        FUN = function(tiles, masks, i) {
+            FUN(i, .tile_rgb(tiles, vr, fill, rgb), masks)
+        },
+        y = x@polygons, field = ".idx", lyr = x@lyr,
+        fill = if (rgb) NA else fill, batch_size = batch_size, block = block,
+        parallel_params = if (parallel) list() else list(method = "sequential"))
+})
 
 # RGB tiles as 0-255 integers: `value_range` mapped to 0-255 (values outside
 # clipped), NA pixels inside the image set to `fill`
@@ -274,8 +326,10 @@ imageTileApply <- function(x, FUN, batch_size = 64L, block = 2048L,
     tiles
 }
 
-# a terra object as a tilework token, packed so it can travel to workers
-.tile_token <- function(x) {
-    methods::new(methods::getClass("token", where = asNamespace("tilework")),
-        data = terra::wrap(x))
+.tilework_check <- function() {
+    package_check("tilework", repository = "github:drieslab/tilework")
+    if (utils::packageVersion("tilework") < "1.0.0.9006") {
+        stop("[image tiles] needs tilework >= 1.0.0.9006: ",
+            "remotes::install_github(\"drieslab/tilework\")", call. = FALSE)
+    }
 }

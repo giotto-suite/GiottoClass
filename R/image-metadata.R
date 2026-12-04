@@ -54,18 +54,6 @@ NULL
 
 #' @rdname imageMetadata
 #' @export
-setGeneric("imageMetadata", function(x, ...) {
-    standardGeneric("imageMetadata")
-})
-
-#' @rdname imageMetadata
-#' @export
-setGeneric("imageMetadata<-", function(x, ..., value) {
-    standardGeneric("imageMetadata<-")
-})
-
-#' @rdname imageMetadata
-#' @export
 setMethod("imageMetadata", signature("giottoLargeImage"), function(x, ...) {
     md <- .image_metadata_slot(x)
     nm <- names(x@raster_object)
@@ -118,6 +106,43 @@ setMethod("imageMetadata<-", signature("giottoLargeImage"),
     }
 )
 
+# imageFile ####
+
+#' @title Image file
+#' @name imageFile
+#' @description
+#' The file a `giottoLargeImage` was read from, which [reconnect()] and
+#' [imageLevels()] use. Set it when the raster is replaced by one read from
+#' another file.
+#' @param x a `giottoLargeImage`
+#' @param value character. path of the file
+#' @param ... additional params to pass
+#' @returns The getter: the path, or `NULL` for an image not read from a
+#'   file. The setter: `x`.
+#' @examples
+#' f <- tempfile(fileext = ".tif")
+#' terra::writeRaster(terra::rast(nrows = 5, ncols = 5, vals = 1:25), f)
+#' img <- createGiottoLargeImage(f, verbose = FALSE)
+#' imageFile(img)
+NULL
+
+#' @rdname imageFile
+#' @export
+setMethod("imageFile", signature("giottoLargeImage"), function(x, ...) {
+    x@file_path
+})
+
+#' @rdname imageFile
+#' @export
+setMethod("imageFile<-", signature("giottoLargeImage"),
+    function(x, ..., value) {
+        if (!is.null(value)) checkmate::assert_string(value)
+        x@file_path <- value
+        x
+    }
+)
+
+
 # imageValueRange ####
 
 #' @title Value range of an image
@@ -140,22 +165,22 @@ setMethod("imageMetadata<-", signature("giottoLargeImage"),
 #'    large images, a sample).
 #' @param x a `giottoLargeImage` or `SpatRaster`
 #' @param ... additional params to pass
-#' @returns numeric `c(min, max)`
+#' @returns numeric `c(min, max)` with attribute `"integer"`: whether the
+#'   pixels hold integers (an integer file type or integer values; for a set
+#'   `value_range`, whether its ends are whole numbers).
 #' @seealso [imageMetadata()]
 #' @examples
 #' r <- terra::rast(nrows = 10, ncols = 10, vals = sample(0:200, 100, TRUE))
 #' imageValueRange(r)
 #' imageValueRange(r / 200)
-#' @export
-setGeneric("imageValueRange", function(x, ...) {
-    standardGeneric("imageValueRange")
-})
-
 #' @rdname imageValueRange
 #' @export
 setMethod("imageValueRange", signature("giottoLargeImage"), function(x, ...) {
     vr <- .image_metadata_slot(x)$value_range
-    if (!is.null(vr)) return(vr)
+    if (!is.null(vr)) {
+        return(structure(vr, integer = all(vr == round(vr)) &&
+            !isTRUE(x@is_int == FALSE)))
+    }
     mm <- c(x@min_intensity, x@max_intensity)
     is_int <- x@is_int
     if (length(mm) != 2L || anyNA(mm) || !length(is_int) || is.na(is_int)) {
@@ -181,7 +206,7 @@ setMethod("imageValueRange", signature("SpatRaster"), function(x, ...) {
 .raster_value_range <- function(r, minmax = NULL, is_int = NULL) {
     dt <- unique(terra::datatype(r))
     if (length(dt) == 1L && dt %in% names(.int_type_range)) {
-        return(.int_type_range[[dt]])
+        return(structure(.int_type_range[[dt]], integer = TRUE))
     }
     if (is.null(minmax) || is.null(is_int)) {
         sv <- .spatraster_sample_values(r)
@@ -189,14 +214,18 @@ setMethod("imageValueRange", signature("SpatRaster"), function(x, ...) {
         is_int <- .spatraster_is_int(r, sv)
     }
     minmax <- as.numeric(minmax)
-    if (isTRUE(is_int) && minmax[[1L]] >= 0) {
+    is_int <- isTRUE(is_int)
+    out <- minmax
+    if (is_int && minmax[[1L]] >= 0) {
         bits <- c(8, 16, 32)
         b <- bits[which(2^bits - 1 >= minmax[[2L]])[1L]]
-        if (!is.na(b)) return(c(0, 2^b - 1))
+        if (!is.na(b)) out <- c(0, 2^b - 1)
+    } else if (minmax[[1L]] >= 0 && minmax[[2L]] <= 1) {
+        out <- c(0, 1)
+    } else if (minmax[[2L]] <= minmax[[1L]]) {
+        out <- c(minmax[[1L]], minmax[[1L]] + 1)
     }
-    if (minmax[[1L]] >= 0 && minmax[[2L]] <= 1) return(c(0, 1))
-    if (minmax[[2L]] <= minmax[[1L]]) return(c(minmax[[1L]], minmax[[1L]] + 1))
-    minmax
+    structure(out, integer = is_int)
 }
 
 .check_value_range <- function(x, fn) {
@@ -255,9 +284,6 @@ setMethod("imageValueRange", signature("SpatRaster"), function(x, ...) {
 #' r <- terra::rast(nrows = 1024, ncols = 1024, vals = runif(1024^2))
 #' terra::writeRaster(r, f, filetype = "COG", gdal = "OVERVIEWS=AUTO")
 #' imageLevels(f)
-#' @export
-setGeneric("imageLevels", function(x, ...) standardGeneric("imageLevels"))
-
 #' @rdname imageLevels
 #' @export
 setMethod("imageLevels", signature("character"), function(x, ...) {

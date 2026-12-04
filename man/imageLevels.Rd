@@ -2,12 +2,9 @@
 % Please edit documentation in R/image-metadata.R
 \name{imageLevels}
 \alias{imageLevels}
-\alias{imageLevels,character-method}
 \alias{imageLevels,giottoLargeImage-method}
 \title{Pyramid levels of an image}
 \usage{
-imageLevels(x, ...)
-
 \S4method{imageLevels}{character}(x, ...)
 
 \S4method{imageLevels}{giottoLargeImage}(x, ...)

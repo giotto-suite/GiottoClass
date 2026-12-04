@@ -2,12 +2,9 @@
 % Please edit documentation in R/image-metadata.R
 \name{imageValueRange}
 \alias{imageValueRange}
-\alias{imageValueRange,giottoLargeImage-method}
 \alias{imageValueRange,SpatRaster-method}
 \title{Value range of an image}
 \usage{
-imageValueRange(x, ...)
-
 \S4method{imageValueRange}{giottoLargeImage}(x, ...)
 
 \S4method{imageValueRange}{SpatRaster}(x, ...)
@@ -18,7 +15,9 @@ imageValueRange(x, ...)
 \item{...}{additional params to pass}
 }
 \value{
-numeric \code{c(min, max)}
+numeric \code{c(min, max)} with attribute \code{"integer"}: whether the
+pixels hold integers (an integer file type or integer values; for a set
+\code{value_range}, whether its ends are whole numbers).
 }
 \description{
 The range of values an image's pixels can take: what black and white (or
