@@ -88,8 +88,8 @@ one child that owns it.
 - A multi whose children live in different projects keeps per-child writes in each
   child's vault. Bringing a multi into one project is a separate decision; children
   shared between multis complicate it.
-- The `.gm_assert_no_participation_expansion()` check, and `initialize(mg)`'s
-  rebuild of `@id_map`, need a test with a new spatial unit added this way.
+- A new spatial unit written this way also enters `@mapping`, as a new child's
+  handles do (adr/0010), or it cannot be read through the multi.
 
 ## Alternatives considered
 
