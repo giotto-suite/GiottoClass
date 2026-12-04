@@ -3931,6 +3931,13 @@ spatValues <- function(gobject,
     }
 
     for (data in nextcheck) {
+        if (!is.null(vals)) break
+        # the contents level rules a slot out without fetching anything --
+        # on a multi, without assembling a joint matrix (adr/0011)
+        if (!.sv_contents_may_hold(gobject, data, feats, scoped,
+            spat_unit, feat_type)) {
+            next
+        }
         vals <- switch(data,
             "cell expression" = err_handler(check_expr(vals), data),
             "cell metadata" = err_handler(check_cellmeta(vals), data),
@@ -4137,6 +4144,45 @@ svkey <- function(feats,
 # `slot` -> the label `spatValues()` uses for that check. Refuses a `slot`
 # that contradicts a name param, since the two would scope to different
 # places and one would silently win.
+# The slot each spatValues() search location reads.
+.SV_SLOTS <- c(
+    "cell expression" = "expression",
+    "cell metadata" = "cell_metadata",
+    "spatial locations" = "spatial_locs",
+    "spatial enrichment" = "spatial_enrichment",
+    "dimension reduction" = "dimension_reduction",
+    "polygon info" = "spatial_info"
+)
+
+# Can any of the slot's subobjects for this spat_unit / feat_type hold
+# `feats`? Read from objManifest()'s contents level: feature IDs for
+# expression, column names otherwise. FALSE only when no record could match,
+# so the search goes on exactly as if the slot had been fetched; a record
+# whose names would need a store query, or a walk that fails, never rules
+# the slot out.
+.sv_contents_may_hold <- function(gobject, location, feats, scoped,
+    spat_unit, feat_type) {
+    sn <- .SV_SLOTS[[location]]
+    recs <- tryCatch(.manifest_records(gobject, slots = sn,
+        detail = "contents", wenv = .manifest_wenv(), tags = FALSE,
+        filters = list(spat_unit = spat_unit, feat_type = feat_type)),
+        error = function(e) NULL)
+    if (is.null(recs)) return(TRUE)
+    recs <- Filter(function(r) {
+        k <- r$keys
+        su <- k$spat_unit %||% if (sn == "spatial_info") k$name
+        (is.null(su) || identical(su, spat_unit)) &&
+            (is.null(k$feat_type) || identical(k$feat_type, feat_type))
+    }, recs)
+    for (r in recs) {
+        if (length(r$unread) > 0L) return(TRUE)
+        vocab <- if (sn == "expression") r$feat_ids else r$columns
+        hit <- feats %in% vocab
+        if (if (scoped) any(hit) else all(hit)) return(TRUE)
+    }
+    FALSE
+}
+
 .sv_resolve_slot <- function(slot, ...) {
     if (is.null(slot)) {
         return(NULL)

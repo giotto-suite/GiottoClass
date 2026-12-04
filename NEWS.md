@@ -33,6 +33,9 @@
   what its getters return, and `list_spatial_networks()` lists its joint and
   per-sample networks instead of refusing.
 - `manifestDiff()` compares fingerprints only between two full manifests.
+- `spatValues()` skips a slot whose names cannot hold the requested values
+  without fetching it, so a search on a `giottoMulti` no longer assembles its
+  joint expression to look for a metadata column.
 
 # GiottoClass 0.8.6
 

@@ -164,3 +164,22 @@ test_that("a full manifest of a multi fingerprints assemblable records", {
     d <- manifestDiff(before, objManifest(mg2))
     expect_match(d$summary, "spatial locations raw modified")
 })
+
+test_that("spatValues rules slots out from the contents level", {
+    mg <- createGiottoMulti(list(a = g, b = g))
+    # a metadata column is in no expression record, so the joint matrix is
+    # never assembled to look for it
+    expect_false(.sv_contents_may_hold(mg, "cell expression", "leiden_clus",
+        FALSE, "cell", "rna"))
+    expect_true(.sv_contents_may_hold(mg, "cell metadata", "leiden_clus",
+        FALSE, "cell", "rna"))
+    expect_true(.sv_contents_may_hold(mg, "cell expression", "Gfap",
+        FALSE, "cell", "rna"))
+    # a scoped search takes any match, an unscoped one needs every name
+    expect_false(.sv_contents_may_hold(g, "cell expression",
+        c("Gfap", "nope"), FALSE, "cell", "rna"))
+    expect_true(.sv_contents_may_hold(g, "cell expression",
+        c("Gfap", "nope"), TRUE, "cell", "rna"))
+    vals <- spatValues(mg, feats = "leiden_clus", verbose = FALSE)
+    expect_identical(nrow(vals), 1248L)
+})
