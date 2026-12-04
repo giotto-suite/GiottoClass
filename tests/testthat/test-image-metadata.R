@@ -73,6 +73,7 @@ test_that("a plain image has empty metadata and needs no python", {
     img <- createGiottoLargeImage(f, verbose = FALSE)
     md <- imageMetadata(img)
     expect_null(md$um_per_px)
+    expect_named(md, c("um_per_px", "channels", "level", "history"))
     expect_equal(md$channels, data.frame(name = names(img)))
 })
 
