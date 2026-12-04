@@ -103,6 +103,9 @@ record's *References*. 0006 onward carry them.
 | [0008](0008-multi-reads-go-through-the-multi.md) | A `giottoMulti` is read through its own getters; `sample::name` is `samples =` on every one | Proposed | 2026-12-03 |
 | [0009](0009-per-sample-spatial-writes-take-sample.md) | Per-sample spatial content is written through the multi with `sample =` | Proposed | 2026-12-03 |
 | [0010](0010-multi-mapping-is-the-only-federation-path.md) | `@mapping` is the only way content federates; joins are recorded per feature type | Proposed | 2026-12-03 |
+| [0011](0011-one-keys-walk-enumerates-an-object.md) | One keys walk enumerates an object's content; `list_*()` retire into `objManifest()` | Proposed | 2026-12-03 |
+| [0012](0012-getgiotto-resolves-identity-only-keys.md) | `getGiotto()` resolves a key to one subobject through the typed getters; keys are identity only | Proposed | 2026-12-03 |
+| [0013](0013-verbs-take-key.md) | The analysis verbs' object-level methods take `key =`; slot-specific copies of a verb retire | Proposed | 2026-12-03 |
 
 ## Backfill candidates
 

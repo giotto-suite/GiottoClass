@@ -1,0 +1,86 @@
+# 0012. `getGiotto()` resolves a key to one subobject through the typed getters; keys are identity only
+
+- **Status:** Proposed
+- **Date:** 2026-12-03
+- **Supersedes:** —
+- **Superseded by:** —
+
+## Context
+
+`setGiotto()` places any subobject by its own tags; there is no read counterpart,
+so code that fetches "whatever this record is" needs a branch per slot.
+`as.list(<giotto>, slots, spat_unit, feat_type, name)` already filters subobjects
+by tag, but returns a list.
+
+Subobject names collide across slots that mean different things: `raw` is both
+an expression matrix and a spatial locations set, and `pca` names a reduction
+under each feature type. `spatValues()` resolves value names by searching
+expression first, an order kept deliberately (2026-09-30) because values sharing
+a name across slots is common.
+
+Two keys exist. `svkey` references values and returns a data.table through
+`spatValues()`; its fields are locations, and `view`, `space` and `samples` are
+arguments of the `spatValues()` call, applied to every key. GiottoLens writes
+item keys as `@slot/feat_type/name/method/item`.
+
+During this design, keys first carried `view`, `space` and `samples` as part of
+the address, with a precedence rule for a setting given both in a key and on the
+call. That was reversed the same day: views and spaces are named recipes applied
+at read time (adr/0006), and keeping them out of keys drops the precedence rule
+and keeps one subobject to one key.
+
+## Decision
+
+- `getGiotto(gobject, slot, spat_unit, feat_type, name, ..., key, view, space,
+  samples)` runs the keys walk (adr/0011), fills `spat_unit` / `feat_type` from
+  the object's defaults, keeps the matching records and, with **one** match,
+  fetches it **through that slot's typed getter**. No match errors, listing what
+  exists; **more than one errors**, listing the candidates and the key that
+  separates them. One item across a multi's samples is one match.
+- `view`, `space` and `samples` are read-time settings passed to the typed getter.
+  `name` accepts the `sample::name` shorthand, parsed into `samples =` before
+  resolution (adr/0008).
+- `gkey()` builds a subobject key: `slot` plus a manifest record's keys. It is a
+  small S4 class like `svkey`, with `as.list()` for JSON. A key is **identity
+  only**: it carries no `view`, `space` or `samples`, and refuses a name
+  containing `::`.
+- The string form is the GiottoLens item key without its last part,
+  `@slot/feat_type/name/method`; with the part it stays a value key.
+- `svkey` is unchanged; an `svkey` is a `gkey` plus `feats`.
+
+## Consequences
+
+- Narrowing, `sample::` namespacing, assembly and store handling stay in the
+  typed getters, so `getGiotto()` cannot drift from them. Its test is a round
+  trip of every manifest record through both.
+- Development code passes `slot` and `name`; interactive code that names
+  something ambiguous is told which key to add.
+- A consumer that must remember how something was read, such as a workflow input,
+  stores the key and its read settings side by side. One `spatValues()` call
+  cannot read a feature in two frames; two calls joined on `cell_ID` can.
+- The five-part GiottoLens key needs no new fields.
+
+## Alternatives considered
+
+- **A priority order across slots, as in `spatValues()`** — subobject collisions
+  are between different kinds of object, so the first match would quietly be the
+  wrong kind.
+- **`getGiotto()` reading slots itself** — duplicates the getters' narrowing and
+  assembly, and drifts from them.
+- **`view`, `space` and `samples` in the key** — adopted and reversed during this
+  design: it needs a precedence rule, breaks one key per subobject, and does not
+  fit the five-part string form.
+- **`sample::name` as the identity of a per-sample record** — the shorthand
+  narrows a read; as identity it would name a child's own content, which adr/0008
+  keeps unreachable.
+- **Overloading `svkey` to return subobjects** — two return types for one class.
+
+## References
+
+- `R/methods-setGiotto.R` (`setGiotto()`), `R/methods-extract.R`
+  (`as.list(<giotto>)`), `R/slot_accessors.R` (`spatValues()`, `svkey()`),
+  `R/classes-utils.R` (the `svkey` class). Code pointers to this record go at
+  `getGiotto()` and `gkey()`.
+- GiottoLens `R/catalog.R`: `.item_key()`, `.parse_item_key()`.
+- `vignettes/articles/design_introspection.Rmd`: resolution and the key's fields.
+- adr/0006, adr/0008, adr/0011.
