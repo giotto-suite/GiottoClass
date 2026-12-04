@@ -4,7 +4,7 @@
 \alias{.create_terra_spatraster}
 \title{Load image as a terra spatRaster object}
 \usage{
-.create_terra_spatraster(image_path, page = 1L)
+.create_terra_spatraster(image_path, page = 1L, level = NULL)
 }
 \arguments{
 \item{image_path}{existing full filepath to image to be loaded as a terra

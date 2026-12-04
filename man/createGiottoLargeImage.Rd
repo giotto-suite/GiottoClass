@@ -18,7 +18,9 @@ createGiottoLargeImage(
   ymax_bound = NULL,
   ymin_bound = NULL,
   scale_factor = 1,
-  verbose = TRUE
+  verbose = TRUE,
+  level = 0L,
+  metadata = NULL
 )
 }
 \arguments{
@@ -49,6 +51,15 @@ values for image spatial placement}
 coordinates}
 
 \item{verbose}{be verbose}
+
+\item{level}{integer. Pyramid level to read from an image file with
+overviews: 0 (default) is full resolution. See \code{\link[=imageLevels]{imageLevels()}}. A coarser
+level reads fewer pixels, for example for a model trained at lower
+resolution.}
+
+\item{metadata}{list of image metadata, see \code{\link[=imageMetadata]{imageMetadata()}}. Fields
+given here take priority over what is read from the file's OME-XML
+(physical pixel size and channel table).}
 }
 \value{
 a giottoLargeImage object

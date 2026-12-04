@@ -74,6 +74,8 @@ giottoImage <- setClass(
 #' @slot is_int values are integers
 #' @slot file_path file path to the image if given
 #' @slot OS_platform Operating System to run Giotto analysis on
+#' @slot metadata list. Physical pixel size, channel table, pyramid level and
+#' processing history; see [imageMetadata()]
 #' @returns giottoLargeImage
 #' @examples
 #' giottoLargeImage()
@@ -96,7 +98,8 @@ giottoLargeImage <- setClass(
         colors = "character", # NEW
         is_int = "ANY",
         file_path = "ANY",
-        OS_platform = "ANY"
+        OS_platform = "ANY",
+        metadata = "list"
     ),
     prototype = list(
         name = NULL,
@@ -111,7 +114,8 @@ giottoLargeImage <- setClass(
         colors = grDevices::grey.colors(n = 256, start = 0, end = 1, gamma = 1),
         is_int = NULL,
         file_path = NULL,
-        OS_platform = NULL
+        OS_platform = NULL,
+        metadata = list()
     )
 )
 
@@ -163,6 +167,11 @@ setClass(
                 x@max_intensity,
                 return_max = TRUE
             )
+        }
+
+        # 0.8.x adds the metadata slot (see imageMetadata())
+        if (is.null(attr(x, "metadata"))) {
+            attr(x, "metadata") <- list()
         }
 
         # 0.1.x release adds giottoImageStack

@@ -132,6 +132,12 @@ setMethod("names", signature(x = "giottoLargeImage"), function(x) names(x[]))
 #' @rdname names
 setMethod("names<-", signature(x = "giottoLargeImage"), function(x, value) {
     names(x[]) <- value
+    # keep the stored channel table (used by reconnect()) in step
+    md <- .image_metadata_slot(x)
+    if (!is.null(md$channels) && nrow(md$channels) == length(value)) {
+        md$channels$name <- names(x[])
+        attr(x, "metadata") <- md
+    }
     x
 })
 #' @rdname names

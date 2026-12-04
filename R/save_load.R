@@ -167,6 +167,12 @@ saveGiotto <- function(
                 # update filepath
                 filename <- file.path(image_dir, paste0(image, "_spatRaster"))
                 img@file_path <- filename
+                # the written file holds the pixels as read: its level 0
+                md <- .image_metadata_slot(img)
+                if (!is.null(md$level)) {
+                    md$level <- 0L
+                    attr(img, "metadata") <- md
+                }
 
                 # save raster
                 terra::writeRaster(

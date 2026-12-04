@@ -46,6 +46,9 @@ image}
 \item{\code{file_path}}{file path to the image if given}
 
 \item{\code{OS_platform}}{Operating System to run Giotto analysis on}
+
+\item{\code{metadata}}{list. Physical pixel size, channel table, pyramid level and
+processing history; see \code{\link[=imageMetadata]{imageMetadata()}}}
 }}
 
 \examples{

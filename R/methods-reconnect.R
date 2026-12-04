@@ -55,8 +55,16 @@ setMethod("reconnect", signature("giottoLargeImage"), function(x, path = NULL, .
     path <- path %null% slot(x, "file_path")
     .image_path_checks(path)
 
-    # replace old raster objects and inherit tracked extents
-    raster_object <- .create_terra_spatraster(image_path = path)
+    # replace old raster objects and inherit tracked extents. The same file
+    # is reopened at the level it was read from, with its layer names.
+    md <- .image_metadata_slot(x)
+    level <- if (same_file) md$level else NULL
+    raster_object <- .create_terra_spatraster(image_path = path,
+        level = level)
+    nm <- md$channels$name
+    if (same_file && length(nm) == terra::nlyr(raster_object)) {
+        names(raster_object) <- nm
+    }
     slot(x, "raster_object") <- raster_object
     ext(slot(x, "raster_object")) <- slot(x, "extent")
 

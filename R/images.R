@@ -683,11 +683,21 @@ reconnect_giottoImage_MG <- function(
 #' Only consulted for formats that need the JPEG-2000 VRT route.
 #' @keywords internal
 #' @returns spatRaster object
-.create_terra_spatraster <- function(image_path, page = 1L) {
+.create_terra_spatraster <- function(image_path, page = 1L, level = NULL) {
+    # `level` > 0 opens that overview (GDAL OVERVIEW_LEVEL is 0-based from
+    # the first overview); 0 or NULL is full resolution
+    opts <- if (!is.null(level) && level > 0L) {
+        sprintf("OVERVIEW_LEVEL=%d", as.integer(level) - 1L)
+    }
+    .rast <- function(x) {
+        args <- list(x = x, noflip = TRUE)
+        if (!is.null(opts)) args$opts <- opts
+        do.call(terra::rast, args)
+    }
     # 1. formats GDAL reads directly: plain tif, Deflate, LZW, and any
     #    OME-TIFF whose codec libtiff knows about.
     raster_object <- suppressWarnings(
-        try(terra::rast(x = image_path, noflip = TRUE), silent = TRUE)
+        try(.rast(image_path), silent = TRUE)
     )
     if (!inherits(raster_object, "try-error")) {
         return(raster_object)
@@ -708,7 +718,7 @@ reconnect_giottoImage_MG <- function(
         )
         if (!inherits(vrt, "try-error") && !is.null(vrt)) {
             vrt_object <- suppressWarnings(
-                try(terra::rast(x = vrt, noflip = TRUE), silent = TRUE)
+                try(.rast(vrt), silent = TRUE)
             )
             if (!inherits(vrt_object, "try-error")) {
                 vmsg(.is_debug = TRUE, "tif read through JPEG-2000 VRT")

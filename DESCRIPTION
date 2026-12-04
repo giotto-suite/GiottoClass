@@ -48,6 +48,7 @@ Suggests:
     deldir (>= 1.0.6),
     digest,
     exactextractr,
+    future,
     GiottoData (>= 0.3.6),
     GiottoDisk (>= 0.0.0.7),
     HDF5Array (>= 1.18.1),
@@ -73,11 +74,13 @@ Suggests:
     SpatialExperiment,
     stars,
     STexampleData,
+    tilework (>= 1.0.0.9004),
     SummarizedExperiment,
     testthat (>= 3.0.0),
     qs2,
     xml2
-Remotes: giotto-suite/GiottoUtils@dev
+Remotes: giotto-suite/GiottoUtils@dev,
+    drieslab/tilework@dev
 Config/testthat/edition: 3
 Collate: 
     'classes-virtuals.R'
@@ -116,6 +119,8 @@ Collate:
     'globals.R'
     'gmulti.R'
     'gstop.R'
+    'image-tiles.R'
+    'image-metadata.R'
     'images.R'
     'instructions.R'
     'interoperability.R'

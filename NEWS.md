@@ -83,6 +83,32 @@
   `objHistory()` lists them and `saveGiotto()` keeps them.
 - reticulate moves to Suggests. Requires GiottoUtils 0.2.11.
 
+## new
+- Image building blocks for analysing pixels in the object's frame:
+  `pixelSize()` gives an image's pixel size in the object's units along x
+  and y (for a `giottoAffineImage`, from the scale of its transform, using
+  the decomposition `affine()` objects already store); `imageTilePlan()`
+  plans square tiles of a `giottoLargeImage` or `giottoAffineImage` centred
+  on polygons or points, and `imageTileApply()` cuts them (with polygon
+  masks) in batches, reading the image once per block of nearby tiles.
+  Affine images are read through their transform, without resampling. The
+  tiling and the batched window reads are tilework's (`pointTilePlan()`,
+  `blockGroup()`, `tileApply(merge_read = TRUE)`); `imageTileApply(parallel
+  = TRUE)` runs blocks on tilework's parallel backend. tilework
+  (>= 1.0.0.9004) is suggested.
+- Image metadata: a `giottoLargeImage` now keeps its physical pixel size
+  (micrometres, independent of the coordinate frame), a channel table (one
+  row per layer, `name` plus file columns such as `Fluor` or
+  `ExposureTime`), the pyramid level it was read from and the processing
+  history of its pixels. Get and set it with `imageMetadata()`.
+  `createGiottoLargeImage()` fills it from OME-XML when the file has it (and
+  names layers after the OME channels when terra gave them generic names;
+  repeated names, such as a DAPI per cycle, are made unique and the file's
+  name kept as `ome_name`),
+  and gains `metadata =` and `level =`: read a coarser pyramid level, listed
+  by `imageLevels()`. `reconnect()` reopens an image at its level and with
+  its layer names. Objects saved before this load with empty metadata.
+
 ## breaking changes
 
 - `gefToGiotto()` is removed: Giotto's `importStereoSeq()` reads Stereo-seq
