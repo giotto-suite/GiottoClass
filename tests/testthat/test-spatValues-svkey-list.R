@@ -119,3 +119,36 @@ test_that("svkey takes and forwards spat_enr_name", {
     ))
     expect_named(got, c("cell_ID", "Neurons", "1"))
 })
+
+test_that("a single svkey is a template the call refines", {
+    g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+    k <- svkey(feats = "Gfap", expression_values = "raw")
+    plain <- function(...) spatValues(g, feats = "Gfap", verbose = FALSE, ...)
+    expect_identical(spatValues(g, svkey = k, verbose = FALSE),
+        plain(expression_values = "raw"))
+    # a param beside the key wins
+    expect_identical(spatValues(g, svkey = k, expression_values = "normalized",
+        verbose = FALSE), plain(expression_values = "normalized"))
+    # a location in another slot replaces the key's location
+    m <- spatValues(g, svkey = k, feats = "leiden_clus", slot = "cell_metadata",
+        verbose = FALSE)
+    expect_named(m, c("cell_ID", "leiden_clus"))
+})
+
+test_that("view, space and samples reach a single svkey as they reach a list", {
+    g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+    mg <- createGiottoMulti(list(a = g, b = g))
+    k <- svkey(feats = "leiden_clus")
+    one <- spatValues(mg, svkey = k, samples = "a", verbose = FALSE)
+    expect_true(all(startsWith(one$cell_ID, "a::")))
+    expect_identical(one, spatValues(mg, svkey = list(k), samples = "a",
+        verbose = FALSE))
+})
+
+test_that("params beside a list of svkeys refine every key", {
+    g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+    keys <- list(r = svkey(feats = "Gfap", expression_values = "raw"),
+        m = svkey(feats = "leiden_clus"))
+    out <- spatValues(g, svkey = keys, spat_unit = "cell", verbose = FALSE)
+    expect_named(out, c("cell_ID", "Gfap", "leiden_clus"))
+})

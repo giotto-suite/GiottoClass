@@ -3487,10 +3487,12 @@ setMethod("setGiottoImage", signature("giotto"), function(gobject,
 #' `"dimension_reduction"` and `"spatial_info"` (polygon info), which scope to
 #' that slot while leaving its item at the default. A `slot` that contradicts
 #' a name param is an error.
-#' @param svkey a `svkey`, or a list of them. A single `svkey` is syntactic
-#' sugar for `svkey@get(gobject)`, and other params are ignored. A list pulls
-#' each key and joins the results on `cell_ID` (see details); `view`, `space`
-#' and `samples` apply to every key, and the other params are ignored.
+#' @param svkey a `svkey`, or a list of them. A list pulls each key and joins
+#' the results on `cell_ID` (see details). Params given beside a key take
+#' precedence over its own, so a key works as a template the call refines; a
+#' location in another slot than the key's replaces the key's location.
+#' `view`, `space` and `samples`, which a key does not carry, apply to every
+#' key.
 #' @param samples character. (giottoMulti only) optional vector of sample
 #' names to narrow the joint output to. Joint slots (`@expression`,
 #' `@cell_metadata`) honor this directly; per-child-only slots (spatial
@@ -3580,13 +3582,38 @@ spatValues <- function(gobject,
     # Sample identity is surfaced as a `list_ID` column at the bottom.
     checkmate::assert_class(gobject, "gAny")
     if (!is.null(svkey)) {
-        if (!inherits(svkey, "svkey")) {
-            return(.sv_key_list(gobject, svkey,
+        # A key is a template the call refines: what the call gives beside it
+        # wins, and view / space / samples, which a key never carries, are
+        # settings of this read (adr/0012).
+        over <- list(feats = if (!missing(feats)) feats,
+            spat_unit = spat_unit, feat_type = feat_type,
+            expression_values = expression_values,
+            spat_loc_name = spat_loc_name, spat_enr_name = spat_enr_name,
+            poly_info = poly_info,
+            dim_reduction_to_use = dim_reduction_to_use,
+            dim_reduction_name = dim_reduction_name, slot = slot,
+            verbose = verbose)
+        over <- over[!vapply(over, is.null, logical(1L))]
+        single <- inherits(svkey, "svkey")
+        keys <- lapply(if (single) list(svkey) else svkey, .sv_key_over,
+            over = over)
+        if (!single) names(keys) <- names(svkey)
+        if (single) {
+            k <- keys[[1L]]
+            return(spatValues(gobject, feats = k@feats,
+                spat_unit = k@spat_unit, feat_type = k@feat_type,
+                expression_values = k@expression_values,
+                spat_loc_name = k@spat_loc_name,
+                spat_enr_name = k@spat_enr_name, poly_info = k@poly_info,
+                dim_reduction_to_use = k@dim_reduction_to_use,
+                dim_reduction_name = k@dim_reduction_name, slot = k@slot,
                 view = view, space = space, samples = samples,
-                verbose = verbose, debug = debug
-            ))
+                verbose = k@verbose, debug = debug))
         }
-        return(svkey@get(gobject))
+        return(.sv_key_list(gobject, keys,
+            view = view, space = space, samples = samples,
+            verbose = verbose, debug = debug
+        ))
     }
     # `samples =` is a giottoMulti-only narrowing arg. On a single giotto
     # it has no meaning; error loudly rather than silently ignoring so
@@ -4091,6 +4118,43 @@ svkey <- function(feats,
     })
 
     .sv_join_keyed(res, labels = .sv_key_labels(keys))
+}
+
+# The parameters of an svkey that say where its values are, and the slot
+# each one searches.
+.SV_LOCATION <- c(
+    expression_values = "expression",
+    spat_loc_name = "spatial_locs",
+    spat_enr_name = "spatial_enrichment",
+    poly_info = "spatial_info",
+    dim_reduction_to_use = "dimension_reduction",
+    dim_reduction_name = "dimension_reduction"
+)
+
+# The slot a set of location parameters searches, or NULL for none.
+.sv_location_slot <- function(loc) {
+    loc <- loc[!vapply(loc, is.null, logical(1L))]
+    if (!is.null(loc$slot)) return(loc$slot)
+    hit <- intersect(names(.SV_LOCATION), names(loc))
+    if (length(hit)) .SV_LOCATION[[hit[[1L]]]] else NULL
+}
+
+# An svkey with the call's parameters laid over it, field by field. A
+# location in another slot than the key's replaces the key's location as a
+# whole: the key's says where to look in a slot the call is not reading.
+.sv_key_over <- function(k, over) {
+    loc_fields <- c(names(.SV_LOCATION), "slot")
+    call_loc <- over[intersect(names(over), loc_fields)]
+    if (length(call_loc) > 0L) {
+        key_loc <- lapply(stats::setNames(loc_fields, loc_fields),
+            function(f) slot(k, f))
+        if (!identical(.sv_location_slot(call_loc),
+            .sv_location_slot(key_loc))) {
+            for (f in loc_fields) slot(k, f) <- NULL
+        }
+    }
+    for (f in names(over)) slot(k, f) <- over[[f]]
+    k
 }
 
 # What names a key in a prefix: its list name, else the item or slot it

@@ -36,6 +36,10 @@
   getters return, and `list_spatial_networks()` lists its joint and
   per-sample networks instead of refusing.
 - `manifestDiff()` compares fingerprints only between two full manifests.
+- `spatValues(svkey = )` treats a key as a template the call refines: params
+  given beside it take precedence over the key's own, where before they were
+  ignored. `view`, `space` and `samples` now apply to a single key as they do
+  to a list.
 - `spatValues()` skips a slot whose names cannot hold the requested values
   without fetching it, so a search on a `giottoMulti` no longer assembles its
   joint expression to look for a metadata column.
