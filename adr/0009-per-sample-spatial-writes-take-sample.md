@@ -57,7 +57,9 @@ one child that owns it.
   set unchanged: a new name, an image, points (including a new feature type), or
   a new spatial unit. A new spatial
   unit is not narrowed by an existing subset, since `subset()` narrows only the
-  spatial unit it is given.
+  spatial unit it is given. A new spatial unit is also added to `@mapping`, keyed
+  for that sample and `NA` for the others, as adding a child already seeds it;
+  otherwise it could not be read, since unmapped names error (adr/0010).
 - **Writes that change an existing spatial unit's cell set are refused**: polygons or
   locations whose IDs differ from that unit's. This is stricter than the warnings
   `initialize()` gives a single `giotto`, deliberately: it is a clearly defined

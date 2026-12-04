@@ -102,6 +102,7 @@ record's *References*. 0006 onward carry them.
 | [0007](0007-packed-classes-unmaintained.md) | `packed*` / `wrap()` / `vect()` are unmaintained; serialize by reference | Accepted | 2026-08-11 |
 | [0008](0008-multi-reads-go-through-the-multi.md) | A `giottoMulti` is read through its own getters; `sample::name` is `samples =` on every one | Proposed | 2026-12-03 |
 | [0009](0009-per-sample-spatial-writes-take-sample.md) | Per-sample spatial content is written through the multi with `sample =` | Proposed | 2026-12-03 |
+| [0010](0010-multi-mapping-is-the-only-federation-path.md) | `@mapping` is the only way content federates; joins are recorded per feature type | Proposed | 2026-12-03 |
 
 ## Backfill candidates
 
