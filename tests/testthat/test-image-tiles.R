@@ -132,6 +132,30 @@ test_that("channels, RGB and fill outside the image", {
     expect_error(imageTilePlan(img, tile_um = 5), "either polygons or centers")
 })
 
+test_that("RGB tiles of 16-bit and float images are rescaled to 0-255", {
+    skip_if_not_installed("tilework", "1.0.0.9004")
+    # 254: 255 * 257 = 65535 is the uint16 NoData flag
+    v <- rep(c(0, 128, 254), length.out = 40 * 40 * 3)
+    r8 <- terra::rast(nrows = 40, ncols = 40, nlyrs = 3, vals = v,
+        ext = c(0, 40, 0, 40))
+    ctr <- cbind(x = 20, y = 20)
+    one <- function(r, ...) {
+        img <- createGiottoLargeImage(r, use_rast_ext = TRUE, verbose = FALSE)
+        tp <- imageTilePlan(img, centers = ctr, tile_um = 9, rgb = TRUE, ...)
+        imageTileApply(tp, function(k, tiles, masks) tiles)[[1]]
+    }
+    ref <- one(r8)
+    expect_equal(range(ref), c(0L, 254L))
+    f16 <- tempfile(fileext = ".tif")
+    terra::writeRaster(r8 * 257, f16, datatype = "INT2U")
+    expect_identical(one(terra::rast(f16)), ref)
+    expect_identical(one(r8 / 254 * 254 / 255), ref)
+    # a narrower range clips
+    half <- one(r8, value_range = c(0, 128))
+    expect_true(all(half[ref >= 128L] == 255L))
+    expect_error(one(r8, value_range = c(1, 1)), "min < max")
+})
+
 test_that("parallel = TRUE gives the same tiles on workers", {
     skip_if_not_installed("tilework", "1.0.0.9004")
     skip_on_cran()

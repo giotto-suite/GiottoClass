@@ -33,7 +33,8 @@ read, or \code{NULL} when unknown. Independent of the coordinate frame;
 current) and any further per-channel columns.
 \item \code{level}: integer, the overview level read (0 = full resolution).
 \item \code{history}: list of processing records.
-\item any other fields that were set.
+\item any other fields that were set, such as \code{value_range} (see
+\code{\link[=imageValueRange]{imageValueRange()}}).
 }
 
 The setter returns \code{x}. Setting \code{channels} with a \code{name} column renames

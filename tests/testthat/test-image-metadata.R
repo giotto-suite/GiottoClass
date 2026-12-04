@@ -133,3 +133,30 @@ test_that("old images without the slot are updated", {
     img <- GiottoClass:::.update_giotto_image(img)
     expect_identical(attr(img, "metadata"), list())
 })
+
+test_that("imageValueRange follows the data type, values and metadata", {
+    f8 <- tempfile(fileext = ".tif")
+    f16 <- tempfile(fileext = ".tif")
+    r <- terra::rast(nrows = 10, ncols = 10, vals = rep(c(3, 180), 50))
+    terra::writeRaster(r, f8, datatype = "INT1U")
+    terra::writeRaster(r, f16, datatype = "INT2U")
+    expect_equal(imageValueRange(terra::rast(f8)), c(0, 255))
+    expect_equal(imageValueRange(terra::rast(f16)), c(0, 65535))
+    img16 <- createGiottoLargeImage(f16, verbose = FALSE)
+    expect_equal(imageValueRange(img16), c(0, 65535))
+
+    # in memory: no data type, so the values decide
+    expect_equal(imageValueRange(r), c(0, 255))
+    expect_equal(imageValueRange(r * 100), c(0, 65535))
+    expect_equal(imageValueRange(r / 1000), c(0, 1))
+    expect_equal(imageValueRange(r - 0.5), c(2.5, 179.5))
+    img <- createGiottoLargeImage(r / 1000, use_rast_ext = TRUE,
+        verbose = FALSE)
+    expect_equal(imageValueRange(img), c(0, 1))
+
+    # set: 12-bit data in a 16-bit file
+    imageMetadata(img16) <- list(value_range = c(0, 4095))
+    expect_equal(imageValueRange(img16), c(0, 4095))
+    expect_error(imageMetadata(img16) <- list(value_range = c(5, 1)),
+        "min < max")
+})
