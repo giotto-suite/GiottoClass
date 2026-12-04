@@ -77,8 +77,9 @@ makes sparse data dense.
 - Joint cell metadata always takes the union of columns, filled with `NA`.
 - **An outer join records what was measured.** Absent features keep a sparse 0 in
   the joint matrix, and joint feature metadata gains one logical column per
-  contributing sample, `<sample>::measured`, so "not measured" stays distinguishable
-  from zero expression without densifying. An inner join adds none: every feature
+  contributing sample, `measured_<sample>`, so "not measured" stays distinguishable
+  from zero expression without densifying. The name keeps `::` for IDs and the
+  `sample::name` shorthand (adr/0008), and stays a plain column name. An inner join adds none: every feature
   it keeps was measured everywhere.
 - Joint feature metadata follows the expression join's feature set.
 - `on_missing` is removed.
@@ -112,6 +113,11 @@ makes sparse data dense.
   with zero, the second densifies.
 - **Keep the scan fallback for convenience** — it infers participation, the one thing
   the mapping's guard exists to prevent.
+
+- **`<sample>::measured` columns, or one list column of measuring samples** — the
+  first needs backticks everywhere and reads like a namespaced ID; the second is
+  awkward to filter, cannot drive a plot aesthetic, and needs special handling in
+  a disk-backed store.
 
 ## References
 
