@@ -34,7 +34,8 @@ NULL
 #'     read, or `NULL` when unknown. Independent of the coordinate frame;
 #'     [pixelSize()] gives map units per pixel.
 #'   * `channels`: data.frame with a `name` column (the layer names, always
-#'     current) and any further per-channel columns.
+#'     current) and any further per-channel columns. After the layers are
+#'     subset or reordered, rows follow them by name.
 #'   * `level`: integer, the overview level read (0 = full resolution).
 #'   * `history`: list of processing records.
 #'   * any other fields that were set, such as `value_range` (see
@@ -68,12 +69,7 @@ setGeneric("imageMetadata<-", function(x, ..., value) {
 setMethod("imageMetadata", signature("giottoLargeImage"), function(x, ...) {
     md <- .image_metadata_slot(x)
     nm <- names(x@raster_object)
-    ch <- md$channels
-    if (is.null(ch) || nrow(ch) != length(nm)) {
-        ch <- data.frame(name = nm)
-    } else {
-        ch$name <- nm
-    }
+    ch <- .image_channel_table(md$channels, nm)
     core <- list(um_per_px = md$um_per_px, channels = ch,
         level = md$level %null% 0L, history = md$history %null% list())
     c(core, md[setdiff(names(md), names(core))])
@@ -213,19 +209,32 @@ setMethod("imageValueRange", signature("SpatRaster"), function(x, ...) {
 }
 
 
+# The stored channel table for the current layers `nm`: rows matched by
+# name when the layers were subset or reordered, by position when they were
+# renamed (same count), else a table of names only.
+.image_channel_table <- function(ch, nm) {
+    if (is.null(ch) || !nrow(ch)) return(data.frame(name = nm))
+    if ("name" %in% names(ch)) {
+        i <- match(nm, ch$name)
+        if (!anyNA(i)) {
+            ch <- ch[i, , drop = FALSE]
+            rownames(ch) <- NULL
+            return(ch)
+        }
+    }
+    if (nrow(ch) == length(nm)) {
+        ch$name <- nm
+        return(ch)
+    }
+    data.frame(name = nm)
+}
+
 # metadata slot of `x`, empty for objects made before the slot existed
 .image_metadata_slot <- function(x) {
     md <- attr(x, "metadata")
     if (is.null(md)) list() else md
 }
 
-# append one processing record to the history of `x`
-.image_add_history <- function(x, record) {
-    md <- .image_metadata_slot(x)
-    md$history <- c(md$history %null% list(), list(record))
-    x@metadata <- md
-    x
-}
 
 
 # imageLevels ####

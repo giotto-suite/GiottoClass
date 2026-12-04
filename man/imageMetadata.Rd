@@ -30,7 +30,8 @@ For the getter, a list with
 read, or \code{NULL} when unknown. Independent of the coordinate frame;
 \code{\link[=pixelSize]{pixelSize()}} gives map units per pixel.
 \item \code{channels}: data.frame with a \code{name} column (the layer names, always
-current) and any further per-channel columns.
+current) and any further per-channel columns. After the layers are
+subset or reordered, rows follow them by name.
 \item \code{level}: integer, the overview level read (0 = full resolution).
 \item \code{history}: list of processing records.
 \item any other fields that were set, such as \code{value_range} (see
