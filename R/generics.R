@@ -8,6 +8,7 @@ NULL
 setGeneric("spatIDs", function(x, ...) standardGeneric("spatIDs"))
 setGeneric("spatIDs<-", function(x, ..., value) standardGeneric("spatIDs<-"))
 setGeneric("featIDs", function(x, ...) standardGeneric("featIDs"))
+setGeneric("featIDs<-", function(x, ..., value) standardGeneric("featIDs<-"))
 
 ## instructions ####
 # Methods and documentations found in methods-instructions.R

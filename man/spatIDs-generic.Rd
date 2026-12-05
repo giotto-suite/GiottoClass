@@ -4,6 +4,7 @@
 \alias{featIDs,giottoBinPoints-method}
 \alias{spatIDs-generic}
 \alias{spatIDs<-}
+\alias{featIDs<-}
 \alias{spatIDs}
 \alias{featIDs}
 \alias{spatIDs,giotto-method}
@@ -20,6 +21,7 @@
 \alias{featIDs,exprObj-method}
 \alias{featIDs,featMetaObj-method}
 \alias{featIDs,giottoPoints-method}
+\alias{featIDs<-,giottoPoints-method}
 \alias{featIDs,spatEnrObj-method}
 \title{Spatial and feature IDs}
 \usage{
@@ -52,6 +54,8 @@
 \S4method{featIDs}{featMetaObj}(x, ...)
 
 \S4method{featIDs}{giottoPoints}(x, use_cache = TRUE, uniques = TRUE, ...)
+
+\S4method{featIDs}{giottoPoints}(x, old = NULL, ...) <- value
 
 \S4method{featIDs}{spatEnrObj}(x, ...)
 }
@@ -106,6 +110,10 @@ exists. Be aware that with this current behavior, values returned
 by\code{spatIDs()} and \code{featIDs()} should be regarded as the minimal set of
 expected IDs within all \code{giotto} slots, and not always the exact set or
 ordering.
+}
+\details{
+For \code{featIDs(x) <- value} on \code{giottoPoints}, supply one ID per
+point. To replace an ID on every matching point, supply \code{old}.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

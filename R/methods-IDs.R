@@ -4,7 +4,7 @@ NULL
 ## spatIDs and featIDs generic ####
 #' @title Spatial and feature IDs
 #' @name spatIDs-generic
-#' @aliases spatIDs<-
+#' @aliases spatIDs<- featIDs<-
 #' @description Get the cell/spot IDs
 #' (termed spatial IDs to better reflect when not at the single-cell level)
 #' and feature IDs of a giotto object or subobject.
@@ -288,6 +288,36 @@ setMethod(
         out <- as.character(terra::as.list(x@spatVector)$feat_ID)
         if (isTRUE(uniques)) out <- unique(out)
         return(out)
+    }
+)
+#' @rdname spatIDs-generic
+#' @details For `featIDs(x) <- value` on `giottoPoints`, supply one ID per
+#' point. To replace an ID on every matching point, supply `old`.
+#' @export
+setMethod(
+    "featIDs<-", signature(x = "giottoPoints"),
+    function(x, old = NULL, ..., value) {
+        checkmate::assert_character(value, any.missing = FALSE)
+        ids <- featIDs(x, use_cache = FALSE, uniques = FALSE)
+        if (is.null(old)) {
+            checkmate::assert_character(value, len = length(ids))
+            ids <- value
+        } else {
+            checkmate::assert_character(old, any.missing = FALSE, unique = TRUE,
+                len = length(value))
+            checkmate::assert_subset(old, choices = ids)
+            matches <- match(ids, old)
+            selected <- !is.na(matches)
+            ids[selected] <- value[matches[selected]]
+        }
+        if (!identical(ids, featIDs(x, use_cache = FALSE, uniques = FALSE)) &&
+            !is.null(x@networks)) {
+            warning("Dropping feature networks after changing feature IDs.", call. = FALSE)
+            x@networks <- NULL
+        }
+        x@spatVector[["feat_ID"]] <- ids
+        x@unique_ID_cache <- unique(ids)
+        x
     }
 )
 #' @rdname spatIDs-generic
