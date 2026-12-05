@@ -298,7 +298,8 @@ setMethod(
     "featIDs<-", signature(x = "giottoPoints"),
     function(x, old = NULL, ..., value) {
         checkmate::assert_character(value, any.missing = FALSE)
-        ids <- featIDs(x, use_cache = FALSE, uniques = FALSE)
+        value <- unname(value)
+        old_ids <- ids <- featIDs(x, use_cache = FALSE, uniques = FALSE)
         if (is.null(old)) {
             checkmate::assert_character(value, len = length(ids))
             ids <- value
@@ -310,8 +311,7 @@ setMethod(
             selected <- !is.na(matches)
             ids[selected] <- value[matches[selected]]
         }
-        if (!identical(ids, featIDs(x, use_cache = FALSE, uniques = FALSE)) &&
-            !is.null(x@networks)) {
+        if (!identical(ids, old_ids) && length(x@networks) > 0L) {
             warning("Dropping feature networks after changing feature IDs.", call. = FALSE)
             x@networks <- NULL
         }

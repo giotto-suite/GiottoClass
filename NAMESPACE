@@ -397,28 +397,22 @@ import(data.table)
 import(utils)
 importClassesFrom(terra,SpatExtent)
 importClassesFrom(terra,SpatVector)
-importFrom(GiottoUtils,
-  getDistinctColors,
-  getMonochromeColors,
-  getRainbowColors
-)
-importFrom(graphics,
-  legend,
-  par,
-  rect
-)
-importFrom(methods,
-  "slot<-",
-  as,
-  initialize,
-  new,
-  rbind2,
-  setMethod,
-  show,
-  slot,
-  slotNames,
-  validObject
-)
+importFrom(GiottoUtils,getDistinctColors)
+importFrom(GiottoUtils,getMonochromeColors)
+importFrom(GiottoUtils,getRainbowColors)
+importFrom(graphics,legend)
+importFrom(graphics,par)
+importFrom(graphics,rect)
+importFrom(methods,"slot<-")
+importFrom(methods,as)
+importFrom(methods,initialize)
+importFrom(methods,new)
+importFrom(methods,rbind2)
+importFrom(methods,setMethod)
+importFrom(methods,show)
+importFrom(methods,slot)
+importFrom(methods,slotNames)
+importFrom(methods,validObject)
 importMethodsFrom(Matrix,"%*%")
 importMethodsFrom(Matrix,as.matrix)
 importMethodsFrom(Matrix,coerce)
