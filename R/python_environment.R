@@ -679,16 +679,13 @@ set_giotto_python_path <- function(
         "a system default python environment was found"
     )
 
-    # `specified` flag
-    # flag for when path is directly intended. When not NULL, instead of
-    # quietly passing to next default, send message and immediately return
-    # NULL
+    # An explicit setting takes precedence over autodetection.
     specified <- NULL
 
     # (1.) from user (when `python_path` != NULL)
     if (!is.null(python_path)) {
         found <- c(found, 1)
-        specified <- sprintf("`envname` = '%s'", python_path)
+        specified <- sprintf("python_path = '%s'", python_path)
     }
 
     # (2.) check option (default is null)
@@ -725,11 +722,11 @@ set_giotto_python_path <- function(
 
     # early return NULL if specified and NOT found.
     if (is.null(python_path) && !is.null(specified)) {
-        vmsg(
-            .v = verbose,
-            sprintf("specified py env from %s not found\n", specified)
+        warning(
+            sprintf("Unable to find a Python environment for %s.", specified),
+            call. = FALSE
         )
-        return(invisible())
+        return(invisible(NULL))
     }
 
     # (5.) detect from system call; return NULL if not found
@@ -763,15 +760,15 @@ set_giotto_python_path <- function(
     }
 
     # otherwise, not found -- helpful prints
-    vmsg("no default python path found.
+    vmsg(.v = verbose, "no default python path found.
         For full functionality, install python and/or use
         strategy 1 or 2:")
-    vmsg("1. use installGiottoEnvironment() to install
+    vmsg(.v = verbose, "1. use installGiottoEnvironment() to install
         a local miniconda python environment along with required modules")
-    vmsg("2. provide an existing python path to
+    vmsg(.v = verbose, "2. provide an existing python path to
         python_path to use your own python path which has all modules
         installed")
-    vmsg('Set options(\"giotto.use_conda\" = FALSE) if
+    vmsg(.v = verbose, 'Set options(\"giotto.use_conda\" = FALSE) if
         python functionalities are not needed')
     return(invisible())
 }
@@ -1145,7 +1142,9 @@ checkPythonPackage <- function(package_name = NULL,
 # if found, return the fullpath
 # if not, return without modification
 .envname_to_pypath <- function(envname, must_exist = TRUE) {
-    .check_conda()
+    if (isFALSE(.check_conda(error = must_exist))) {
+        return(envname)
+    }
 
     envs <- reticulate::conda_list()
     enames <- envs$name
