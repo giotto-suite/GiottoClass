@@ -43,5 +43,8 @@ were applied.}
 \item{\code{scale}}{numeric(2). Accumulated scale factors \code{(x, y)}.}
 
 \item{\code{translate}}{numeric(2). Accumulated translation \code{(x, y)}.}
+
+\item{\code{pre_multiply}}{logical. Default multiplication convention. The stored
+affine matrix uses Giotto's internal post-multiplication form.}
 }}
 

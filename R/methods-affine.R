@@ -12,9 +12,9 @@
 #' @param inv logical. Whether the inverse of the affine transform should
 #' be applied.
 #' @param pre_multiply logical. Either pre: `t(A %*% t(xy))` or post: `xy %*% A`
-#' convention to use when applying the affine matrix. The general convention
-#' is to set `TRUE`, but Giotto internally uses `FALSE` (this may be updated
-#' in the future).
+#' convention to use when applying the affine matrix. An `affine2d` keeps
+#' the convention specified at construction, which can be overridden when
+#' applying it. Matrix inputs otherwise default to post-multiplication.
 #' @param ... additional args to pass (none implemented)
 #' @returns affine transformed object or an `affine2d` if a `matrix` was
 #' passed to `x`
@@ -156,30 +156,43 @@ setMethod(
 # * missing, missing ####
 #' @rdname affine
 #' @export
-setMethod("affine", signature(x = "missing", y = "missing"), function(x) {
-    new("affine2d", affine = diag(c(1, 1)))
-})
+setMethod("affine", signature(x = "missing", y = "missing"),
+    function(x, pre_multiply = FALSE) {
+        checkmate::assert_flag(pre_multiply)
+        new("affine2d", affine = diag(c(1, 1)), pre_multiply = pre_multiply)
+    }
+)
 
 
 # * ANY, missing ####
 #' @rdname affine
 #' @export
-setMethod("affine", signature(x = "ANY", y = "missing"), function(x) {
-    x <- as.matrix(x)
-    if (ncol(x) <= 3) {
-        res <- new("affine2d", affine = x)
+setMethod("affine", signature(x = "ANY", y = "missing"),
+    function(x, pre_multiply = FALSE) {
+        checkmate::assert_flag(pre_multiply)
+        x <- as.matrix(x)
+        if (pre_multiply) {
+            .aff_linear_2d(x) <- t(.aff_linear_2d(x))
+        }
+        if (ncol(x) <= 3) {
+            res <- new("affine2d", affine = x, pre_multiply = pre_multiply)
+        }
+        return(res)
     }
-    return(res)
-})
+)
 
 # * ANY, affine2d ####
 #' @rdname affine
 #' @export
-setMethod("affine", signature(x = "ANY", y = "affine2d"), function(x, y, ...) {
-    a <- get_args_list(...)
-    a$y <- y@affine
-    do.call(affine, args = a)
-})
+setMethod("affine", signature(x = "ANY", y = "affine2d"),
+    function(x, y, pre_multiply = isTRUE(attr(y, "pre_multiply")), ...) {
+        m <- y@affine
+        if (isTRUE(attr(y, "pre_multiply"))) {
+            .aff_linear_2d(m) <- t(.aff_linear_2d(m))
+        }
+        affine(x, m, pre_multiply = pre_multiply, ...)
+    }
+)
 
 # * SpatVector, matrix ####
 #' @rdname affine
@@ -283,7 +296,8 @@ setMethod(
 #' @export
 setMethod(
     "affine", signature(x = "affine2d", y = "matrix"),
-    function(x, y, inv = FALSE, pre_multiply = FALSE, ...) {
+    function(x, y, inv = FALSE,
+        pre_multiply = isTRUE(attr(x, "pre_multiply")), ...) {
         a <- get_args_list(...)
         # update linear
         m <- .aff_linear_2d(y)
