@@ -474,11 +474,11 @@ g <- spatShift(g, dx = 100, dy = 0, space = "layout")
 getSpatialLocations(g, view = "cluster1_only", space = "layout")
 ```
 
-For plain `getCellMetadata` / `spatValues` calls, `space` is accepted for
-API symmetry but is a no-op on tabular subobjects — only `cell_ID`
-survival is affected. To get transformed coordinates, route through a
-spatial accessor like
-`getSpatialLocations(g, view = "cluster1_only", space = "layout")`.
+`getCellMetadata()` accepts `space` for API symmetry and uses the view to
+select surviving cell IDs. `spatValues()` requires `space = NULL`. To
+retrieve transformed coordinates, use
+`getSpatialLocations(g, view = "cluster1_only", space = "layout")` or
+apply `resolveRecipe()` before calling `spatValues()`.
 
 ## giottoMulti context
 

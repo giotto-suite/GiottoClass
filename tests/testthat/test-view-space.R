@@ -919,18 +919,6 @@ test_that("spatValues view re-entry guard prevents recursion", {
     expect_equal(nrow(sv_v), nrow(sv_raw))
 })
 
-test_that("spatValues space = NULL is no-op (currently accepted but not value-transforming)", {
-    g <- .fixture_giotto()
-    g <- spin(g, 30, space = "tilted")
-    sv_native <- spatValues(g, feats = "leiden_clus")
-    sv_space <- spatValues(g, feats = "leiden_clus", space = "tilted")
-    # space does NOT transform value columns (leiden_clus is a label);
-    # rows and values are unchanged
-    expect_equal(nrow(sv_native), nrow(sv_space))
-    expect_setequal(sv_native$leiden_clus, sv_space$leiden_clus)
-})
-
-
 # --- gmulti dispatch ------------------------------------------------------
 
 test_that("giottoView accessors work on giottoMulti via gAny", {
