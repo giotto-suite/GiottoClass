@@ -25,11 +25,11 @@
   ...
 )
 
-\S4method{affine}{missing,missing}(x)
+\S4method{affine}{missing,missing}(x, pre_multiply = FALSE)
 
-\S4method{affine}{ANY,missing}(x)
+\S4method{affine}{ANY,missing}(x, pre_multiply = FALSE)
 
-\S4method{affine}{ANY,affine2d}(x, y, ...)
+\S4method{affine}{ANY,affine2d}(x, y, pre_multiply = isTRUE(attr(y, "pre_multiply")), ...)
 
 \S4method{affine}{SpatVector,matrix}(x, y, inv = FALSE, pre_multiply = FALSE, ...)
 
@@ -43,7 +43,7 @@
 
 \S4method{affine}{giottoAffineImage,matrix}(x, y, inv = FALSE, pre_multiply = FALSE, ...)
 
-\S4method{affine}{affine2d,matrix}(x, y, inv = FALSE, pre_multiply = FALSE, ...)
+\S4method{affine}{affine2d,matrix}(x, y, inv = FALSE, pre_multiply = isTRUE(attr(x, "pre_multiply")), ...)
 }
 \arguments{
 \item{x}{object to affine transform or a \code{matrix}}
@@ -66,9 +66,9 @@ to affect all can be used.}
 \item{...}{additional args to pass (none implemented)}
 
 \item{pre_multiply}{logical. Either pre: \code{t(A \%*\% t(xy))} or post: \code{xy \%*\% A}
-convention to use when applying the affine matrix. The general convention
-is to set \code{TRUE}, but Giotto internally uses \code{FALSE} (this may be updated
-in the future).}
+convention to use when applying the affine matrix. An \code{affine2d} keeps
+the convention specified at construction, which can be overridden when
+applying it. Matrix inputs otherwise default to post-multiplication.}
 }
 \value{
 affine transformed object or an \code{affine2d} if a \code{matrix} was

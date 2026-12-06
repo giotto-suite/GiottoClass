@@ -35,12 +35,15 @@ NULL
 #' @slot shear numeric(2). Accumulated shear factors \code{(x, y)}.
 #' @slot scale numeric(2). Accumulated scale factors \code{(x, y)}.
 #' @slot translate numeric(2). Accumulated translation \code{(x, y)}.
+#' @slot pre_multiply logical. Default multiplication convention. The stored
+#' affine matrix uses Giotto's internal post-multiplication form.
 #' @exportClass affine2d
 setClass(
     Class = "affine2d",
     slots = list(
         anchor = "ANY",
         affine = "matrix",
+        pre_multiply = "logical",
         order = "character",
         rotate = "numeric",
         shear = "numeric",
@@ -50,6 +53,7 @@ setClass(
     prototype = list(
         anchor = c(-180, 180, -90, 90),
         affine = diag(rep(1, 2L)),
+        pre_multiply = FALSE,
         order = c("rotate", "shear", "scale", "translate"),
         rotate = 0,
         shear = c(0, 0),
