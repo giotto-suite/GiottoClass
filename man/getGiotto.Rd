@@ -20,7 +20,8 @@ getGiotto(
 \arguments{
 \item{gobject}{\code{giotto} or \code{giottoMulti} object}
 
-\item{slot}{character. The slot, such as \code{"expression"}}
+\item{slot}{character. The slot, such as \code{"expression"}. \code{NULL} searches
+every slot}
 
 \item{spat_unit, feat_type, name}{character. Keys of the subobject. On a
 \code{giottoMulti}, \code{name} takes the \code{"sample::name"} shorthand for
@@ -42,8 +43,8 @@ the subobject, as its typed getter returns it
 \description{
 The read counterpart of \code{\link[=setGiotto]{setGiotto()}}: fetch the one subobject the keys
 given name, whichever slot it is in. The keys are matched against
-\code{\link[=objManifest]{objManifest()}}'s records; \code{spat_unit} and \code{feat_type} not given are
-filled from the object's defaults where a record carries them. One match
+\code{\link[=objManifest]{objManifest()}}'s records as \code{\link[=gkey]{gkey()}} describes; \code{spat_unit} and
+\code{feat_type} not given are the object's defaults. One match
 is fetched through that slot's typed getter (such as \code{\link[=getExpression]{getExpression()}}),
 so it comes back exactly as that getter returns it. No match is an error
 listing what exists, and more than one is an error naming the key that

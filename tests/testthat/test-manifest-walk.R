@@ -173,17 +173,16 @@ test_that("spatValues rules slots out from the contents level", {
     mg <- createGiottoMulti(list(a = g, b = g))
     # a metadata column is in no expression record, so the joint matrix is
     # never assembled to look for it
-    expect_false(.sv_contents_may_hold(mg, "cell expression", "leiden_clus",
-        FALSE, "cell", "rna"))
-    expect_true(.sv_contents_may_hold(mg, "cell metadata", "leiden_clus",
-        FALSE, "cell", "rna"))
-    expect_true(.sv_contents_may_hold(mg, "cell expression", "Gfap",
-        FALSE, "cell", "rna"))
+    may_hold <- function(x, sn, feats, scoped) {
+        .sv_may_hold(.key_lookup(x, methods::new("svkey"), slots = sn,
+            detail = "contents"), sn, feats, scoped)
+    }
+    expect_false(may_hold(mg, "expression", "leiden_clus", FALSE))
+    expect_true(may_hold(mg, "cell_metadata", "leiden_clus", FALSE))
+    expect_true(may_hold(mg, "expression", "Gfap", FALSE))
     # a scoped search takes any match, an unscoped one needs every name
-    expect_false(.sv_contents_may_hold(g, "cell expression",
-        c("Gfap", "nope"), FALSE, "cell", "rna"))
-    expect_true(.sv_contents_may_hold(g, "cell expression",
-        c("Gfap", "nope"), TRUE, "cell", "rna"))
+    expect_false(may_hold(g, "expression", c("Gfap", "nope"), FALSE))
+    expect_true(may_hold(g, "expression", c("Gfap", "nope"), TRUE))
     vals <- spatValues(mg, feats = "leiden_clus", verbose = FALSE)
     expect_identical(nrow(vals), 1248L)
 })

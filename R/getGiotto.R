@@ -51,8 +51,8 @@ NULL
 #' @description
 #' The read counterpart of [setGiotto()]: fetch the one subobject the keys
 #' given name, whichever slot it is in. The keys are matched against
-#' [objManifest()]'s records; `spat_unit` and `feat_type` not given are
-#' filled from the object's defaults where a record carries them. One match
+#' [objManifest()]'s records as [gkey()] describes; `spat_unit` and
+#' `feat_type` not given are the object's defaults. One match
 #' is fetched through that slot's typed getter (such as [getExpression()]),
 #' so it comes back exactly as that getter returns it. No match is an error
 #' listing what exists, and more than one is an error naming the key that
@@ -62,7 +62,8 @@ NULL
 #' On a `giottoMulti`, one item across its samples is one match, read as the
 #' multi's getter returns it.
 #' @param gobject `giotto` or `giottoMulti` object
-#' @param slot character. The slot, such as `"expression"`
+#' @param slot character. The slot, such as `"expression"`. `NULL` searches
+#'   every slot
 #' @param spat_unit,feat_type,name character. Keys of the subobject. On a
 #'   `giottoMulti`, `name` takes the `"sample::name"` shorthand for
 #'   `samples =` (see [getExpression()])
@@ -92,35 +93,23 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
     }
     given <- .key_fields(c(list(slot = slot, spat_unit = spat_unit,
         feat_type = feat_type, name = name), dots), site)
-    if (!is.null(key)) {
-        # a key is a template the call refines (adr/0012); fields its slot
-        # is not keyed by, such as a verb's feat_type beside a locations
-        # key, do not apply to it
-        k <- .key_over(gkey(key), given)
-        given <- .gkey_keys(k)
-        given <- given[names(given) %in%
-            c("slot", .MANIFEST_NESTING[[k@slot]])]
-    }
+    # a key is a template the call refines (adr/0012)
+    k <- .key_over(if (is.null(key)) methods::new("gkey") else gkey(key),
+        given)
 
     # `sample::name` narrows the read; it never selects a different record
-    if (inherits(gobject, "giottoMulti") && !is.null(given$name)) {
-        p <- .gm_parse_name_samples(gobject, given$name, samples, site)
-        given$name <- p$name
+    if (inherits(gobject, "giottoMulti") && !is.null(k@name)) {
+        p <- .gm_parse_name_samples(gobject, k@name, samples, site)
+        k@name <- p$name
         samples <- p$samples
     }
 
-    slots <- given$slot %||% names(.GETGIOTTO_FETCH)
-    if (!all(slots %in% names(.GETGIOTTO_FETCH))) {
-        stop(sprintf("[%s] unknown slot '%s'. Slots: %s", site, given$slot,
-            paste(names(.GETGIOTTO_FETCH), collapse = ", ")), call. = FALSE)
+    hits <- .key_unique(.key_lookup(gobject, k, site = site))
+    if (length(hits) == 0L) {
+        .getgiotto_none(.key_lookup(gobject, methods::new("gkey"),
+            slots = k@slot, all = TRUE), .gkey_keys(k), site)
     }
-    recs <- .manifest_records(gobject, slots = slots, detail = "keys",
-        wenv = .manifest_wenv(), tags = FALSE)
-    recs <- recs[vapply(recs, function(r) r$slot %in% slots, logical(1L))]
-    hits <- .getgiotto_match(gobject, recs, given)
-
-    if (length(hits) == 0L) .getgiotto_none(recs, given, site)
-    if (length(hits) > 1L) .getgiotto_many(hits, given, site)
+    if (length(hits) > 1L) .getgiotto_many(hits, .gkey_keys(k), site)
 
     rec <- hits[[1L]]
     settings <- list(view = view, space = space, samples = samples)
@@ -129,43 +118,103 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
         settings))
 }
 
-# The records matching every key given. `spat_unit` / `feat_type` not given
-# are the object's defaults, applied only to records that carry them. A
-# multi's per-sample records of one item are one match.
-.getgiotto_match <- function(gobject, recs, given) {
-    defaults <- list(
-        spat_unit = .getgiotto_default(gobject, "spat_unit"),
-        feat_type = .getgiotto_default(gobject, "feat_type"))
-    keep <- vapply(recs, function(r) {
-        for (k in setdiff(names(given), "slot")) {
-            if (!identical(r$keys[[k]], as.character(given[[k]]))) {
-                return(FALSE)
-            }
+
+# Key lookup ####
+#
+# One narrowing for every consumer of a key: getGiotto() fetches the one
+# record it leaves, spatValues() reads values from the records of each slot
+# it searches, in its order. A key with no slot searches every slot; one
+# with several spat_units, each.
+
+# The records of `gobject` a key matches, at `detail`, in `slots` order.
+# `all = TRUE` skips the matching, for listing what exists.
+.key_lookup <- function(gobject, k, slots = NULL, detail = "keys",
+    site = "getGiotto", all = FALSE) {
+    slots <- k@slot %||% slots %||% names(.GETGIOTTO_FETCH)
+    bad <- setdiff(slots, names(.GETGIOTTO_FETCH))
+    if (length(bad) > 0L) {
+        stop(sprintf("[%s] unknown slot '%s'. Slots: %s", site, bad[[1L]],
+            paste(names(.GETGIOTTO_FETCH), collapse = ", ")), call. = FALSE)
+    }
+    given <- .gkey_keys(k)
+    given$slot <- NULL
+    su_default <- .getgiotto_default(gobject, "spat_unit")
+    # on a giotto the walk prunes by spat_unit, so a lookup reads only the
+    # units it asks for; a multi's records are kept or dropped whole, which
+    # would lose the slots not keyed by it
+    filters <- if (!all && !inherits(gobject, "giottoMulti")) {
+        list(spat_unit = given$spat_unit %||% su_default)
+    }
+    recs <- .manifest_records(gobject, slots = slots, detail = detail,
+        wenv = .manifest_wenv(), tags = FALSE,
+        filters = filters[!vapply(filters, is.null, logical(1L))])
+    recs <- recs[vapply(recs, function(r) r$slot %in% slots, logical(1L))]
+    if (all) return(recs)
+    recs <- .key_match(gobject, recs, given, su_default)
+    recs[order(match(vapply(recs, `[[`, "", "slot"), slots))]
+}
+
+# The records matching a key's fields (adr/0012). The axes, `spat_unit` and
+# `feat_type`, narrow only the records keyed by them, given or not: not
+# given, they are the object's defaults, as the typed getters fill them, as
+# is a reduction's `"cells"`. The other fields name a subobject, so a record
+# without them does not match. A polygon set's name is its spat_unit.
+.key_match <- function(gobject, recs, given,
+    su_default = .getgiotto_default(gobject, "spat_unit")) {
+    # one default feat_type per spat_unit, looked up once
+    ft_defaults <- new.env(parent = emptyenv())
+    ft_default <- function(su) {
+        at <- su %||% "\001"
+        if (is.null(ft_defaults[[at]])) {
+            ft_defaults[[at]] <- list(.getgiotto_default(gobject,
+                "feat_type", spat_unit = su))
         }
-        for (k in setdiff(names(defaults), names(given))) {
-            d <- defaults[[k]]
-            if (!is.null(d) && !is.null(r$keys[[k]]) &&
-                !identical(r$keys[[k]], d)) {
-                return(FALSE)
-            }
+        ft_defaults[[at]][[1L]]
+    }
+    keep <- vapply(recs, function(r) {
+        rk <- r$keys
+        polys <- r$slot == "spatial_info"
+        if (polys) rk$spat_unit <- rk$name
+        for (f in setdiff(names(given), c("spat_unit", "feat_type"))) {
+            if (!isTRUE(rk[[f]] %in% given[[f]])) return(FALSE)
+        }
+        su <- given$spat_unit %||%
+            if (!(polys && !is.null(given$name))) su_default
+        if (!is.null(su) && !is.null(rk$spat_unit) &&
+            !rk$spat_unit %in% su) {
+            return(FALSE)
+        }
+        ft <- given$feat_type %||% ft_default(rk$spat_unit)
+        if (!is.null(ft) && !is.null(rk$feat_type) &&
+            !rk$feat_type %in% ft) {
+            return(FALSE)
+        }
+        if (is.null(given$reduction) && !is.null(rk$reduction) &&
+            rk$reduction != "cells") {
+            return(FALSE)
         }
         TRUE
     }, logical(1L))
-    hits <- recs[keep]
-    ids <- vapply(hits, function(r) {
-        paste(c(r$slot, unlist(r$keys)), collapse = "\r")
-    }, character(1L))
-    hits[!duplicated(ids)]
+    recs[keep]
 }
 
-.getgiotto_default <- function(gobject, axis) {
+# One record per subobject: a multi's per-sample records of one item are
+# one match.
+.key_unique <- function(recs) {
+    ids <- vapply(recs, function(r) {
+        paste(c(r$slot, unlist(r$keys)), collapse = "\r")
+    }, character(1L))
+    recs[!duplicated(ids)]
+}
+
+.getgiotto_default <- function(gobject, axis, spat_unit = NULL) {
     out <- tryCatch(suppressWarnings(if (inherits(gobject, "giottoMulti")) {
         .gm_default_handle(gobject, axis)
     } else if (axis == "spat_unit") {
         set_default_spat_unit(gobject)
     } else {
         set_default_feat_type(gobject,
-            spat_unit = set_default_spat_unit(gobject))
+            spat_unit = spat_unit %||% set_default_spat_unit(gobject))
     }), error = function(e) NULL)
     if (length(out) == 0L || is.na(out[[1L]])) NULL else as.character(out)
 }
@@ -217,7 +266,11 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
 #' @description
 #' Where a subobject is, as a value: its `slot` and the keys of its
 #' [objManifest()] record. [getGiotto()] reads one with `key =`, and the
-#' analysis verbs take one for their input. A key carries no `view`, `space`
+#' analysis verbs take one for their input. A key may leave its slot out,
+#' to be searched for in every slot, and may name several spat_units:
+#' `getGiotto()` then needs it to match exactly one subobject, while
+#' [spatValues()] reads from the first slot holding the values, in each
+#' unit. A key carries no `view`, `space`
 #' or `samples`: one subobject has one key, read under any setting. A
 #' consumer that must remember how something was read keeps the key and the
 #' settings side by side. [svkey()] makes the same key plus the values to read
@@ -226,6 +279,12 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
 #' The slot can be given by a name param that implies it, as for
 #' [spatValues()]: `expression_values = "raw"` is `slot = "expression",
 #' name = "raw"`. See *Name params*.
+#'
+#' A key matches the subobjects whose records carry its fields. `spat_unit`
+#' and `feat_type` narrow only the slots keyed by them, so a `feat_type`
+#' does not rule out spatial locations; not given, they are the object's
+#' defaults. The other fields name a subobject and rule out slots without
+#' them. A polygon set's name is its `spat_unit`.
 #'
 #' A key is a template: params given beside it, to `getGiotto()`, a verb or
 #' `spatValues()`, take precedence over its own fields, since a stored key may
@@ -250,8 +309,9 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
 #'   and name
 #' * `spatial_network_name`: a spatial network
 #' @param slot character. The slot, such as `"expression"`, or a key's
-#'   string form. Optional when a name param implies it
-#' @param spat_unit,feat_type,name character. Keys of the subobject
+#'   string form. `NULL` searches every slot
+#' @param spat_unit character. One or more spatial units
+#' @param feat_type,name character. Keys of the subobject
 #' @param ... the remaining keys, `reduction`, `reduction_method`, `nn_type`,
 #'   or name params (see *Name params*)
 #' @returns a `gkey`
@@ -282,13 +342,6 @@ gkey <- function(slot = NULL, spat_unit = NULL, feat_type = NULL,
     }
     fields <- .key_fields(c(list(slot = slot, spat_unit = spat_unit,
         feat_type = feat_type, name = name), dots), "gkey")
-    if (is.null(fields$slot)) {
-        stop("[gkey] a key needs a slot: pass `slot =`, or a name param that ",
-            "implies one, such as `expression_values =`", call. = FALSE)
-    }
-    if (!is.null(fields$spat_unit)) {
-        checkmate::assert_string(fields$spat_unit, .var.name = "spat_unit")
-    }
     do.call(methods::new, c(list(Class = "gkey"), fields))
 }
 
@@ -334,6 +387,11 @@ gkey <- function(slot = NULL, spat_unit = NULL, feat_type = NULL,
             "with \"%s\""), site, clash, .KEY_NAME_PARAMS[[clash]][[1L]],
             slots[[1L]]), call. = FALSE)
     }
+    for (f in setdiff(names(args), "spat_unit")) {
+        checkmate::assert_string(args[[f]], .var.name = f)
+    }
+    checkmate::assert_character(args$spat_unit, min.len = 1L,
+        any.missing = FALSE, null.ok = TRUE, .var.name = "spat_unit")
     out <- args[intersect(names(args), c("slot", .MANIFEST_KEY_FIELDS))]
     if (length(slots) == 1L) out$slot <- slots
     for (p in named) {
@@ -355,16 +413,28 @@ gkey <- function(slot = NULL, spat_unit = NULL, feat_type = NULL,
 
 # A key with fields laid over it: they take precedence, a key being a
 # template the call refines (adr/0012). Fields in another slot than the
-# key's replace its slot and drop what only meant something there. Works on
-# any gkey, svkeys included; `fields` may also carry an svkey's `feats`.
+# key's replace its slot and drop what only meant something there; a key
+# with no slot keeps them. Works on any gkey, svkeys included; `fields` may
+# also carry an svkey's `feats`.
 .key_over <- function(k, fields) {
-    if (!is.null(fields$slot) && !identical(fields$slot, k@slot)) {
+    if (!is.null(fields$slot) && !is.null(k@slot) &&
+        !identical(fields$slot, k@slot)) {
         for (f in c("name", "reduction", "reduction_method", "nn_type")) {
             slot(k, f) <- NULL
         }
     }
     for (f in names(fields)) slot(k, f) <- fields[[f]]
     k
+}
+
+# The key a verb reads: the caller's key, or the verb's default under a key
+# that names no slot, so its fields refine the default rather than search
+# every slot.
+.key_or_default <- function(key, default) {
+    if (is.null(key)) return(default)
+    key <- gkey(key)
+    if (!is.null(key@slot)) return(key)
+    .key_over(default, .gkey_keys(key))
 }
 
 # The keys a gkey carries, with `slot`.
@@ -393,7 +463,7 @@ gkey <- function(slot = NULL, spat_unit = NULL, feat_type = NULL,
 # The part of the string form after name: a reduction's method or a
 # network's type.
 .gkey_method_key <- function(slot) {
-    switch(slot, dimension_reduction = "reduction_method",
+    switch(slot %||% "", dimension_reduction = "reduction_method",
         nn_network = "nn_type", NULL)
 }
 
@@ -407,8 +477,8 @@ gkey <- function(slot = NULL, spat_unit = NULL, feat_type = NULL,
     }
     p <- vapply(p, .gkey_dec, character(1L), USE.NAMES = FALSE)
     part <- function(i) if (nzchar(p[[i]])) p[[i]]
-    args <- list(slot = p[[1L]], feat_type = part(2L), name = part(3L))
-    mk <- .gkey_method_key(p[[1L]])
+    args <- list(slot = part(1L), feat_type = part(2L), name = part(3L))
+    mk <- .gkey_method_key(part(1L))
     if (!is.null(part(4L))) {
         if (is.null(mk)) {
             stop(sprintf("[gkey] slot '%s' has no method part ('%s')",

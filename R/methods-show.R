@@ -867,7 +867,7 @@ setMethod("show", signature("gkey"), function(object) {
 ", as.character(object)))
     for (k in setdiff(names(keys), "slot")) {
         cat(sprintf("  %s: %s
-", k, keys[[k]]))
+", k, paste(keys[[k]], collapse = ", ")))
     }
     invisible(object)
 })

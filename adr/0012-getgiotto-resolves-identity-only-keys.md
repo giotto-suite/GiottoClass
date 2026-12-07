@@ -52,9 +52,18 @@ and keeps one subobject to one key.
 - The string form is the GiottoLens item key without its last part,
   `@slot/feat_type/name/method`; with the part it stays a value key.
 - `svkey` extends `gkey`: one backbone of key fields, plus `feats` to read
-  from where it points. An `svkey` may leave its slot out and search, and may
-  name several spatial units; `get` stays as a convenience and is not part of
-  the JSON form.
+  from where it points. `get` stays as a convenience and is not part of the
+  JSON form.
+- Any key may leave its slot out, to be searched for in every slot, and name
+  several spatial units. **One lookup narrows for every consumer**: it keeps
+  the records a key matches, in a given slot order. `getGiotto()` needs it to
+  leave one; `spatValues()` takes the records of each slot it searches, in its
+  order, and only matches `feats` against their names itself.
+- In that lookup `spat_unit` and `feat_type` narrow only the records keyed by
+  them, given or defaulted, as `spatValues()` always read them: a
+  `feat_type` does not rule out spatial locations. The other fields name a
+  subobject and rule out records without them. A polygon set's name is its
+  `spat_unit`.
 - Both are built from the same name params, `spatValues()`'s
   (`expression_values`, `spat_loc_name`, `dim_reduction_name`, ...), each
   implying its slot, and both narrow a lookup the same way. A param given
@@ -66,6 +75,10 @@ and keeps one subobject to one key.
 - Narrowing, `sample::` namespacing, assembly and store handling stay in the
   typed getters, so `getGiotto()` cannot drift from them. Its test is a round
   trip of every manifest record through both.
+- `spatValues()` has no slot checks of its own, so its narrowing cannot drift
+  from `getGiotto()`'s. Several subobjects matching in one slot, such as raw
+  and normalized expression under a key naming neither, are left to that
+  slot's getter default, as a read with no name always was.
 - Development code passes `slot` and `name`; interactive code that names
   something ambiguous is told which key to add.
 - A consumer that must remember how something was read, such as a workflow input,
@@ -95,8 +108,9 @@ and keeps one subobject to one key.
 ## References
 
 - `R/methods-setGiotto.R` (`setGiotto()`), `R/methods-extract.R`
-  (`as.list(<giotto>)`), `R/slot_accessors.R` (`spatValues()`, `svkey()`),
-  `R/classes-utils.R` (the `svkey` class). Code pointers to this record go at
+  (`as.list(<giotto>)`), `R/getGiotto.R` (`.key_lookup()`),
+  `R/slot_accessors.R` (`spatValues()`, `svkey()`), `R/classes-utils.R`
+  (the `gkey` and `svkey` classes). Code pointers to this record go at
   `getGiotto()` and `gkey()`.
 - GiottoLens `R/catalog.R`: `.item_key()`, `.parse_item_key()`.
 - `vignettes/articles/design_introspection.Rmd`: resolution and the key's fields.

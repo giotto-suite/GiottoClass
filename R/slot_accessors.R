@@ -3581,34 +3581,47 @@ spatValues <- function(gobject,
     # individual check_* closures so the slot loop falls through cleanly.
     # Sample identity is surfaced as a `list_ID` column at the bottom.
     checkmate::assert_class(gobject, "gAny")
-    if (!is.null(svkey)) {
-        # A key is a template the call refines: what the call gives beside it
-        # wins, and view / space / samples, which a key never carries, are
-        # settings of this read (adr/0012).
-        over <- .key_fields(list(slot = slot, spat_unit = spat_unit,
-            feat_type = feat_type, expression_values = expression_values,
-            spat_loc_name = spat_loc_name, spat_enr_name = spat_enr_name,
-            poly_info = poly_info,
-            dim_reduction_to_use = dim_reduction_to_use,
-            dim_reduction_name = dim_reduction_name), "spatValues")
-        if (!missing(feats)) over$feats <- feats
-        if (!is.null(verbose)) over$verbose <- verbose
-        single <- inherits(svkey, "svkey")
-        keys <- lapply(if (single) list(svkey) else svkey, function(k) {
-            .key_over(.svkey_current(k), over)
-        })
-        if (!single) names(keys) <- names(svkey)
-        if (single) {
-            k <- keys[[1L]]
-            return(do.call(spatValues, c(list(gobject, feats = k@feats),
-                .sv_key_args(k), list(view = view, space = space,
-                    samples = samples, verbose = k@verbose, debug = debug))))
+    # A key is a template the call refines (adr/0012): what the call gives
+    # beside an svkey wins, and without one the call's params are the key.
+    # view / space / samples, which a key never carries, are settings of
+    # this read.
+    over <- .key_fields(list(slot = slot, spat_unit = spat_unit,
+        feat_type = feat_type, expression_values = expression_values,
+        spat_loc_name = spat_loc_name, spat_enr_name = spat_enr_name,
+        poly_info = poly_info, dim_reduction_to_use = dim_reduction_to_use,
+        dim_reduction_name = dim_reduction_name), "spatValues")
+    if (!missing(feats)) over$feats <- feats
+    if (!is.null(verbose)) over$verbose <- verbose
+    if (is.null(svkey)) {
+        if (missing(feats)) {
+            stop("[spatValues] 'feats' to get must be provided", call. = FALSE)
         }
-        return(.sv_key_list(gobject, keys,
-            view = view, space = space, samples = samples,
-            verbose = verbose, debug = debug
-        ))
+        svkey <- methods::new("svkey")
     }
+    single <- inherits(svkey, "svkey")
+    if (!single) {
+        checkmate::assert_list(svkey, types = "svkey", min.len = 1L,
+            .var.name = "svkey")
+    }
+    keys <- lapply(if (single) list(svkey) else svkey, function(k) {
+        .key_over(.svkey_current(k), over)
+    })
+    if (single) {
+        return(.sv_values(gobject, keys[[1L]], view = view, space = space,
+            samples = samples, debug = debug))
+    }
+    names(keys) <- names(svkey)
+    .sv_key_list(gobject, keys, view = view, space = space,
+        samples = samples, verbose = verbose, debug = debug)
+}
+
+# The values one svkey points at. The key's lookup (getGiotto()'s) names the
+# subobjects in each slot spatValues() searches, in its order; the first
+# whose names hold the feats is read. A key scoped to a slot returns the
+# feats it finds there; an unscoped one needs them all from one slot, so a
+# partial match never comes from the wrong slot.
+.sv_values <- function(gobject, k, view = NULL, space = NULL, samples = NULL,
+    debug = FALSE) {
     # `samples =` is a giottoMulti-only narrowing arg. On a single giotto
     # it has no meaning; error loudly rather than silently ignoring so
     # users don't think they're slicing when they aren't.
@@ -3616,359 +3629,75 @@ spatValues <- function(gobject,
         stop("[spatValues] `samples =` is only meaningful on giottoMulti",
             call. = FALSE)
     }
-    checkmate::assert_character(feats)
-    # the slot the params narrow the search to, as a key's fields name it:
-    # the same narrowing gkey() and getGiotto() use (adr/0012)
-    slot_check <- .sv_resolve_slot(.key_fields(list(slot = slot,
-        expression_values = expression_values, spat_loc_name = spat_loc_name,
-        spat_enr_name = spat_enr_name, poly_info = poly_info,
-        dim_reduction_to_use = dim_reduction_to_use,
-        dim_reduction_name = dim_reduction_name), "spatValues")$slot)
-    # dedupe — duplicate feats would produce duplicate columns downstream
-    # which silently breaks check_*'s as.data.table step (was the source
-    # of confusing "features not found in cell expression" errors).
-    feats <- unique(feats)
-    # scoped: when the caller has narrowed the search to one slot via a
-    # location param (`expression_values`, `spat_enr_name`, `spat_loc_name`,
-    # `poly_info`, `dim_reduction_to_use/_name`) or `slot`, permit partial
-    # matches —
-    # return values for the feats that are present, drop the rest with a
-    # verbose note. Unscoped (fall-through to all slots) keeps the strict
-    # all-or-nothing semantics so we don't return a partial match from
-    # the wrong slot.
-    scoped <- (!is.null(expression_values) || !is.null(spat_enr_name) ||
-        !is.null(spat_loc_name) || !is.null(poly_info) ||
-        !is.null(dim_reduction_to_use) || !is.null(dim_reduction_name) ||
-        !is.null(slot_check))
+    # dedupe -- duplicate feats would produce duplicate columns downstream
+    feats <- unique(k@feats)
+    checkmate::assert_character(feats, min.len = 1L, .var.name = "feats")
+    slots <- if (is.null(k@slot)) unname(.SV_SLOTS) else {
+        .sv_resolve_slot(k@slot)
+    }
+    scoped <- !is.null(k@slot)
+    verbose <- k@verbose
 
     # Self-reference / re-entry guard. The resolver calls spatValues
     # internally to evaluate view-filter predicates; those calls pass
     # NO view/space (see `.eval_view_filter`). If someone constructs a
     # view whose machinery would round-trip view= through spatValues
-    # again, we'd recurse. Cheap defensive guard via a process-scoped
-    # env: while resolving a view through spatValues, drop the view arg
-    # on any re-entrant call rather than recursing.
+    # again, we'd recurse. While resolving a view through spatValues, drop
+    # the view arg on any re-entrant call rather than recursing.
     if (!is.null(view) && isTRUE(getOption(
         "giotto.spatValues_view_active", FALSE))) {
         view <- NULL
         space <- NULL
     }
 
-    a <- get_args_list()
-
-    # defaults
-    .set_default_nesting(gobject, spat_unit, feat_type)
-
-    # multi spat_unit access
-    if (length(spat_unit) > 1) {
-        dt_list <- lapply(spat_unit, function(spat) {
-            a$spat_unit <- spat
-            res <- do.call(spatValues, args = a)
-            res[, spat_unit := spat]
+    # several spat_units: each unit is its own search
+    if (length(k@spat_unit) > 1L) {
+        dt_list <- lapply(k@spat_unit, function(su) {
+            k@spat_unit <- su
+            res <- .sv_values(gobject, k, view = view, space = space,
+                samples = samples, debug = debug)
+            res[, spat_unit := su]
         })
         combtable <- Reduce(rbind, dt_list)
         data.table::setcolorder(combtable, c("cell_ID", "spat_unit"))
         return(combtable)
     }
 
-
-    # checker closures ------------------------------------------------- #
-    # Resolve which feats to actually pull from a given slot's vocabulary,
-    # honoring the `scoped` flag from the enclosing env. Returns NULL when
-    # the slot should bail (no matches, or strict-mode partial match).
-    .resolve_feats <- function(available, slot_label) {
-        present <- intersect(feats, available)
-        if (length(present) == 0L) return(NULL)
-        if (!scoped && length(present) < length(feats)) return(NULL)
-        if (length(present) < length(feats)) {
-            vmsg(.v = verbose, sprintf(
-                "spatValues: %d of %d feats not found in %s, returning %d present",
-                length(feats) - length(present), length(feats),
-                slot_label, length(present)
-            ))
-        }
-        present
-    }
-    # Name the pulled values in the progress message; long lists truncate.
-    .feat_label <- function(present) {
-        n <- length(present)
-        lab <- paste(sprintf("'%s'", utils::head(present, 3L)),
-            collapse = ", ")
-        if (n > 3L) lab <- sprintf("%s (+%d more)", lab, n - 3L)
-        lab
-    }
-
-    check_expr <- function(vals) { # %%%%%%%%%%%%%%%%%%%%% EXPR %%%%%%
-        if (!is.null(vals)) {
-            return(vals)
-        }
-        expr_args <- list(
-            gobject = gobject,
-            spat_unit = spat_unit,
-            feat_type = feat_type,
-            values = expression_values,
-            set_defaults = TRUE, # try to guess name if needed
-            output = "exprObj"
-        )
-        if (!is.null(samples)) expr_args$samples <- samples
-        e <- do.call(getExpression, expr_args)
-        if (is.null(e)) {
-            return(NULL)
-        }
-        present <- .resolve_feats(featIDs(e), "expression")
-        if (is.null(present)) return(NULL)
-        vals <- e[][present, , drop = FALSE] |>
-            t_flex() |>
-            methods::as("dgCMatrix") |>
-            as.matrix() |>
-            data.table::as.data.table(keep.rownames = TRUE)
-        data.table::setnames(vals, old = "rn", new = "cell_ID")
-        vmsg(
-            .v = verbose,
-            sprintf(
-                "Getting %s from [%s][%s][%s] expression",
-                .feat_label(present), spatUnit(e), featType(e), objName(e)
-            )
-        )
-        return(vals)
-    }
-    check_cellmeta <- function(vals) { # %%%%%%%%%%%% CELL META %%%%%%
-        if (!is.null(vals)) {
-            return(vals)
-        }
-        cm_args <- list(
-            gobject = gobject,
-            spat_unit = spat_unit,
-            feat_type = feat_type,
-            output = "cellMetaObj",
-            copy_obj = FALSE,
-            set_defaults = FALSE
-        )
-        if (!is.null(samples)) cm_args$samples <- samples
-        cx <- do.call(getCellMetadata, cm_args)
-        if (is.null(cx)) {
-            return(NULL)
-        }
-        present <- .resolve_feats(colnames(cx), "cell metadata")
-        if (is.null(present)) return(NULL)
-        vals <- cx[][, unique(c("cell_ID", present)), with = FALSE]
-        vmsg(
-            .v = verbose,
-            sprintf(
-                "Getting %s from [%s][%s] cell metadata",
-                .feat_label(present), spatUnit(cx), featType(cx)
-            )
-        )
-        return(vals)
-    }
-    check_spatloc <- function(vals) { # %%%%%%%%%%%%%% SPAT LOC %%%%%%
-        if (!is.null(vals)) {
-            return(vals)
-        }
-        # A gobject without spatial locations errors here; no-op via
-        # tryCatch so spatValues falls through to whatever other slot has
-        # the requested features.
-        sl <- tryCatch(getSpatialLocations(
-            gobject = gobject,
-            spat_unit = spat_unit,
-            name = spat_loc_name,
-            output = "spatLocsObj",
-            copy_obj = FALSE,
-            set_defaults = TRUE # try to guess name
-        ), error = function(e) NULL)
-        if (is.null(sl)) {
-            return(NULL)
-        }
-        # a giottoMulti returns one entry per sample, already in `sample::id`,
-        # so a value lookup can fold them without colliding
-        if (is.list(sl) && !inherits(sl, "spatLocsObj")) {
-            sl <- .gm_fold_spatlocs(sl)
-            if (is.null(sl)) return(NULL)
-        }
-        present <- .resolve_feats(colnames(sl[]), "spatial locations")
-        if (is.null(present)) return(NULL)
-        vals <- sl[][, unique(c("cell_ID", present)), with = FALSE]
-        vmsg(
-            .v = verbose,
-            sprintf(
-                "Getting %s from [%s][%s] spatial locations",
-                .feat_label(present), spatUnit(sl), objName(sl)
-            )
-        )
-        return(vals)
-    }
-    check_spatenr <- function(vals) { # %%%%%%%%%%%%%% SPAT ENR %%%%%%
-        if (!is.null(vals)) {
-            return(vals)
-        }
-        enr <- getSpatialEnrichment(
-            gobject = gobject,
-            spat_unit = spat_unit,
-            feat_type = feat_type,
-            name = spat_enr_name,
-            output = "spatEnrObj",
-            copy_obj = FALSE,
-            set_defaults = TRUE # try to guess name
-        )
-        if (is.null(enr)) {
-            return(NULL)
-        }
-        present <- .resolve_feats(colnames(enr[]), "spatial enrichment")
-        if (is.null(present)) return(NULL)
-        vals <- enr[][, unique(c("cell_ID", present)), with = FALSE]
-        vmsg(
-            .v = verbose,
-            sprintf(
-                "Getting %s from [%s][%s][%s] spatial enrichment",
-                .feat_label(present), spatUnit(enr), featType(enr),
-                objName(enr)
-            )
-        )
-        return(vals)
-    }
-    check_dimred <- function(vals) { # %%%%%%%%%%%%%% DIM RED %%%%%%
-        if (!is.null(vals)) {
-            return(vals)
-        }
-        dr <- getDimReduction(
-            gobject = gobject,
-            spat_unit = spat_unit,
-            feat_type = feat_type,
-            reduction = "cells",
-            name = dim_reduction_name,
-            reduction_method = dim_reduction_to_use,
-            output = "dimObj",
-            set_defaults = TRUE # try to guess reduc. method and name
-        )
-        if (is.null(dr)) {
-            return(NULL)
-        }
-        present <- .resolve_feats(colnames(dr[]), "dim reduction")
-        if (is.null(present)) return(NULL)
-        vals <- dr[][, present, drop = FALSE] |>
-            as.matrix() |>
-            data.table::as.data.table(keep.rownames = TRUE)
-        data.table::setnames(vals, old = "rn", new = "cell_ID")
-        vmsg(
-            .v = verbose,
-            sprintf(
-                "Getting %s from [%s][%s][%s][%s] dim reduction",
-                .feat_label(present), spatUnit(dr), featType(dr),
-                dr@reduction_method, objName(dr)
-            )
-        )
-        return(vals)
-    }
-    check_polyinfo <- function(vals) { # %%%%%%%%%%%% POLY INFO %%%%%%
-        if (!is.null(vals)) {
-            return(vals)
-        }
-        # polygon info is per-child on multi; gracefully no-op there.
-        p <- tryCatch(getPolygonInfo(
-            gobject = gobject,
-            name = spat_unit,
-            return_giottoPolygon = TRUE,
-            verbose = FALSE
-        ), error = function(e) NULL)
-        if (is.null(p)) {
-            return(NULL)
-        }
-        sv <- p[]
-        present <- .resolve_feats(names(sv), "polygon info")
-        if (is.null(present)) return(NULL)
-        vals <- data.table::as.data.table(sv)
-        data.table::setnames(vals, old = "poly_ID", new = "cell_ID")
-        vmsg(
-            .v = verbose,
-            sprintf(
-                "Getting %s from [%s] polygon info",
-                .feat_label(present), spatUnit(p)
-            )
-        )
-        return(vals[, unique(c("cell_ID", present)), with = FALSE])
-    }
-
-
-    # [Getting the data]
-    # Iterate through checks defined by `nextcheck` looking for the `feats`
-    # desired.
-    # If values of `feats` are not found after iterating through all
-    # available checks, throw descriptive error.
-
-
-    # set nextcheck if location is known -------------------------------- #
-    # the key fields refused params naming different slots, so at most one
-    # location is in play here
-    nextcheck <- slot_check
-
-    # set order of checks if location not known ------------------------- #
-    if (is.null(nextcheck)) {
-        nextcheck <- c(
-            "cell expression",
-            "cell metadata",
-            "spatial locations",
-            "spatial enrichment",
-            "dimension reduction",
-            "polygon info"
-        )
-    }
-
-
-    # run check(s) ------------------------------------------------------ #
     vals <- NULL
-
-    # requires error handling because the giotto accessors may normally throw
-    # errors when the data you are looking for does not exist in the slot or
-    # if the slot is simply empty.
-    # Here we just silence those errors unless debug flag is TRUE.
-    # Silenced errors pass NULL, triggering the loop to continue searching.
-    err_handler <- function(fun, location) {
-        qfun <- quote(fun)
-        # eval(qfun)
-        withRestarts(
-            eval(qfun),
-            muffleError = function() {
-                invisible(NULL)
-            }
-        ) %>%
-            withCallingHandlers(
-                error = function(cond) {
-                    if (isTRUE(debug)) {
-                        message(sprintf(
-                            "Caught an error at [%s]:\n%s\n",
-                            location,
-                            conditionMessage(cond)
-                        ))
-                    }
-                    invokeRestart("muffleError")
-                }
-            )
-    }
-
-    for (data in nextcheck) {
-        if (!is.null(vals)) break
+    for (sn in slots) {
+        # a walk that fails never rules the slot out: the read goes ahead
+        # on the key alone, as a getter would
+        hits <- tryCatch(.key_lookup(gobject, k, slots = sn,
+            detail = "contents", site = "spatValues"), error = function(e) {
+            keys <- .gkey_keys(k)
+            keys$slot <- NULL
+            list(list(slot = sn, keys = keys, unread = "walk"))
+        })
         # the contents level rules a slot out without fetching anything --
         # on a multi, without assembling a joint matrix (adr/0011)
-        if (!.sv_contents_may_hold(gobject, data, feats, scoped,
-            spat_unit, feat_type)) {
-            next
-        }
-        vals <- switch(data,
-            "cell expression" = err_handler(check_expr(vals), data),
-            "cell metadata" = err_handler(check_cellmeta(vals), data),
-            "spatial enrichment" = err_handler(check_spatenr(vals), data),
-            "polygon info" = err_handler(check_polyinfo(vals), data),
-            "spatial locations" = err_handler(check_spatloc(vals), data),
-            "dimension reduction" = err_handler(check_dimred(vals), data)
-        )
+        if (!.sv_may_hold(hits, sn, feats, scoped)) next
+        # the getters may error when the data does not exist or the slot is
+        # empty; the search goes on to the next slot
+        vals <- tryCatch(
+            .sv_read(gobject, sn, hits, k, feats, scoped, samples, verbose),
+            error = function(cond) {
+                if (isTRUE(debug)) {
+                    message(sprintf("Caught an error at [%s]:\n%s\n",
+                        names(.SV_SLOTS)[match(sn, .SV_SLOTS)],
+                        conditionMessage(cond)))
+                }
+                NULL
+            })
+        if (!is.null(vals)) break
     }
 
-
-
+    spat_unit <- k@spat_unit %||% .getgiotto_default(gobject, "spat_unit")
+    feat_type <- k@feat_type %||% .getgiotto_default(gobject, "feat_type",
+        spat_unit = spat_unit)
     if (is.null(vals)) {
         stop(wrap_txt(
             "features:", paste(feats, collapse = ", "), "not found in: ",
-            paste(nextcheck, collapse = ", "),
+            paste(names(.SV_SLOTS)[match(slots, .SV_SLOTS)], collapse = ", "),
             "for spat_unit", spat_unit, "and feat_type", feat_type
         ))
     }
@@ -4014,9 +3743,121 @@ spatValues <- function(gobject,
     # metadata can derive it via
     # `tstrsplit(cell_ID, "::", fixed = TRUE)[[1L]]` themselves.
 
-    return(vals)
+    vals
 }
 
+# Can any of the slot's matched subobjects hold `feats`? Read from the
+# contents level: feature IDs for expression, column names otherwise. A
+# record whose names would need a store query never rules the slot out.
+.sv_may_hold <- function(hits, sn, feats, scoped) {
+    for (r in hits) {
+        if (length(r$unread) > 0L) return(TRUE)
+        vocab <- if (sn == "expression") r$feat_ids else r$columns
+        hit <- feats %in% vocab
+        if (if (scoped) any(hit) else all(hit)) return(TRUE)
+    }
+    FALSE
+}
+
+# Read the feats from the slot's matched subobject. Several matching in one
+# slot, as raw and normalized expression do when the key names neither, are
+# left to the typed getter's default, as a read with no name always was.
+.sv_read <- function(gobject, sn, hits, k, feats, scoped, samples,
+    verbose) {
+    ids <- unique(lapply(hits, `[[`, "keys"))
+    keys <- ids[[1L]]
+    if (length(ids) > 1L) {
+        for (f in c("name", "reduction_method", "nn_type")) {
+            if (is.null(slot(k, f))) keys[[f]] <- NULL
+        }
+    }
+    r <- .SV_READ[[sn]]
+    obj <- do.call(.GETGIOTTO_FETCH[[sn]], c(list(gobject, keys),
+        if (!is.null(samples)) list(samples = samples), r$fetch))
+    obj <- r$prep(obj)
+    if (is.null(obj)) return(NULL)
+
+    label <- names(.SV_SLOTS)[match(sn, .SV_SLOTS)]
+    present <- intersect(feats, r$names(obj))
+    if (length(present) == 0L) return(NULL)
+    if (!scoped && length(present) < length(feats)) return(NULL)
+    if (length(present) < length(feats)) {
+        vmsg(.v = verbose, sprintf(
+            "spatValues: %d of %d feats not found in %s, returning %d present",
+            length(feats) - length(present), length(feats), label,
+            length(present)))
+    }
+    vals <- r$values(obj, present)
+    # name the pulled values in the progress message; long lists truncate
+    n <- length(present)
+    lab <- paste(sprintf("'%s'", utils::head(present, 3L)), collapse = ", ")
+    if (n > 3L) lab <- sprintf("%s (+%d more)", lab, n - 3L)
+    vmsg(.v = verbose, sprintf("Getting %s from %s", lab, r$describe(obj)))
+    vals
+}
+
+# Per slot spatValues() reads: extra getter args, a step readying the
+# subobject, the names values are read under, the values as a table keyed
+# by cell_ID, and how the progress message names the subobject.
+.sv_cols_dt <- function(o, f) o[][, unique(c("cell_ID", f)), with = FALSE]
+.sv_matrix_dt <- function(m) {
+    vals <- data.table::as.data.table(as.matrix(m), keep.rownames = TRUE)
+    data.table::setnames(vals, old = "rn", new = "cell_ID")
+    vals
+}
+.SV_READ <- list(
+    expression = list(fetch = list(), prep = identity,
+        names = function(o) featIDs(o),
+        values = function(o, f) {
+            .sv_matrix_dt(methods::as(t_flex(o[][f, , drop = FALSE]),
+                "dgCMatrix"))
+        },
+        describe = function(o) {
+            sprintf("[%s][%s][%s] expression", spatUnit(o), featType(o),
+                objName(o))
+        }),
+    cell_metadata = list(fetch = list(copy_obj = FALSE), prep = identity,
+        names = function(o) colnames(o), values = .sv_cols_dt,
+        describe = function(o) {
+            sprintf("[%s][%s] cell metadata", spatUnit(o), featType(o))
+        }),
+    spatial_locs = list(fetch = list(copy_obj = FALSE),
+        # a giottoMulti returns one entry per sample, already in
+        # `sample::id`, so a value lookup can fold them without colliding
+        prep = function(o) {
+            if (is.list(o) && !inherits(o, "spatLocsObj")) {
+                .gm_fold_spatlocs(o)
+            } else {
+                o
+            }
+        },
+        names = function(o) colnames(o[]), values = .sv_cols_dt,
+        describe = function(o) {
+            sprintf("[%s][%s] spatial locations", spatUnit(o), objName(o))
+        }),
+    spatial_enrichment = list(fetch = list(copy_obj = FALSE),
+        prep = identity, names = function(o) colnames(o[]),
+        values = .sv_cols_dt,
+        describe = function(o) {
+            sprintf("[%s][%s][%s] spatial enrichment", spatUnit(o),
+                featType(o), objName(o))
+        }),
+    dimension_reduction = list(fetch = list(), prep = identity,
+        names = function(o) colnames(o[]),
+        values = function(o, f) .sv_matrix_dt(o[][, f, drop = FALSE]),
+        describe = function(o) {
+            sprintf("[%s][%s][%s][%s] dim reduction", spatUnit(o),
+                featType(o), o@reduction_method, objName(o))
+        }),
+    spatial_info = list(fetch = list(verbose = FALSE), prep = identity,
+        names = function(o) names(o[]),
+        values = function(o, f) {
+            vals <- data.table::as.data.table(o[])
+            data.table::setnames(vals, old = "poly_ID", new = "cell_ID")
+            vals[, unique(c("cell_ID", f)), with = FALSE]
+        },
+        describe = function(o) sprintf("[%s] polygon info", spatUnit(o)))
+)
 
 ## svkey ####
 
@@ -4059,9 +3900,6 @@ svkey <- function(feats,
 # expression vs metadata -- and is resolved by prefixing, not refused.
 .sv_key_list <- function(gobject, keys, view = NULL, space = NULL,
     samples = NULL, verbose = NULL, debug = FALSE) {
-    checkmate::assert_list(keys, types = "svkey", min.len = 1L,
-        .var.name = "svkey")
-
     # cell IDs are only comparable within one spat_unit
     units <- vapply(keys, function(k) {
         u <- k@spat_unit
@@ -4079,39 +3917,12 @@ svkey <- function(feats,
     }
 
     res <- lapply(keys, function(k) {
-        do.call(spatValues, c(list(gobject, feats = k@feats),
-            .sv_key_args(k), list(view = view, space = space,
-                samples = samples, verbose = k@verbose %null% verbose,
-                debug = debug)))
+        k@verbose <- k@verbose %null% verbose
+        .sv_values(gobject, k, view = view, space = space,
+            samples = samples, debug = debug)
     })
 
     .sv_join_keyed(res, labels = .sv_key_labels(keys))
-}
-
-# spatValues() arguments from an svkey's key fields: the name param of its
-# slot, so the search reads where the key points. A slot spatValues() has no
-# name param for (cell metadata) is passed as `slot`.
-.sv_key_args <- function(k) {
-    out <- list(spat_unit = k@spat_unit, feat_type = k@feat_type)
-    if (is.null(k@slot)) {
-        if (!is.null(k@name)) {
-            stop("[spatValues] a key with a `name` but no slot cannot be ",
-                "searched; give its slot or a name param such as ",
-                "`expression_values`", call. = FALSE)
-        }
-        return(out)
-    }
-    switch(k@slot,
-        expression = out$expression_values <- k@name,
-        spatial_locs = out$spat_loc_name <- k@name,
-        spatial_enrichment = out$spat_enr_name <- k@name,
-        spatial_info = out$poly_info <- k@name,
-        dimension_reduction = {
-            out$dim_reduction_to_use <- k@reduction_method
-            out$dim_reduction_name <- k@name
-        })
-    out$slot <- k@slot
-    out[!vapply(out, is.null, logical(1L))]
 }
 
 # An svkey made before it extended gkey keeps its old slots as attributes;
@@ -4171,9 +3982,7 @@ svkey <- function(feats,
     out[]
 }
 
-# `slot` -> the label `spatValues()` uses for that check. A `slot` that
-# contradicts a name param is refused earlier, by the key fields.
-# The slot each spatValues() search location reads.
+# The slot each spatValues() search location reads, in search order.
 .SV_SLOTS <- c(
     "cell expression" = "expression",
     "cell metadata" = "cell_metadata",
@@ -4183,53 +3992,14 @@ svkey <- function(feats,
     "polygon info" = "spatial_info"
 )
 
-# Can any of the slot's subobjects for this spat_unit / feat_type hold
-# `feats`? Read from objManifest()'s contents level: feature IDs for
-# expression, column names otherwise. FALSE only when no record could match,
-# so the search goes on exactly as if the slot had been fetched; a record
-# whose names would need a store query, or a walk that fails, never rules
-# the slot out.
-.sv_contents_may_hold <- function(gobject, location, feats, scoped,
-    spat_unit, feat_type) {
-    sn <- .SV_SLOTS[[location]]
-    recs <- tryCatch(.manifest_records(gobject, slots = sn,
-        detail = "contents", wenv = .manifest_wenv(), tags = FALSE,
-        filters = list(spat_unit = spat_unit, feat_type = feat_type)),
-        error = function(e) NULL)
-    if (is.null(recs)) return(TRUE)
-    recs <- Filter(function(r) {
-        k <- r$keys
-        su <- k$spat_unit %||% if (sn == "spatial_info") k$name
-        (is.null(su) || identical(su, spat_unit)) &&
-            (is.null(k$feat_type) || identical(k$feat_type, feat_type))
-    }, recs)
-    for (r in recs) {
-        if (length(r$unread) > 0L) return(TRUE)
-        vocab <- if (sn == "expression") r$feat_ids else r$columns
-        hit <- feats %in% vocab
-        if (if (scoped) any(hit) else all(hit)) return(TRUE)
-    }
-    FALSE
-}
-
+# A slot values are read from, or an error naming those that are.
 .sv_resolve_slot <- function(slot) {
-    if (is.null(slot)) {
-        return(NULL)
-    }
-    labels <- c(
-        expression = "cell expression",
-        cell_metadata = "cell metadata",
-        spatial_locs = "spatial locations",
-        spatial_enrichment = "spatial enrichment",
-        dimension_reduction = "dimension reduction",
-        spatial_info = "polygon info"
-    )
-    if (!slot %in% names(labels)) {
+    if (!slot %in% .SV_SLOTS) {
         stop(sprintf(paste0("[spatValues] values are not read from '%s'. ",
-            "Slots: %s"), slot, paste(names(labels), collapse = ", ")),
+            "Slots: %s"), slot, paste(.SV_SLOTS, collapse = ", ")),
             call. = FALSE)
     }
-    labels[[slot]]
+    slot
 }
 
 .simplify_list <- function(x) {

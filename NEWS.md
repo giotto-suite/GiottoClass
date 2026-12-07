@@ -27,9 +27,12 @@
   network is `network =`. Their name params, such as `dim_reduction_name`,
   refine the key. `createNetwork()`'s `space` is deprecated, so `space` always
   means a coordinate frame.
-- `svkey` extends `gkey`, so both are built from the same params and narrow a
-  lookup the same way. `gkey()` and `getGiotto()` take `spatValues()`'s name
-  params, such as `expression_values =`, which imply their slot.
+- `svkey` extends `gkey`, so both are built from the same params and found
+  by the same lookup: `spatValues()` reads from the subobjects
+  `getGiotto()` would match. `gkey()` and `getGiotto()` take `spatValues()`'s
+  name params, such as `expression_values =`, which imply their slot. A
+  `gkey` may leave its slot out and name several spatial units, as an
+  `svkey` could.
 - Manifest records are keyed by where their subobject sits, which is what a
   getter fetches by. A record whose subobject's own tags disagree is flagged.
 - The 25 `list_*()` functions are deprecated in favour of
@@ -45,6 +48,11 @@
 - `spatValues()` skips a slot whose names cannot hold the requested values
   without fetching it, so a search on a `giottoMulti` no longer assembles its
   joint expression to look for a metadata column.
+
+## fixes
+- `spatValues(poly_info = )` reads the polygon set it names; it read the
+  default spatial unit's instead. On a `giottoMulti`, `samples =` now narrows
+  spatial locations, enrichments and reductions too.
 
 # GiottoClass 0.8.6
 

@@ -207,8 +207,20 @@ of `spatValues()` each name a subobject in one slot and imply it:
 | `spatial_network_name` | spatial_network | `name` |
 
 They let a caller name an input without knowing slot names. Params that imply
-different slots are an error. An `svkey` may leave the slot out, which searches
-in `spatValues()`'s order, and may name several spatial units.
+different slots are an error. A key may leave the slot out, to be searched for
+in every slot, and may name several spatial units.
+
+**One lookup narrows for every key.** It keeps the records a key matches, in a
+given slot order. `getGiotto()` needs exactly one. `spatValues()` takes the
+records of each slot it searches, in its order, and does only the last step
+itself: matching `feats` against their feature IDs or columns, first from the
+contents level and then from the subobject. Several records matching in one
+slot, such as raw and normalized expression under a key naming neither, are
+left to that slot's getter default. In the lookup, `spat_unit` and
+`feat_type` narrow only the records keyed by them, given or defaulted, so a
+`feat_type` does not rule out spatial locations; the other fields name a
+subobject and rule out records without them. A polygon set's name is its
+`spat_unit`.
 
 **A key is a template.** Params given beside a key, to `getGiotto()`, a verb or
 `spatValues()`, take precedence field by field, since a stored key may be

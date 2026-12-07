@@ -140,7 +140,7 @@ test_that("svkey extends gkey: one backbone, one set of name params", {
     expect_null(svkey(feats = "Gfap")@slot)
     expect_identical(svkey(feats = "Gfap", spat_unit = c("a", "b"))@spat_unit,
         c("a", "b"))
-    expect_error(gkey(name = "raw"), "needs a slot")
+    expect_null(gkey(name = "raw")@slot)
     expect_error(gkey(expression_values = "raw", spat_loc_name = "raw"),
         "conflicts")
     expect_error(gkey(slot = "expression", spat_loc_name = "raw"),
@@ -175,4 +175,61 @@ test_that("verbs take their name params as refinements of the key", {
     # a key in another slot gives way to the name params' slot
     expect_identical(createNetwork(g, p, key = "@spatial_locs//raw/",
         dim_reduction_name = "custom_pca"), by_key)
+})
+
+test_that("a key may leave its slot out and name several spat_units", {
+    # a slotless key is searched for in every slot
+    expect_identical(getGiotto(g, key = gkey(name = "custom_pca"))[],
+        getDimReduction(g, name = "custom_pca", output = "dimObj")[])
+    expect_error(getGiotto(g, key = gkey(name = "raw")), "`slot =`")
+    expect_identical(gkey(as.character(gkey(name = "pca", feat_type = "rna"))),
+        gkey(name = "pca", feat_type = "rna"))
+
+    gv <- GiottoData::loadGiottoMini("vizgen", verbose = FALSE)
+    k <- gkey(slot = "spatial_locs", spat_unit = c("z0", "z1"))
+    expect_identical(k@spat_unit, c("z0", "z1"))
+    expect_error(getGiotto(gv, key = k), "`spat_unit =`")
+    expect_identical(getGiotto(gv, key = k, spat_unit = "z1")[],
+        getSpatialLocations(gv, spat_unit = "z1", output = "data.table"))
+})
+
+test_that("spat_unit and feat_type narrow only the slots keyed by them", {
+    expect_s4_class(getGiotto(g, slot = "spatial_locs", feat_type = "rna"),
+        "spatLocsObj")
+    gv <- GiottoData::loadGiottoMini("vizgen", verbose = FALSE)
+    # a polygon set's name is its spat_unit
+    expect_identical(objName(getGiotto(gv, slot = "spatial_info",
+        spat_unit = "aggregate")), "aggregate")
+    expect_identical(objName(getGiotto(gv, poly_info = "z1")), "z1")
+})
+
+test_that("spatValues() reads what the key lookup finds", {
+    gv <- GiottoData::loadGiottoMini("vizgen", verbose = FALSE)
+    # the polygon set the key names, not the default unit's
+    agg <- data.table::as.data.table(getPolygonInfo(gv, "aggregate",
+        return_giottoPolygon = TRUE)[])
+    expect_identical(spatValues(gv, feats = "agg_n", poly_info = "aggregate",
+        verbose = FALSE)$agg_n, agg$agg_n)
+    # several spat_units are searched one by one
+    both <- spatValues(gv, feats = "sdimx", spat_unit = c("z0", "z1"),
+        verbose = FALSE)
+    expect_identical(unique(both$spat_unit), c("z0", "z1"))
+    expect_identical(both[spat_unit == "z1", sdimx],
+        spatValues(gv, feats = "sdimx", spat_unit = "z1", verbose = FALSE)$sdimx)
+    # a slotless key searches in spatValues()'s order
+    expect_identical(spatValues(g, svkey = svkey(feats = "Gfap"),
+        verbose = FALSE), spatValues(g, feats = "Gfap", verbose = FALSE))
+})
+
+test_that("a verb lays a slotless key over its default input", {
+    p <- kNNNetworkParam(k = 3, output = "data.table")
+    expect_identical(
+        createNetwork(g, p, key = gkey(name = "custom_pca")),
+        createNetwork(g, p, dim_reduction_name = "custom_pca"))
+})
+
+test_that("spatValues() narrows a multi's spatial values by samples", {
+    mg <- createGiottoMulti(list(a = g, b = g))
+    got <- spatValues(mg, feats = "sdimx", samples = "a", verbose = FALSE)
+    expect_identical(unique(sub("::.*", "", got$cell_ID)), "a")
 })

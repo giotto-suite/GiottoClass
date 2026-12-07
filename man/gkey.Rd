@@ -17,9 +17,11 @@ gkey(slot = NULL, spat_unit = NULL, feat_type = NULL, name = NULL, ...)
 }
 \arguments{
 \item{slot}{character. The slot, such as \code{"expression"}, or a key's
-string form. Optional when a name param implies it}
+string form. \code{NULL} searches every slot}
 
-\item{spat_unit, feat_type, name}{character. Keys of the subobject}
+\item{spat_unit}{character. One or more spatial units}
+
+\item{feat_type, name}{character. Keys of the subobject}
 
 \item{...}{the remaining keys, \code{reduction}, \code{reduction_method}, \code{nn_type},
 or name params (see \emph{Name params})}
@@ -32,7 +34,11 @@ a \code{gkey}
 \description{
 Where a subobject is, as a value: its \code{slot} and the keys of its
 \code{\link[=objManifest]{objManifest()}} record. \code{\link[=getGiotto]{getGiotto()}} reads one with \verb{key =}, and the
-analysis verbs take one for their input. A key carries no \code{view}, \code{space}
+analysis verbs take one for their input. A key may leave its slot out,
+to be searched for in every slot, and may name several spat_units:
+\code{getGiotto()} then needs it to match exactly one subobject, while
+\code{\link[=spatValues]{spatValues()}} reads from the first slot holding the values, in each
+unit. A key carries no \code{view}, \code{space}
 or \code{samples}: one subobject has one key, read under any setting. A
 consumer that must remember how something was read keeps the key and the
 settings side by side. \code{\link[=svkey]{svkey()}} makes the same key plus the values to read
@@ -40,6 +46,12 @@ from there.
 
 The slot can be given by a name param that implies it, as for
 \code{\link[=spatValues]{spatValues()}}: \code{expression_values = "raw"} is \verb{slot = "expression", name = "raw"}. See \emph{Name params}.
+
+A key matches the subobjects whose records carry its fields. \code{spat_unit}
+and \code{feat_type} narrow only the slots keyed by them, so a \code{feat_type}
+does not rule out spatial locations; not given, they are the object's
+defaults. The other fields name a subobject and rule out slots without
+them. A polygon set's name is its \code{spat_unit}.
 
 A key is a template: params given beside it, to \code{getGiotto()}, a verb or
 \code{spatValues()}, take precedence over its own fields, since a stored key may

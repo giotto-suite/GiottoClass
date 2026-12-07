@@ -115,13 +115,14 @@ setMethod("processData",
         # the name params refine the key (adr/0013); defaults fill only what
         # neither gives
         eo <- getGiotto(x,
-            key = key %||% gkey(slot = "expression", name = "normalized"),
+            key = .key_or_default(key,
+                gkey(slot = "expression", name = "normalized")),
             spat_unit = spat_unit, feat_type = feat_type,
             expression_values = expression_values)
         # the network is read in the expression's spatial unit
         net <- getGiotto(x,
-            key = network %||% gkey(slot = "spatial_network",
-                name = "Delaunay_network"),
+            key = .key_or_default(network, gkey(slot = "spatial_network",
+                name = "Delaunay_network")),
             spat_unit = spatUnit(eo),
             spatial_network_name = spatial_network_name)
         m <- eo[]

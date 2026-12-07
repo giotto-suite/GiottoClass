@@ -694,19 +694,29 @@ setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
     }
     if (!is.null(key)) {
         key <- gkey(key)
-        if (is.null(implied) || identical(implied, key@slot)) return(key)
+        if (!is.null(key@slot) &&
+            (is.null(implied) || identical(implied, key@slot))) {
+            return(key)
+        }
     }
     spatial <- inherits(param, c("radiusNetworkParam",
         "delaunayNetworkParam"))
     slot <- implied %||%
         if (spatial) "spatial_locs" else "dimension_reduction"
-    if (slot == "spatial_locs") {
-        return(gkey(slot = "spatial_locs", name = "raw"))
+    default <- if (slot == "spatial_locs") {
+        gkey(slot = "spatial_locs", name = "raw")
+    } else {
+        method <- dim_reduction_to_use %||% "pca"
+        gkey(slot = "dimension_reduction", reduction = "cells",
+            reduction_method = method,
+            name = if (identical(feat_type, "rna") || is.null(feat_type)) {
+                method
+            } else {
+                paste0(feat_type, ".", method)
+            })
     }
-    method <- dim_reduction_to_use %||% "pca"
-    gkey(slot = "dimension_reduction", reduction = "cells",
-        reduction_method = method, name = if (identical(feat_type, "rna") ||
-            is.null(feat_type)) method else paste0(feat_type, ".", method))
+    if (!is.null(key) && is.null(key@slot)) .key_or_default(key, default)
+    else default
 }
 
 
