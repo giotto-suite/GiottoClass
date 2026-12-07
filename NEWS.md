@@ -31,8 +31,9 @@
   by the same lookup: `spatValues()` reads from the subobjects
   `getGiotto()` would match. `gkey()` and `getGiotto()` take `spatValues()`'s
   name params, such as `expression_values =`, which imply their slot. A
-  `gkey` may leave its slot out and name several spatial units, as an
-  `svkey` could.
+  `gkey` may leave its slot out, to be searched for in every slot.
+- `getGiotto(key = )` takes a list of keys and returns a list of subobjects,
+  one per key, as `spatValues()` reads a list of `svkey`s.
 - Manifest records are keyed by where their subobject sits, which is what a
   getter fetches by. A record whose subobject's own tags disagree is flagged.
 - The 25 `list_*()` functions are deprecated in favour of
@@ -50,6 +51,8 @@
   joint expression to look for a metadata column.
 
 ## fixes
+- `spatValues()` reads several spatial units again, from `spat_unit = c(...)`
+  or an `svkey`; it errored with "unused arguments".
 - `spatValues(poly_info = )` reads the polygon set it names; it read the
   default spatial unit's instead. On a `giottoMulti`, `samples =` now narrows
   spatial locations, enrichments and reductions too.

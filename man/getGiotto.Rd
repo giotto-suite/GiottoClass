@@ -32,13 +32,16 @@ every slot}
 \code{expression_values} (see \code{\link[=gkey]{gkey()}})}
 
 \item{key}{a \code{\link[=gkey]{gkey()}}, or its string form. Keys given beside it take
-precedence over its own (see \code{\link[=gkey]{gkey()}})}
+precedence over its own (see \code{\link[=gkey]{gkey()}}). A list of them reads one
+subobject per key, each matching exactly one, and returns them as a list
+with the names of \code{key}}
 
 \item{view, space, samples}{settings of the read, passed to the typed
 getter where it takes them}
 }
 \value{
-the subobject, as its typed getter returns it
+the subobject, as its typed getter returns it, or a list of them
+for a list of keys
 }
 \description{
 The read counterpart of \code{\link[=setGiotto]{setGiotto()}}: fetch the one subobject the keys

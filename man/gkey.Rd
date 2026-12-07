@@ -19,7 +19,7 @@ gkey(slot = NULL, spat_unit = NULL, feat_type = NULL, name = NULL, ...)
 \item{slot}{character. The slot, such as \code{"expression"}, or a key's
 string form. \code{NULL} searches every slot}
 
-\item{spat_unit}{character. One or more spatial units}
+\item{spat_unit}{character. The spatial unit}
 
 \item{feat_type, name}{character. Keys of the subobject}
 
@@ -35,10 +35,11 @@ a \code{gkey}
 Where a subobject is, as a value: its \code{slot} and the keys of its
 \code{\link[=objManifest]{objManifest()}} record. \code{\link[=getGiotto]{getGiotto()}} reads one with \verb{key =}, and the
 analysis verbs take one for their input. A key may leave its slot out,
-to be searched for in every slot, and may name several spat_units:
-\code{getGiotto()} then needs it to match exactly one subobject, while
-\code{\link[=spatValues]{spatValues()}} reads from the first slot holding the values, in each
-unit. A key carries no \code{view}, \code{space}
+to be searched for in every slot: \code{getGiotto()} then needs it to match
+exactly one subobject, while \code{\link[=spatValues]{spatValues()}} reads from the first slot
+holding the values. A key names one spat_unit, since a search runs in
+one; an \code{\link[=svkey]{svkey()}} may name several, each searched in turn and the values
+stacked. A key carries no \code{view}, \code{space}
 or \code{samples}: one subobject has one key, read under any setting. A
 consumer that must remember how something was read keeps the key and the
 settings side by side. \code{\link[=svkey]{svkey()}} makes the same key plus the values to read

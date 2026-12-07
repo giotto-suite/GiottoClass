@@ -71,10 +71,13 @@ NULL
 #'   (`reduction`, `reduction_method`, `nn_type`), or name params such as
 #'   `expression_values` (see [gkey()])
 #' @param key a [gkey()], or its string form. Keys given beside it take
-#'   precedence over its own (see [gkey()])
+#'   precedence over its own (see [gkey()]). A list of them reads one
+#'   subobject per key, each matching exactly one, and returns them as a list
+#'   with the names of `key`
 #' @param view,space,samples settings of the read, passed to the typed
 #'   getter where it takes them
-#' @returns the subobject, as its typed getter returns it
+#' @returns the subobject, as its typed getter returns it, or a list of them
+#'   for a list of keys
 #' @seealso [gkey()], [objManifest()]
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
@@ -93,10 +96,31 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
     }
     given <- .key_fields(c(list(slot = slot, spat_unit = spat_unit,
         feat_type = feat_type, name = name), dots), site)
+    # a list of keys reads one subobject per key, as spatValues() reads one
+    # table per svkey; what the call gives refines each
+    if (is.list(key) && !isS4(key)) {
+        checkmate::assert_list(key, min.len = 1L, .var.name = "key")
+        return(lapply(key, function(k) {
+            .getgiotto_one(gobject, .key_over(gkey(k), given), view = view,
+                space = space, samples = samples, site = site)
+        }))
+    }
     # a key is a template the call refines (adr/0012)
     k <- .key_over(if (is.null(key)) methods::new("gkey") else gkey(key),
         given)
+    .getgiotto_one(gobject, k, view = view, space = space,
+        samples = samples, site = site)
+}
 
+# The one subobject a key matches, read under the settings.
+.getgiotto_one <- function(gobject, k, view = NULL, space = NULL,
+    samples = NULL, site = "getGiotto") {
+    # a search runs in one spat_unit; an svkey's several are spatValues()'s
+    if (length(k@spat_unit) > 1L) {
+        stop(sprintf(paste0("[%s] a key reads one spat_unit, got: %s. Pass ",
+            "a list of keys, one per unit."), site,
+            paste(k@spat_unit, collapse = ", ")), call. = FALSE)
+    }
     # `sample::name` narrows the read; it never selects a different record
     if (inherits(gobject, "giottoMulti") && !is.null(k@name)) {
         p <- .gm_parse_name_samples(gobject, k@name, samples, site)
@@ -123,8 +147,8 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
 #
 # One narrowing for every consumer of a key: getGiotto() fetches the one
 # record it leaves, spatValues() reads values from the records of each slot
-# it searches, in its order. A key with no slot searches every slot; one
-# with several spat_units, each.
+# it searches, in its order. A key with no slot searches every slot. A
+# search runs in one spat_unit; spatValues() runs one per unit of an svkey.
 
 # The records of `gobject` a key matches, at `detail`, in `slots` order.
 # `all = TRUE` skips the matching, for listing what exists.
@@ -267,10 +291,11 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
 #' Where a subobject is, as a value: its `slot` and the keys of its
 #' [objManifest()] record. [getGiotto()] reads one with `key =`, and the
 #' analysis verbs take one for their input. A key may leave its slot out,
-#' to be searched for in every slot, and may name several spat_units:
-#' `getGiotto()` then needs it to match exactly one subobject, while
-#' [spatValues()] reads from the first slot holding the values, in each
-#' unit. A key carries no `view`, `space`
+#' to be searched for in every slot: `getGiotto()` then needs it to match
+#' exactly one subobject, while [spatValues()] reads from the first slot
+#' holding the values. A key names one spat_unit, since a search runs in
+#' one; an [svkey()] may name several, each searched in turn and the values
+#' stacked. A key carries no `view`, `space`
 #' or `samples`: one subobject has one key, read under any setting. A
 #' consumer that must remember how something was read keeps the key and the
 #' settings side by side. [svkey()] makes the same key plus the values to read
@@ -310,7 +335,7 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
 #' * `spatial_network_name`: a spatial network
 #' @param slot character. The slot, such as `"expression"`, or a key's
 #'   string form. `NULL` searches every slot
-#' @param spat_unit character. One or more spatial units
+#' @param spat_unit character. The spatial unit
 #' @param feat_type,name character. Keys of the subobject
 #' @param ... the remaining keys, `reduction`, `reduction_method`, `nn_type`,
 #'   or name params (see *Name params*)
@@ -333,6 +358,7 @@ gkey <- function(slot = NULL, spat_unit = NULL, feat_type = NULL,
             "pass it to the read instead (getGiotto(..., %s = ))."),
             reading[[1L]], reading[[1L]]), call. = FALSE)
     }
+    checkmate::assert_string(spat_unit, null.ok = TRUE, .var.name = "spat_unit")
     if (is.character(slot) && length(slot) == 1L && startsWith(slot, "@")) {
         if (!is.null(spat_unit) || !is.null(feat_type) || !is.null(name) ||
             length(dots) > 0L) {

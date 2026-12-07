@@ -54,8 +54,14 @@ and keeps one subobject to one key.
 - `svkey` extends `gkey`: one backbone of key fields, plus `feats` to read
   from where it points. `get` stays as a convenience and is not part of the
   JSON form.
-- Any key may leave its slot out, to be searched for in every slot, and name
-  several spatial units. **One lookup narrows for every consumer**: it keeps
+- Any key may leave its slot out, to be searched for in every slot. A `gkey`
+  names one spatial unit, since a search runs in one; an `svkey` may name
+  several, each searched in turn and the values stacked, as `spatValues()`
+  always did for `spat_unit = c(...)`.
+- **One key, one result; a list of keys, one result per key.** `getGiotto()`
+  returns one subobject for a key and a list for a list of keys, as
+  `spatValues()` returns one table per `svkey` and joins a list's.
+- **One lookup narrows for every consumer**: it keeps
   the records a key matches, in a given slot order. `getGiotto()` needs it to
   leave one; `spatValues()` takes the records of each slot it searches, in its
   order, and only matches `feats` against their names itself.

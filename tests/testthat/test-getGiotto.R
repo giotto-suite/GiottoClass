@@ -141,6 +141,7 @@ test_that("svkey extends gkey: one backbone, one set of name params", {
     expect_identical(svkey(feats = "Gfap", spat_unit = c("a", "b"))@spat_unit,
         c("a", "b"))
     expect_null(gkey(name = "raw")@slot)
+    expect_error(gkey(spat_unit = c("a", "b")), "spat_unit")
     expect_error(gkey(expression_values = "raw", spat_loc_name = "raw"),
         "conflicts")
     expect_error(gkey(slot = "expression", spat_loc_name = "raw"),
@@ -177,7 +178,7 @@ test_that("verbs take their name params as refinements of the key", {
         dim_reduction_name = "custom_pca"), by_key)
 })
 
-test_that("a key may leave its slot out and name several spat_units", {
+test_that("a key may leave its slot out; a list of keys reads one each", {
     # a slotless key is searched for in every slot
     expect_identical(getGiotto(g, key = gkey(name = "custom_pca"))[],
         getDimReduction(g, name = "custom_pca", output = "dimObj")[])
@@ -186,11 +187,19 @@ test_that("a key may leave its slot out and name several spat_units", {
         gkey(name = "pca", feat_type = "rna"))
 
     gv <- GiottoData::loadGiottoMini("vizgen", verbose = FALSE)
-    k <- gkey(slot = "spatial_locs", spat_unit = c("z0", "z1"))
-    expect_identical(k@spat_unit, c("z0", "z1"))
-    expect_error(getGiotto(gv, key = k), "`spat_unit =`")
-    expect_identical(getGiotto(gv, key = k, spat_unit = "z1")[],
-        getSpatialLocations(gv, spat_unit = "z1", output = "data.table"))
+    # one key, one subobject; a list of keys, one per key, refined alike
+    keys <- list(z0 = gkey(slot = "spatial_locs", spat_unit = "z0"),
+        z1 = "@spatial_locs//raw/")
+    got <- getGiotto(gv, key = keys, name = "raw")
+    expect_identical(names(got), c("z0", "z1"))
+    expect_identical(got$z0[],
+        getSpatialLocations(gv, spat_unit = "z0", output = "data.table"))
+    expect_identical(spatUnit(got$z1), "z0")
+    expect_identical(spatUnit(getGiotto(gv, key = keys,
+        spat_unit = "z1")$z0), "z1")
+    # an svkey's several units are spatValues()'s, not a subobject's
+    expect_error(getGiotto(gv, key = svkey(feats = "sdimx",
+        slot = "spatial_locs", spat_unit = c("z0", "z1"))), "list of keys")
 })
 
 test_that("spat_unit and feat_type narrow only the slots keyed by them", {
@@ -210,10 +219,12 @@ test_that("spatValues() reads what the key lookup finds", {
         return_giottoPolygon = TRUE)[])
     expect_identical(spatValues(gv, feats = "agg_n", poly_info = "aggregate",
         verbose = FALSE)$agg_n, agg$agg_n)
-    # several spat_units are searched one by one
+    # several spat_units are searched one by one and stacked
     both <- spatValues(gv, feats = "sdimx", spat_unit = c("z0", "z1"),
         verbose = FALSE)
     expect_identical(unique(both$spat_unit), c("z0", "z1"))
+    expect_identical(spatValues(gv, svkey = svkey("sdimx",
+        spat_unit = c("z0", "z1")), verbose = FALSE), both)
     expect_identical(both[spat_unit == "z1", sdimx],
         spatValues(gv, feats = "sdimx", spat_unit = "z1", verbose = FALSE)$sdimx)
     # a slotless key searches in spatValues()'s order

@@ -208,7 +208,12 @@ of `spatValues()` each name a subobject in one slot and imply it:
 
 They let a caller name an input without knowing slot names. Params that imply
 different slots are an error. A key may leave the slot out, to be searched for
-in every slot, and may name several spatial units.
+in every slot. A `gkey` names one spatial unit, since a search runs in one; an
+`svkey` may name several, each searched in turn and the values stacked.
+
+One key gives one result and a list of keys one result per key: `getGiotto()`
+returns a subobject, or a list of them, as `spatValues()` returns one table per
+`svkey` and joins a list's.
 
 **One lookup narrows for every key.** It keeps the records a key matches, in a
 given slot order. `getGiotto()` needs exactly one. `spatValues()` takes the
