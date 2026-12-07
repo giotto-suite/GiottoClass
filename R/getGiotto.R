@@ -55,9 +55,11 @@ NULL
 #' `feat_type` not given are the object's defaults. One match
 #' is fetched through that slot's typed getter (such as [getExpression()]),
 #' so it comes back exactly as that getter returns it. No match is an error
-#' listing what exists, and more than one is an error naming the key that
-#' tells them apart: `raw` is both an expression matrix and a set of spatial
-#' locations, so `getGiotto(g, name = "raw")` asks for `slot =`.
+#' listing what exists. Several matches in one slot are left to its getter's
+#' default, so `getGiotto(g, slot = "expression")` reads what
+#' `getExpression(g)` does. Matches in several slots are an error naming the
+#' key that tells them apart: `raw` is both an expression matrix and a set of
+#' spatial locations, so `getGiotto(g, name = "raw")` asks for `slot =`.
 #'
 #' On a `giottoMulti`, one item across its samples is one match, read as the
 #' multi's getter returns it.
@@ -133,13 +135,30 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
         .getgiotto_none(.key_lookup(gobject, methods::new("gkey"),
             slots = k@slot, all = TRUE), .gkey_keys(k), site)
     }
-    if (length(hits) > 1L) .getgiotto_many(hits, .gkey_keys(k), site)
+    # matches across slots are different kinds of object, so naming one is
+    # the caller's; within a slot, the getter's default chooses
+    if (length(unique(vapply(hits, `[[`, "", "slot"))) > 1L) {
+        .getgiotto_many(hits, .gkey_keys(k), site)
+    }
 
-    rec <- hits[[1L]]
     settings <- list(view = view, space = space, samples = samples)
     settings <- settings[!vapply(settings, is.null, logical(1L))]
-    do.call(.GETGIOTTO_FETCH[[rec$slot]], c(list(gobject, rec$keys),
-        settings))
+    do.call(.GETGIOTTO_FETCH[[hits[[1L]]$slot]],
+        c(list(gobject, .key_fetch_keys(hits, k)), settings))
+}
+
+# The keys to fetch a slot's matches by: the one match's, or, with several,
+# theirs less the fields the key leaves open, so the typed getter's default
+# chooses among them as a read naming none always did.
+.key_fetch_keys <- function(hits, k) {
+    ids <- unique(lapply(hits, `[[`, "keys"))
+    keys <- ids[[1L]]
+    if (length(ids) > 1L) {
+        for (f in c("name", "reduction_method", "nn_type")) {
+            if (is.null(slot(k, f))) keys[[f]] <- NULL
+        }
+    }
+    keys
 }
 
 

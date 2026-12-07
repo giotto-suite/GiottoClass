@@ -59,6 +59,11 @@ test_that("defaults fill spat_unit and feat_type where a record has them", {
 test_that("ambiguity names the key that separates the candidates", {
     expect_error(getGiotto(g, name = "raw"), "2 subobjects match.*`slot =`")
     expect_error(getGiotto(g, name = "nope"), "nothing matches")
+    # within a slot, the getter's default chooses
+    expect_identical(getGiotto(g, slot = "expression")[],
+        getExpression(g, output = "exprObj")[])
+    expect_identical(getGiotto(g, reduction_method = "umap")[],
+        getDimReduction(g, reduction_method = "umap", output = "dimObj")[])
     expect_error(getGiotto(g, slot = "nope"), "unknown slot")
     expect_error(getGiotto(g, name = "raw", what = 1), "unknown key")
 })

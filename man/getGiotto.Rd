@@ -50,9 +50,11 @@ given name, whichever slot it is in. The keys are matched against
 \code{feat_type} not given are the object's defaults. One match
 is fetched through that slot's typed getter (such as \code{\link[=getExpression]{getExpression()}}),
 so it comes back exactly as that getter returns it. No match is an error
-listing what exists, and more than one is an error naming the key that
-tells them apart: \code{raw} is both an expression matrix and a set of spatial
-locations, so \code{getGiotto(g, name = "raw")} asks for \verb{slot =}.
+listing what exists. Several matches in one slot are left to its getter's
+default, so \code{getGiotto(g, slot = "expression")} reads what
+\code{getExpression(g)} does. Matches in several slots are an error naming the
+key that tells them apart: \code{raw} is both an expression matrix and a set of
+spatial locations, so \code{getGiotto(g, name = "raw")} asks for \verb{slot =}.
 
 On a \code{giottoMulti}, one item across its samples is one match, read as the
 multi's getter returns it.

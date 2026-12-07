@@ -3764,13 +3764,7 @@ spatValues <- function(gobject,
 # left to the typed getter's default, as a read with no name always was.
 .sv_read <- function(gobject, sn, hits, k, feats, scoped, samples,
     verbose) {
-    ids <- unique(lapply(hits, `[[`, "keys"))
-    keys <- ids[[1L]]
-    if (length(ids) > 1L) {
-        for (f in c("name", "reduction_method", "nn_type")) {
-            if (is.null(slot(k, f))) keys[[f]] <- NULL
-        }
-    }
+    keys <- .key_fetch_keys(hits, k)
     r <- .SV_READ[[sn]]
     obj <- do.call(.GETGIOTTO_FETCH[[sn]], c(list(gobject, keys),
         if (!is.null(samples)) list(samples = samples), r$fetch))

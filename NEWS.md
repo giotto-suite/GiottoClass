@@ -12,9 +12,10 @@
   and metadata assembled through the mapping, and each sample's spatial
   content.
 - `getGiotto()` fetches one subobject by its keys from whichever slot holds
-  it, through that slot's getter. Ambiguous keys are an error naming the key
-  that tells the candidates apart, such as `slot =` for a `raw` that is both
-  an expression matrix and spatial locations.
+  it, through that slot's getter. Several matches in one slot are left to the
+  getter's default; matches in several slots are an error naming the key that
+  tells them apart, such as `slot =` for a `raw` that is both an expression
+  matrix and spatial locations.
 - `gkey()` makes a subobject key to pass as `getGiotto(key = )`. A key is
   identity only: views, spaces and samples are settings of the read. Its
   string form, `@slot/feat_type/name/method`, is the GiottoLens item key

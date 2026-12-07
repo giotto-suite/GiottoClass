@@ -33,10 +33,12 @@ and keeps one subobject to one key.
 
 - `getGiotto(gobject, slot, spat_unit, feat_type, name, ..., key, view, space,
   samples)` runs the keys walk (adr/0011), fills `spat_unit` / `feat_type` from
-  the object's defaults, keeps the matching records and, with **one** match,
-  fetches it **through that slot's typed getter**. No match errors, listing what
-  exists; **more than one errors**, listing the candidates and the key that
-  separates them. One item across a multi's samples is one match.
+  the object's defaults, keeps the matching records and fetches **through that
+  slot's typed getter**. No match errors, listing what exists. Several matches
+  in **one slot** are left to the getter's default, so a key naming no matrix
+  reads what `getExpression()` does. Matches in **several slots** error,
+  listing the candidates and the key that separates them. One item across a
+  multi's samples is one match.
 - `key =` takes the place of the separate keys. Separate keys given beside it
   take precedence over its own, as a setter's arguments do over a subobject's
   tags: they are the more likely to be what the caller just typed. A verb
@@ -82,8 +84,8 @@ and keeps one subobject to one key.
   typed getters, so `getGiotto()` cannot drift from them. Its test is a round
   trip of every manifest record through both.
 - `spatValues()` has no slot checks of its own, so its narrowing cannot drift
-  from `getGiotto()`'s. Several subobjects matching in one slot, such as raw
-  and normalized expression under a key naming neither, are left to that
+  from `getGiotto()`'s. Both leave several subobjects matching in one slot,
+  such as raw and normalized expression under a key naming neither, to that
   slot's getter default, as a read with no name always was.
 - Development code passes `slot` and `name`; interactive code that names
   something ambiguous is told which key to add.

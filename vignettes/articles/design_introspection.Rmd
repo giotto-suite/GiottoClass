@@ -172,9 +172,11 @@ settings passed to the typed getter.
 1. Run the keys walk, limited to `slot` when given.
 2. Fill `spat_unit` / `feat_type` from the object's defaults.
 3. Keep the records whose keys match everything passed.
-4. One match: fetch it. None: error, listing what exists. More than one: error,
-   listing the candidates and the key that separates them ("`raw` matches
-   expression and spatial_locs; pass `slot =`").
+4. Matches in one slot: fetch through its getter, which chooses among several
+   by its default, as `getExpression(g)` does. None: error, listing what
+   exists. Matches in several slots: error, listing the candidates and the key
+   that separates them ("`raw` matches expression and spatial_locs; pass
+   `slot =`").
 
 One item across a multi's samples is one match; `samples =` narrows it. `name`
 accepts the `sample::name` shorthand, parsed into `samples =` before resolution
