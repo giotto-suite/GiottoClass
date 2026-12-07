@@ -3673,13 +3673,15 @@ spatValues <- function(gobject,
             keys$slot <- NULL
             list(list(slot = sn, keys = keys, unread = "walk"))
         })
-        # the contents level rules a slot out without fetching anything --
-        # on a multi, without assembling a joint matrix (adr/0011)
-        if (!.sv_may_hold(hits, sn, feats, scoped)) next
+        # the contents level ranks the slot's matches, or rules the slot out,
+        # without fetching anything -- on a multi, without assembling a
+        # joint matrix (adr/0011)
+        cands <- .sv_rank(hits, sn, feats, scoped)
+        if (length(cands) == 0L) next
         # the getters may error when the data does not exist or the slot is
         # empty; the search goes on to the next slot
         vals <- tryCatch(
-            .sv_read(gobject, sn, hits, k, feats, scoped, samples, verbose),
+            .sv_read(gobject, sn, cands, k, feats, scoped, samples, verbose),
             error = function(cond) {
                 if (isTRUE(debug)) {
                     message(sprintf("Caught an error at [%s]:\n%s\n",
@@ -3746,29 +3748,55 @@ spatValues <- function(gobject,
     vals
 }
 
-# Can any of the slot's matched subobjects hold `feats`? Read from the
-# contents level: feature IDs for expression, column names otherwise. A
-# record whose names would need a store query never rules the slot out.
-.sv_may_hold <- function(hits, sn, feats, scoped) {
-    for (r in hits) {
-        if (length(r$unread) > 0L) return(TRUE)
-        vocab <- if (sn == "expression") r$feat_ids else r$columns
-        hit <- feats %in% vocab
-        if (if (scoped) any(hit) else all(hit)) return(TRUE)
-    }
-    FALSE
+# The slot's matches that can hold `feats`, most of them first, counted
+# from the contents level: feature IDs for expression, column names
+# otherwise. A search scoped to the slot takes a match holding any, an
+# unscoped one needs them all, so a partial result never comes from the
+# wrong slot. A match whose names would need a store query cannot be
+# counted; it ranks after every counted one rather than being ruled out.
+# Ties keep record order.
+.sv_rank <- function(hits, sn, feats, scoped) {
+    ids <- vapply(hits, function(r) {
+        paste(unlist(r$keys), collapse = "\r")
+    }, character(1L))
+    # a multi's per-sample records of one item count together
+    items <- lapply(split(hits, factor(ids, levels = unique(ids))),
+        function(rs) {
+            unread <- any(vapply(rs, function(r) length(r$unread) > 0L,
+                logical(1L)))
+            vocab <- unlist(lapply(rs, function(r) {
+                if (sn == "expression") r$feat_ids else r$columns
+            }))
+            list(keys = rs[[1L]]$keys,
+                n = if (unread) NA_integer_ else sum(feats %in% vocab))
+        })
+    n <- vapply(items, `[[`, integer(1L), "n")
+    keep <- is.na(n) | n >= if (scoped) 1L else length(feats)
+    items <- unname(items[keep])
+    n <- n[keep]
+    items[order(is.na(n), -n)]
 }
 
-# Read the feats from the slot's matched subobject. Several matching in one
-# slot, as raw and normalized expression do when the key names neither, are
-# left to the typed getter's default, as a read with no name always was.
-.sv_read <- function(gobject, sn, hits, k, feats, scoped, samples,
+# Read the feats from the slot's best match. Matches tied for the most are
+# left to the typed getter's default where it is one of them, as a read with
+# no name always was; otherwise the first in record order is read.
+.sv_read <- function(gobject, sn, cands, k, feats, scoped, samples,
     verbose) {
-    keys <- .key_fetch_keys(hits, k)
     r <- .SV_READ[[sn]]
-    obj <- do.call(.GETGIOTTO_FETCH[[sn]], c(list(gobject, keys),
-        if (!is.null(samples)) list(samples = samples), r$fetch))
-    obj <- r$prep(obj)
+    fetch <- function(keys) {
+        r$prep(do.call(.GETGIOTTO_FETCH[[sn]], c(list(gobject, keys),
+            if (!is.null(samples)) list(samples = samples), r$fetch)))
+    }
+    n <- vapply(cands, `[[`, integer(1L), "n")
+    tied <- cands[if (is.na(n[[1L]])) is.na(n) else n %in% n[[1L]]]
+    if (length(tied) == 1L) {
+        obj <- fetch(tied[[1L]]$keys)
+    } else {
+        obj <- fetch(.key_fetch_keys(tied, k))
+        if (!is.null(obj) && !.sv_is_one_of(obj, tied)) {
+            obj <- fetch(tied[[1L]]$keys)
+        }
+    }
     if (is.null(obj)) return(NULL)
 
     label <- names(.SV_SLOTS)[match(sn, .SV_SLOTS)]
@@ -3788,6 +3816,16 @@ spatValues <- function(gobject,
     if (n > 3L) lab <- sprintf("%s (+%d more)", lab, n - 3L)
     vmsg(.v = verbose, sprintf("Getting %s from %s", lab, r$describe(obj)))
     vals
+}
+
+# Is a fetched subobject one of the candidates? By its name, and its method
+# where a candidate has one.
+.sv_is_one_of <- function(obj, cands) {
+    any(vapply(cands, function(c) {
+        identical(c$keys$name, objName(obj)) &&
+            (is.null(c$keys$reduction_method) ||
+                identical(c$keys$reduction_method, obj@reduction_method))
+    }, logical(1L)))
 }
 
 # Per slot spatValues() reads: extra getter args, a step readying the

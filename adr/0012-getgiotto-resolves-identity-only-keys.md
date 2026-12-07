@@ -84,9 +84,13 @@ and keeps one subobject to one key.
   typed getters, so `getGiotto()` cannot drift from them. Its test is a round
   trip of every manifest record through both.
 - `spatValues()` has no slot checks of its own, so its narrowing cannot drift
-  from `getGiotto()`'s. Both leave several subobjects matching in one slot,
-  such as raw and normalized expression under a key naming neither, to that
-  slot's getter default, as a read with no name always was.
+  from `getGiotto()`'s. Several subobjects matching in one slot, such as raw
+  and normalized expression under a key naming neither, are `getGiotto()`'s
+  getter default. `spatValues()` has the feats to choose by: it reads the
+  match holding the most of them, counted from the contents level without a
+  fetch, and the getter default on a tie. A search scoped to a slot returns
+  the feats it finds; an unscoped one needs them all from one slot, so a
+  partial result never comes from the wrong kind of object.
 - Development code passes `slot` and `name`; interactive code that names
   something ambiguous is told which key to add.
 - A consumer that must remember how something was read, such as a workflow input,

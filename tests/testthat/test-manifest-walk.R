@@ -174,8 +174,8 @@ test_that("spatValues rules slots out from the contents level", {
     # a metadata column is in no expression record, so the joint matrix is
     # never assembled to look for it
     may_hold <- function(x, sn, feats, scoped) {
-        .sv_may_hold(.key_lookup(x, methods::new("svkey"), slots = sn,
-            detail = "contents"), sn, feats, scoped)
+        length(.sv_rank(.key_lookup(x, methods::new("svkey"), slots = sn,
+            detail = "contents"), sn, feats, scoped)) > 0L
     }
     expect_false(may_hold(mg, "expression", "leiden_clus", FALSE))
     expect_true(may_hold(mg, "cell_metadata", "leiden_clus", FALSE))

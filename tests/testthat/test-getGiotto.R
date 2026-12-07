@@ -249,3 +249,34 @@ test_that("spatValues() narrows a multi's spatial values by samples", {
     got <- spatValues(mg, feats = "sdimx", samples = "a", verbose = FALSE)
     expect_identical(unique(sub("::.*", "", got$cell_ID)), "a")
 })
+
+test_that("spatValues() reads the match in a slot holding the most feats", {
+    enr <- function(name, f) {
+        getSpatialEnrichment(g, name = name, output = "data.table")[[f]]
+    }
+    # the getter's default enrichment is cluster_metagene; DWLS holds these
+    expect_identical(spatValues(g, feats = "Astrocytes",
+        slot = "spatial_enrichment", verbose = FALSE)$Astrocytes,
+        enr("DWLS", "Astrocytes"))
+    expect_identical(spatValues(g, feats = "Astrocytes",
+        verbose = FALSE)$Astrocytes, enr("DWLS", "Astrocytes"))
+    # scoped, the match holding most of them is read, and only its feats
+    got <- spatValues(g, feats = c("Astrocytes", "Neurons", "1"),
+        slot = "spatial_enrichment", verbose = FALSE)
+    expect_identical(colnames(got), c("cell_ID", "Astrocytes", "Neurons"))
+    # a tie is the getter's default where it is one of them
+    expect_identical(spatValues(g, feats = "Gfap", slot = "expression",
+        verbose = FALSE), spatValues(g, feats = "Gfap",
+        expression_values = objName(getExpression(g)), verbose = FALSE))
+})
+
+test_that("a tie the getter's default is not in reads the first match", {
+    d <- objName(getExpression(g))
+    eo <- getExpression(g, values = d, output = "exprObj")
+    eo[] <- eo[][rownames(eo[]) != "Gfap", , drop = FALSE]
+    g2 <- setExpression(g, eo, verbose = FALSE)
+    first <- setdiff(c("raw", "normalized", "scaled"), d)[[1L]]
+    expect_identical(spatValues(g2, feats = "Gfap", slot = "expression",
+        verbose = FALSE), spatValues(g2, feats = "Gfap",
+        expression_values = first, verbose = FALSE))
+})

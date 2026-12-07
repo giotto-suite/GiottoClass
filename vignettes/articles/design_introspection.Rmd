@@ -221,9 +221,10 @@ returns a subobject, or a list of them, as `spatValues()` returns one table per
 given slot order. `getGiotto()` needs exactly one. `spatValues()` takes the
 records of each slot it searches, in its order, and does only the last step
 itself: matching `feats` against their feature IDs or columns, first from the
-contents level and then from the subobject. Several records matching in one
-slot, such as raw and normalized expression under a key naming neither, are
-left to that slot's getter default. In the lookup, `spat_unit` and
+contents level and then from the subobject. Of several records matching in one
+slot, it reads the one holding the most feats, counted from the contents level,
+and the getter's default on a tie; `getGiotto()`, with no feats to count, takes
+the getter's default. In the lookup, `spat_unit` and
 `feat_type` narrow only the records keyed by them, given or defaulted, so a
 `feat_type` does not rule out spatial locations; the other fields name a
 subobject and rule out records without them. A polygon set's name is its

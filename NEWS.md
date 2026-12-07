@@ -52,6 +52,9 @@
   joint expression to look for a metadata column.
 
 ## fixes
+- `spatValues()` reads, of the subobjects in a slot, the one holding the most
+  of the requested values, and the default on a tie. It read only the
+  default, so values in a non-default enrichment or matrix were not found.
 - `spatValues()` reads several spatial units again, from `spat_unit = c(...)`
   or an `svkey`; it errored with "unused arguments".
 - `spatValues(poly_info = )` reads the polygon set it names; it read the
