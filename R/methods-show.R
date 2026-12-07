@@ -875,16 +875,9 @@ setMethod("show", signature("gkey"), function(object) {
 # svkey ####
 setMethod("show", signature("svkey"), function(object) {
     cat(sprintf("<%s>\n", class(object)))
-    plist <- list(
-        feats = sprintf("'%s'", paste(object@feats, collapse = "' '")))
-    plist$spat_unit <- object@spat_unit
-    plist$feat_type <- object@feat_type
-    plist$expression_values <- object@expression_values
-    plist$spat_loc_name <- object@spat_loc_name
-    plist$spat_enr_name <- object@spat_enr_name
-    plist$poly_info <- object@poly_info
-    plist$dim_reduction_to_use <- object@dim_reduction_to_use
-    plist$dim_reduction_name <- object@dim_reduction_name
+    plist <- c(list(
+        feats = sprintf("'%s'", paste(object@feats, collapse = "' '"))),
+        lapply(.gkey_keys(object), paste, collapse = ", "))
     plist$verbose <- object@verbose
 
     print_list(plist)

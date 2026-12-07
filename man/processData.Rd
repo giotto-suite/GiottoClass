@@ -36,12 +36,14 @@ processData(x, param, ...)
 \item{spat_unit, feat_type}{spatial unit and feature type}
 
 \item{key}{a \code{\link[=gkey]{gkey()}}, or its string form, naming the expression to
-smooth. \code{NULL} (default) is the \code{normalized} expression. \code{spat_unit} and
-\code{feat_type}, when given, take precedence over the key's}
+smooth. \code{NULL} (default) is the \code{normalized} expression. \code{spat_unit},
+\code{feat_type} and \code{expression_values}, when given, take precedence over
+the key's}
 
 \item{feats}{features to smooth (default all)}
 
-\item{expression_values, spatial_network_name}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} use \code{key} and \code{network} instead}
+\item{expression_values, spatial_network_name}{the names of the expression
+and the spatial network, refining \code{key} and \code{network} (see \code{\link[=gkey]{gkey()}})}
 }
 \value{
 An object of the same class containing the processed values

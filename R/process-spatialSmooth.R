@@ -96,11 +96,12 @@ setMethod("processData",
 #' @rdname processData
 #' @param spat_unit,feat_type spatial unit and feature type
 #' @param key a [gkey()], or its string form, naming the expression to
-#'   smooth. `NULL` (default) is the `normalized` expression. `spat_unit` and
-#'   `feat_type`, when given, take precedence over the key's
+#'   smooth. `NULL` (default) is the `normalized` expression. `spat_unit`,
+#'   `feat_type` and `expression_values`, when given, take precedence over
+#'   the key's
 #' @param feats features to smooth (default all)
-#' @param expression_values,spatial_network_name
-#'   `r lifecycle::badge("deprecated")` use `key` and `network` instead
+#' @param expression_values,spatial_network_name the names of the expression
+#'   and the spatial network, refining `key` and `network` (see [gkey()])
 #' @section giotto:
 #' On a `giotto`, the spatialSmoothParam method also reads a spatial network,
 #' named by `network`: a [gkey()] or its string form, `NULL` (default) for
@@ -111,19 +112,18 @@ setMethod("processData",
     function(x, param, ..., spat_unit = NULL, feat_type = NULL, key = NULL,
         network = NULL, feats = NULL, expression_values = NULL,
         spatial_network_name = NULL) {
-        key <- .deprecated_key("processData", key, "expression_values",
-            expression_values, function(v) gkey(slot = "expression", name = v),
-            default = gkey(slot = "expression", name = "normalized"))
-        network <- .deprecated_key("processData", network,
-            "spatial_network_name", spatial_network_name,
-            function(v) gkey(slot = "spatial_network", name = v),
-            default = gkey(slot = "spatial_network", name = "Delaunay_network"),
-            arg = "network")
-        # only what the caller gave overrides a key (getGiotto()); the
-        # network is read in the expression's spatial unit
-        eo <- getGiotto(x, key = key, spat_unit = spat_unit,
-            feat_type = feat_type)
-        net <- getGiotto(x, key = network, spat_unit = spatUnit(eo))
+        # the name params refine the key (adr/0013); defaults fill only what
+        # neither gives
+        eo <- getGiotto(x,
+            key = key %||% gkey(slot = "expression", name = "normalized"),
+            spat_unit = spat_unit, feat_type = feat_type,
+            expression_values = expression_values)
+        # the network is read in the expression's spatial unit
+        net <- getGiotto(x,
+            key = network %||% gkey(slot = "spatial_network",
+                name = "Delaunay_network"),
+            spat_unit = spatUnit(eo),
+            spatial_network_name = spatial_network_name)
         m <- eo[]
         if (!is.null(feats)) m <- m[.present_feats(m, feats), , drop = FALSE]
         eo[] <- processData(m, param, network = net[])

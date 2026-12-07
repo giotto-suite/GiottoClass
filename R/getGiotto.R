@@ -66,10 +66,11 @@ NULL
 #' @param spat_unit,feat_type,name character. Keys of the subobject. On a
 #'   `giottoMulti`, `name` takes the `"sample::name"` shorthand for
 #'   `samples =` (see [getExpression()])
-#' @param ... the remaining keys, named as the typed getters name them:
-#'   `reduction`, `reduction_method`, `nn_type`
-#' @param key a [gkey()], or its string form. Separate keys given beside it
-#'   take precedence over its own, where its slot is keyed by them
+#' @param ... the remaining keys, named as the typed getters name them
+#'   (`reduction`, `reduction_method`, `nn_type`), or name params such as
+#'   `expression_values` (see [gkey()])
+#' @param key a [gkey()], or its string form. Keys given beside it take
+#'   precedence over its own (see [gkey()])
 #' @param view,space,samples settings of the read, passed to the typed
 #'   getter where it takes them
 #' @returns the subobject, as its typed getter returns it
@@ -86,17 +87,20 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
     space = NULL, samples = NULL) {
     site <- "getGiotto"
     dots <- list(...)
-    extra <- setdiff(names(dots), c("reduction", "reduction_method",
-        "nn_type"))
-    if (length(extra) > 0L || (length(dots) > 0L && is.null(names(dots)))) {
-        stop(sprintf(paste0("[%s] unknown argument(s): %s. `...` takes the ",
-            "keys reduction, reduction_method and nn_type."), site,
-            paste(extra, collapse = ", ")), call. = FALSE)
+    if (length(dots) > 0L && is.null(names(dots))) {
+        stop("[getGiotto] `...` takes named keys", call. = FALSE)
     }
-    given <- c(list(slot = slot, spat_unit = spat_unit, feat_type = feat_type,
-        name = name), dots)
-    given <- given[!vapply(given, is.null, logical(1L))]
-    if (!is.null(key)) given <- .gkey_merge(gkey(key), given, site)
+    given <- .key_fields(c(list(slot = slot, spat_unit = spat_unit,
+        feat_type = feat_type, name = name), dots), site)
+    if (!is.null(key)) {
+        # a key is a template the call refines (adr/0012); fields its slot
+        # is not keyed by, such as a verb's feat_type beside a locations
+        # key, do not apply to it
+        k <- .key_over(gkey(key), given)
+        given <- .gkey_keys(k)
+        given <- given[names(given) %in%
+            c("slot", .MANIFEST_NESTING[[k@slot]])]
+    }
 
     # `sample::name` narrows the read; it never selects a different record
     if (inherits(gobject, "giottoMulti") && !is.null(given$name)) {
@@ -211,12 +215,22 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
 #' @title Subobject key
 #' @name gkey
 #' @description
-#' A subobject's identity as a value: its `slot` and the keys of its
-#' [objManifest()] record. [getGiotto()] reads one with `key =`. A key is
-#' identity only, so it carries no `view`, `space` or `samples`: one
-#' subobject has one key, read under any setting. A consumer that must
-#' remember how something was read keeps the key and the settings side by
-#' side.
+#' Where a subobject is, as a value: its `slot` and the keys of its
+#' [objManifest()] record. [getGiotto()] reads one with `key =`, and the
+#' analysis verbs take one for their input. A key carries no `view`, `space`
+#' or `samples`: one subobject has one key, read under any setting. A
+#' consumer that must remember how something was read keeps the key and the
+#' settings side by side. [svkey()] makes the same key plus the values to read
+#' from there.
+#'
+#' The slot can be given by a name param that implies it, as for
+#' [spatValues()]: `expression_values = "raw"` is `slot = "expression",
+#' name = "raw"`. See *Name params*.
+#'
+#' A key is a template: params given beside it, to `getGiotto()`, a verb or
+#' `spatValues()`, take precedence over its own fields, since a stored key may
+#' be stale. One that names another slot replaces the key's slot and the
+#' fields that only meant something there.
 #'
 #' The string form is `@slot/feat_type/name/method`, each part
 #' percent-encoded, where `method` is the reduction method of a dimension
@@ -224,22 +238,34 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
 #' the item, such as a gene: `@expression/rna/normalized//Gfap`. The string
 #' form leaves `spat_unit` (and a reduction's `cells` / `feats`) to the
 #' object's defaults.
+#' @section Name params:
+#' Each names a subobject in one slot:
+#' * `expression_values`: an expression matrix
+#' * `spat_loc_name`: spatial locations
+#' * `spat_enr_name`: a spatial enrichment
+#' * `poly_info`: a polygon set
+#' * `dim_reduction_to_use`, `dim_reduction_name`: a dimension reduction's
+#'   method and name
+#' * `nn_network_to_use`, `network_name`: a nearest-neighbour network's type
+#'   and name
+#' * `spatial_network_name`: a spatial network
 #' @param slot character. The slot, such as `"expression"`, or a key's
-#'   string form
+#'   string form. Optional when a name param implies it
 #' @param spat_unit,feat_type,name character. Keys of the subobject
-#' @param ... the remaining keys: `reduction`, `reduction_method`, `nn_type`
+#' @param ... the remaining keys, `reduction`, `reduction_method`, `nn_type`,
+#'   or name params (see *Name params*)
 #' @returns a `gkey`
-#' @seealso [getGiotto()]
+#' @seealso [getGiotto()], [svkey()]
 #' @examples
 #' k <- gkey(slot = "expression", feat_type = "rna", name = "normalized")
 #' k
 #' as.character(k)
+#' gkey(expression_values = "normalized", feat_type = "rna")
 #' gkey("@dimension_reduction/rna/pca/pca")
 #' @export
-gkey <- function(slot, spat_unit = NULL, feat_type = NULL, name = NULL,
-    ...) {
+gkey <- function(slot = NULL, spat_unit = NULL, feat_type = NULL,
+    name = NULL, ...) {
     if (inherits(slot, "gkey")) return(slot)
-    checkmate::assert_string(slot)
     dots <- list(...)
     reading <- intersect(names(dots), c("view", "space", "samples"))
     if (length(reading) > 0L) {
@@ -247,63 +273,98 @@ gkey <- function(slot, spat_unit = NULL, feat_type = NULL, name = NULL,
             "pass it to the read instead (getGiotto(..., %s = ))."),
             reading[[1L]], reading[[1L]]), call. = FALSE)
     }
-    extra <- setdiff(names(dots), c("reduction", "reduction_method",
-        "nn_type"))
-    if (length(extra) > 0L) {
-        stop("[gkey] unknown key(s): ", paste(extra, collapse = ", "),
-            call. = FALSE)
-    }
-    if (startsWith(slot, "@")) {
+    if (is.character(slot) && length(slot) == 1L && startsWith(slot, "@")) {
         if (!is.null(spat_unit) || !is.null(feat_type) || !is.null(name) ||
             length(dots) > 0L) {
             stop("[gkey] pass a key's string form alone", call. = FALSE)
         }
         return(.gkey_parse(slot))
     }
-    if (!slot %in% names(.GETGIOTTO_FETCH)) {
-        stop(sprintf("[gkey] unknown slot '%s'. Slots: %s", slot,
-            paste(names(.GETGIOTTO_FETCH), collapse = ", ")), call. = FALSE)
+    fields <- .key_fields(c(list(slot = slot, spat_unit = spat_unit,
+        feat_type = feat_type, name = name), dots), "gkey")
+    if (is.null(fields$slot)) {
+        stop("[gkey] a key needs a slot: pass `slot =`, or a name param that ",
+            "implies one, such as `expression_values =`", call. = FALSE)
     }
-    keys <- c(list(spat_unit = spat_unit, feat_type = feat_type,
-        name = name), dots)
-    for (k in names(keys)) {
-        if (!is.null(keys[[k]])) checkmate::assert_string(keys[[k]],
-            .var.name = k)
+    if (!is.null(fields$spat_unit)) {
+        checkmate::assert_string(fields$spat_unit, .var.name = "spat_unit")
     }
-    if (!is.null(name) && grepl(.gm_id_sep, name, fixed = TRUE)) {
+    do.call(methods::new, c(list(Class = "gkey"), fields))
+}
+
+# The name params, each naming a subobject in one slot: the slot it implies
+# and the key field it sets. Kept from spatValues()'s signature, so a param
+# says which slot it reads without the caller knowing slot names.
+.KEY_NAME_PARAMS <- list(
+    expression_values = c("expression", "name"),
+    spat_loc_name = c("spatial_locs", "name"),
+    spat_enr_name = c("spatial_enrichment", "name"),
+    poly_info = c("spatial_info", "name"),
+    dim_reduction_to_use = c("dimension_reduction", "reduction_method"),
+    dim_reduction_name = c("dimension_reduction", "name"),
+    nn_network_to_use = c("nn_network", "nn_type"),
+    network_name = c("nn_network", "name"),
+    spatial_network_name = c("spatial_network", "name")
+)
+
+# Key fields from keys and name params given together: name params set the
+# field they name and imply their slot. Params implying two slots, or a slot
+# other than `slot =`, are an error, since they would search different
+# places. Returns the non-NULL fields; `slot` NULL means unscoped.
+.key_fields <- function(args, site) {
+    args <- args[!vapply(args, is.null, logical(1L))]
+    known <- c("slot", .MANIFEST_KEY_FIELDS, names(.KEY_NAME_PARAMS))
+    bad <- setdiff(names(args), known)
+    if (length(bad) > 0L) {
+        stop(sprintf(paste0("[%s] unknown key(s): %s. Keys: %s"), site,
+            paste(bad, collapse = ", "), paste(known, collapse = ", ")),
+            call. = FALSE)
+    }
+    if (!is.null(args$slot) && !args$slot %in% names(.MANIFEST_NESTING)) {
+        stop(sprintf("[%s] unknown slot '%s'. Slots: %s", site, args$slot,
+            paste(names(.MANIFEST_NESTING), collapse = ", ")), call. = FALSE)
+    }
+    named <- intersect(names(args), names(.KEY_NAME_PARAMS))
+    implied <- vapply(named, function(p) .KEY_NAME_PARAMS[[p]][[1L]],
+        character(1L))
+    slots <- unique(c(args$slot, implied))
+    if (length(slots) > 1L) {
+        clash <- named[implied != slots[[1L]]][[1L]]
+        stop(sprintf(paste0("[%s] `%s` searches \"%s\", which conflicts ",
+            "with \"%s\""), site, clash, .KEY_NAME_PARAMS[[clash]][[1L]],
+            slots[[1L]]), call. = FALSE)
+    }
+    out <- args[intersect(names(args), c("slot", .MANIFEST_KEY_FIELDS))]
+    if (length(slots) == 1L) out$slot <- slots
+    for (p in named) {
+        f <- .KEY_NAME_PARAMS[[p]][[2L]]
+        if (!is.null(args[[f]]) && !identical(args[[f]], args[[p]])) {
+            stop(sprintf("[%s] `%s = \"%s\"` and `%s = \"%s\"` disagree",
+                site, f, out[[f]], p, args[[p]]), call. = FALSE)
+        }
+        out[[f]] <- args[[p]]
+    }
+    if (!is.null(out$name) && grepl(.gm_id_sep, out$name, fixed = TRUE) &&
+        site == "gkey") {
         stop(sprintf(paste0("[gkey] a key's name cannot contain '%s': ",
             "\"<sample>::<name>\" narrows a read, so pass samples = to the ",
             "read instead."), .gm_id_sep), call. = FALSE)
     }
-    do.call(methods::new, c(list(Class = "gkey", slot = slot),
-        keys[!vapply(keys, is.null, logical(1L))]))
-}
-
-# A verb's input key from `key` or the deprecated selector that names the
-# same input (adr/0013): the one the selector builds when given, else the
-# key, else the method's default. A key loses to whatever the call says
-# beside it, being possibly stale; the selector warns once as deprecated.
-.deprecated_key <- function(fun, key, old_name, old_value, build, default,
-    arg = "key") {
-    if (!is.null(old_value)) {
-        deprecate_soft("0.8.7", sprintf("%s(%s = )", fun, old_name),
-            sprintf("%s(%s = )", fun, arg))
-        return(build(old_value))
-    }
-    if (is.null(key)) default else gkey(key)
-}
-
-# A key's fields with the separate keys laid over them, where its slot is
-# keyed by them. A separate key wins, as a setter's arguments win over a
-# subobject's tags: it is the more likely to be what the caller just typed.
-# Callers pass only the keys their caller supplied, never their defaults.
-.gkey_merge <- function(k, given, site) {
-    out <- .gkey_keys(k)
-    nest <- c("slot", .MANIFEST_NESTING[[given$slot %||% k@slot]])
-    for (f in intersect(names(given), nest)) {
-        out[[f]] <- as.character(given[[f]])
-    }
     out
+}
+
+# A key with fields laid over it: they take precedence, a key being a
+# template the call refines (adr/0012). Fields in another slot than the
+# key's replace its slot and drop what only meant something there. Works on
+# any gkey, svkeys included; `fields` may also carry an svkey's `feats`.
+.key_over <- function(k, fields) {
+    if (!is.null(fields$slot) && !identical(fields$slot, k@slot)) {
+        for (f in c("name", "reduction", "reduction_method", "nn_type")) {
+            slot(k, f) <- NULL
+        }
+    }
+    for (f in names(fields)) slot(k, f) <- fields[[f]]
+    k
 }
 
 # The keys a gkey carries, with `slot`.
@@ -371,3 +432,11 @@ setMethod("as.character", signature("gkey"), function(x, ...) {
 #' @rdname gkey
 #' @export
 setMethod("as.list", signature("gkey"), function(x, ...) .gkey_keys(x))
+
+# An svkey's content as a list, for JSON: its key fields and feats. `get`
+# is a convenience, not content.
+#' @rdname gkey
+#' @export
+setMethod("as.list", signature("svkey"), function(x, ...) {
+    c(.gkey_keys(x), list(feats = x@feats))
+})

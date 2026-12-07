@@ -108,7 +108,7 @@ test_that("svkey takes and forwards spat_enr_name", {
         col <- setdiff(colnames(getSpatialEnrichment(g, name = nm,
             output = "data.table")), "cell_ID")[1]
         k <- svkey(col, spat_enr_name = nm)
-        expect_identical(k@spat_enr_name, nm)
+        expect_identical(c(k@slot, k@name), c("spatial_enrichment", nm))
         expect_identical(spatValues(g, svkey = k),
             spatValues(g, feats = col, spat_enr_name = nm))
     }

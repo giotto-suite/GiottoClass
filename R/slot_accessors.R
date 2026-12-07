@@ -3585,30 +3585,24 @@ spatValues <- function(gobject,
         # A key is a template the call refines: what the call gives beside it
         # wins, and view / space / samples, which a key never carries, are
         # settings of this read (adr/0012).
-        over <- list(feats = if (!missing(feats)) feats,
-            spat_unit = spat_unit, feat_type = feat_type,
-            expression_values = expression_values,
+        over <- .key_fields(list(slot = slot, spat_unit = spat_unit,
+            feat_type = feat_type, expression_values = expression_values,
             spat_loc_name = spat_loc_name, spat_enr_name = spat_enr_name,
             poly_info = poly_info,
             dim_reduction_to_use = dim_reduction_to_use,
-            dim_reduction_name = dim_reduction_name, slot = slot,
-            verbose = verbose)
-        over <- over[!vapply(over, is.null, logical(1L))]
+            dim_reduction_name = dim_reduction_name), "spatValues")
+        if (!missing(feats)) over$feats <- feats
+        if (!is.null(verbose)) over$verbose <- verbose
         single <- inherits(svkey, "svkey")
-        keys <- lapply(if (single) list(svkey) else svkey, .sv_key_over,
-            over = over)
+        keys <- lapply(if (single) list(svkey) else svkey, function(k) {
+            .key_over(.svkey_current(k), over)
+        })
         if (!single) names(keys) <- names(svkey)
         if (single) {
             k <- keys[[1L]]
-            return(spatValues(gobject, feats = k@feats,
-                spat_unit = k@spat_unit, feat_type = k@feat_type,
-                expression_values = k@expression_values,
-                spat_loc_name = k@spat_loc_name,
-                spat_enr_name = k@spat_enr_name, poly_info = k@poly_info,
-                dim_reduction_to_use = k@dim_reduction_to_use,
-                dim_reduction_name = k@dim_reduction_name, slot = k@slot,
-                view = view, space = space, samples = samples,
-                verbose = k@verbose, debug = debug))
+            return(do.call(spatValues, c(list(gobject, feats = k@feats),
+                .sv_key_args(k), list(view = view, space = space,
+                    samples = samples, verbose = k@verbose, debug = debug))))
         }
         return(.sv_key_list(gobject, keys,
             view = view, space = space, samples = samples,
@@ -3623,12 +3617,13 @@ spatValues <- function(gobject,
             call. = FALSE)
     }
     checkmate::assert_character(feats)
-    slot_check <- .sv_resolve_slot(slot,
+    # the slot the params narrow the search to, as a key's fields name it:
+    # the same narrowing gkey() and getGiotto() use (adr/0012)
+    slot_check <- .sv_resolve_slot(.key_fields(list(slot = slot,
         expression_values = expression_values, spat_loc_name = spat_loc_name,
         spat_enr_name = spat_enr_name, poly_info = poly_info,
         dim_reduction_to_use = dim_reduction_to_use,
-        dim_reduction_name = dim_reduction_name
-    )
+        dim_reduction_name = dim_reduction_name), "spatValues")$slot)
     # dedupe — duplicate feats would produce duplicate columns downstream
     # which silently breaks check_*'s as.data.table step (was the source
     # of confusing "features not found in cell expression" errors).
@@ -3902,16 +3897,9 @@ spatValues <- function(gobject,
 
 
     # set nextcheck if location is known -------------------------------- #
-    # `.sv_resolve_slot()` has already refused a `slot` that contradicts a
-    # name param, so at most one location is in play here
+    # the key fields refused params naming different slots, so at most one
+    # location is in play here
     nextcheck <- slot_check
-    if (!is.null(spat_enr_name)) nextcheck <- "spatial enrichment"
-    if (!is.null(spat_loc_name)) nextcheck <- "spatial locations"
-    if (!is.null(expression_values)) nextcheck <- "cell expression"
-    if (!is.null(poly_info)) nextcheck <- "polygon info"
-    if (!is.null(dim_reduction_name) || !is.null(dim_reduction_to_use)) {
-        nextcheck <- "dimension reduction"
-    }
 
     # set order of checks if location not known ------------------------- #
     if (is.null(nextcheck)) {
@@ -4048,24 +4036,17 @@ svkey <- function(feats,
     slot = NULL,
     verbose = NULL) {
     if (missing(feats)) stop("'feats' to get must be provided", call. = FALSE)
-    a <- get_args_list()
-    svk <- do.call(new, c(list(Class = "svkey"), a))
-    svk@get <- function(gobject) {
-        spatValues(
-            gobject = gobject,
-            feats = svk@feats,
-            spat_unit = svk@spat_unit,
-            feat_type = svk@feat_type,
-            expression_values = svk@expression_values,
-            spat_loc_name = svk@spat_loc_name,
-            spat_enr_name = svk@spat_enr_name,
-            poly_info = svk@poly_info,
-            dim_reduction_to_use = svk@dim_reduction_to_use,
-            dim_reduction_name = svk@dim_reduction_name,
-            slot = svk@slot,
-            verbose = svk@verbose
-        )
-    }
+    checkmate::assert_character(feats)
+    # the same key fields a gkey() has, from the same name params; an svkey
+    # may leave its slot out and search, and may name several spat_units
+    fields <- .key_fields(list(slot = slot, spat_unit = spat_unit,
+        feat_type = feat_type, expression_values = expression_values,
+        spat_loc_name = spat_loc_name, spat_enr_name = spat_enr_name,
+        poly_info = poly_info, dim_reduction_to_use = dim_reduction_to_use,
+        dim_reduction_name = dim_reduction_name), "svkey")
+    svk <- do.call(methods::new, c(list(Class = "svkey", feats = feats,
+        verbose = verbose), fields))
+    svk@get <- function(gobject) spatValues(gobject, svkey = svk)
     svk
 }
 
@@ -4098,63 +4079,50 @@ svkey <- function(feats,
     }
 
     res <- lapply(keys, function(k) {
-        spatValues(gobject,
-            feats = k@feats,
-            spat_unit = k@spat_unit,
-            feat_type = k@feat_type,
-            expression_values = k@expression_values,
-            spat_loc_name = k@spat_loc_name,
-            spat_enr_name = k@spat_enr_name,
-            poly_info = k@poly_info,
-            dim_reduction_to_use = k@dim_reduction_to_use,
-            dim_reduction_name = k@dim_reduction_name,
-            slot = k@slot,
-            view = view,
-            space = space,
-            samples = samples,
-            verbose = k@verbose %null% verbose,
-            debug = debug
-        )
+        do.call(spatValues, c(list(gobject, feats = k@feats),
+            .sv_key_args(k), list(view = view, space = space,
+                samples = samples, verbose = k@verbose %null% verbose,
+                debug = debug)))
     })
 
     .sv_join_keyed(res, labels = .sv_key_labels(keys))
 }
 
-# The parameters of an svkey that say where its values are, and the slot
-# each one searches.
-.SV_LOCATION <- c(
-    expression_values = "expression",
-    spat_loc_name = "spatial_locs",
-    spat_enr_name = "spatial_enrichment",
-    poly_info = "spatial_info",
-    dim_reduction_to_use = "dimension_reduction",
-    dim_reduction_name = "dimension_reduction"
-)
-
-# The slot a set of location parameters searches, or NULL for none.
-.sv_location_slot <- function(loc) {
-    loc <- loc[!vapply(loc, is.null, logical(1L))]
-    if (!is.null(loc$slot)) return(loc$slot)
-    hit <- intersect(names(.SV_LOCATION), names(loc))
-    if (length(hit)) .SV_LOCATION[[hit[[1L]]]] else NULL
+# spatValues() arguments from an svkey's key fields: the name param of its
+# slot, so the search reads where the key points. A slot spatValues() has no
+# name param for (cell metadata) is passed as `slot`.
+.sv_key_args <- function(k) {
+    out <- list(spat_unit = k@spat_unit, feat_type = k@feat_type)
+    if (is.null(k@slot)) {
+        if (!is.null(k@name)) {
+            stop("[spatValues] a key with a `name` but no slot cannot be ",
+                "searched; give its slot or a name param such as ",
+                "`expression_values`", call. = FALSE)
+        }
+        return(out)
+    }
+    switch(k@slot,
+        expression = out$expression_values <- k@name,
+        spatial_locs = out$spat_loc_name <- k@name,
+        spatial_enrichment = out$spat_enr_name <- k@name,
+        spatial_info = out$poly_info <- k@name,
+        dimension_reduction = {
+            out$dim_reduction_to_use <- k@reduction_method
+            out$dim_reduction_name <- k@name
+        })
+    out$slot <- k@slot
+    out[!vapply(out, is.null, logical(1L))]
 }
 
-# An svkey with the call's parameters laid over it, field by field. A
-# location in another slot than the key's replaces the key's location as a
-# whole: the key's says where to look in a slot the call is not reading.
-.sv_key_over <- function(k, over) {
-    loc_fields <- c(names(.SV_LOCATION), "slot")
-    call_loc <- over[intersect(names(over), loc_fields)]
-    if (length(call_loc) > 0L) {
-        key_loc <- lapply(stats::setNames(loc_fields, loc_fields),
-            function(f) slot(k, f))
-        if (!identical(.sv_location_slot(call_loc),
-            .sv_location_slot(key_loc))) {
-            for (f in loc_fields) slot(k, f) <- NULL
-        }
-    }
-    for (f in names(over)) slot(k, f) <- over[[f]]
-    k
+# An svkey made before it extended gkey keeps its old slots as attributes;
+# rebuilt here so the key fields are where the rest of the code reads them.
+.svkey_current <- function(k) {
+    if (methods::.hasSlot(k, "name")) return(k)
+    a <- attributes(k)
+    a <- a[intersect(names(a), names(formals(svkey)))]
+    # an S4 object stores an empty slot as a placeholder symbol
+    a <- lapply(a, function(v) if (is.name(v)) NULL else v)
+    do.call(svkey, a[!vapply(a, is.null, logical(1L))])
 }
 
 # What names a key in a prefix: its list name, else the item or slot it
@@ -4166,9 +4134,7 @@ svkey <- function(feats,
             return(nms[[i]])
         }
         k <- keys[[i]]
-        loc <- c(k@expression_values, k@spat_loc_name, k@spat_enr_name,
-            k@poly_info, k@dim_reduction_name, k@dim_reduction_to_use,
-            k@slot)
+        loc <- c(k@name, k@reduction_method, k@slot)
         if (length(loc)) loc[[1L]] else paste0("key", i)
     }, character(1L))
 }
@@ -4205,9 +4171,8 @@ svkey <- function(feats,
     out[]
 }
 
-# `slot` -> the label `spatValues()` uses for that check. Refuses a `slot`
-# that contradicts a name param, since the two would scope to different
-# places and one would silently win.
+# `slot` -> the label `spatValues()` uses for that check. A `slot` that
+# contradicts a name param is refused earlier, by the key fields.
 # The slot each spatValues() search location reads.
 .SV_SLOTS <- c(
     "cell expression" = "expression",
@@ -4247,7 +4212,7 @@ svkey <- function(feats,
     FALSE
 }
 
-.sv_resolve_slot <- function(slot, ...) {
+.sv_resolve_slot <- function(slot) {
     if (is.null(slot)) {
         return(NULL)
     }
@@ -4259,24 +4224,10 @@ svkey <- function(feats,
         dimension_reduction = "dimension reduction",
         spatial_info = "polygon info"
     )
-    checkmate::assert_choice(slot, names(labels), .var.name = "slot")
-
-    implied <- c(
-        expression_values = "expression",
-        spat_loc_name = "spatial_locs",
-        spat_enr_name = "spatial_enrichment",
-        poly_info = "spatial_info",
-        dim_reduction_to_use = "dimension_reduction",
-        dim_reduction_name = "dimension_reduction"
-    )
-    given <- list(...)
-    given <- names(given)[!vapply(given, is.null, logical(1L))]
-    clash <- given[implied[given] != slot]
-    if (length(clash)) {
-        stop(sprintf(
-            "[spatValues] `slot = \"%s\"` conflicts with `%s`, which searches \"%s\"",
-            slot, clash[[1L]], implied[[clash[[1L]]]]
-        ), call. = FALSE)
+    if (!slot %in% names(labels)) {
+        stop(sprintf(paste0("[spatValues] values are not read from '%s'. ",
+            "Slots: %s"), slot, paste(names(labels), collapse = ", ")),
+            call. = FALSE)
     }
     labels[[slot]]
 }

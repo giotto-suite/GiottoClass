@@ -187,15 +187,37 @@ handling stay where they are. It is the read counterpart of `setGiotto()`.
 ## `gkey`
 
 A `gkey` is a record's identity as a value: `slot` plus the record's keys. It is
-a small S4 class, like `svkey`, with `as.list()` for JSON. It carries no `view`,
-`space` or `samples`, so one subobject is one key and a key can be read under
-any setting; a consumer that must remember a reading stores the key and the
-settings side by side. It refuses a name containing `::`.
+a small S4 class with `as.list()` for JSON, and `svkey` extends it with `feats`,
+the values to read from where it points. It carries no `view`, `space` or
+`samples`, so one subobject is one key and a key can be read under any setting;
+a consumer that must remember a reading stores the key and the settings side by
+side. It refuses a name containing `::`.
+
+Both are built from the same params. Besides the record's keys, the name params
+of `spatValues()` each name a subobject in one slot and imply it:
+
+| param | slot | field |
+|---|---|---|
+| `expression_values` | expression | `name` |
+| `spat_loc_name` | spatial_locs | `name` |
+| `spat_enr_name` | spatial_enrichment | `name` |
+| `poly_info` | spatial_info | `name` |
+| `dim_reduction_to_use`, `dim_reduction_name` | dimension_reduction | `reduction_method`, `name` |
+| `nn_network_to_use`, `network_name` | nn_network | `nn_type`, `name` |
+| `spatial_network_name` | spatial_network | `name` |
+
+They let a caller name an input without knowing slot names. Params that imply
+different slots are an error. An `svkey` may leave the slot out, which searches
+in `spatValues()`'s order, and may name several spatial units.
+
+**A key is a template.** Params given beside a key, to `getGiotto()`, a verb or
+`spatValues()`, take precedence field by field, since a stored key may be
+stale. A param naming another slot replaces the key's slot and drops the fields
+that only meant something there.
 
 Its string form is the GiottoLens item key without the item:
 `@slot/feat_type/name/method`, percent-encoded. With the item it is a value key,
-so one key space covers both. `svkey` stays the value key for `spatValues()`; an
-`svkey` is a `gkey` plus `feats`.
+so one key space covers both.
 
 ## The verbs
 
@@ -213,7 +235,9 @@ createNetwork(g, kNNNetworkParam(),
 
 `key` defaults to `NULL`, resolved to the method's default input: for example
 expression `raw` for normalization, normalized expression for a bluster method,
-`sNN.pca` for graph clustering, `pca` for a kNN. A verb that also
-reads other subobjects keeps a named argument for each (`network =`,
-`groups =`), each accepting a key. Named workflow wrappers such as
+`sNN.pca` for graph clustering, `pca` for a kNN. The name params each verb
+already had (`expression_values =`, `dim_reduction_name =`, ...) stay and refine
+the key; one naming another slot starts from that slot's default instead. A
+verb that also reads other subobjects keeps a named argument for each
+(`network =`, `groups =`), each accepting a key. Named workflow wrappers such as
 `normalizeGiotto()` and `doLeidenCluster()` sit on top of the verbs.

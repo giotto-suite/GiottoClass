@@ -611,28 +611,34 @@ setMethod("createNetwork", signature("dimObj", "networkParam"),
 #'   network from: a dimension reduction or a set of spatial locations.
 #'   `NULL` (default) reads what the method always has: the `pca` reduction
 #'   for kNN and sNN networks, and spatial locations `raw` for radius and
-#'   Delaunay networks. `spat_unit` and `feat_type`, when given, take
-#'   precedence over the key's; what neither gives is the object's default
-#' @param space,dim_reduction_to_use,dim_reduction_name,spat_loc_name
-#'   `r lifecycle::badge("deprecated")` pick the input; use `key` instead.
-#'   `space = "spatial"` is `key = gkey(slot = "spatial_locs", name =
-#'   spat_loc_name)`, and `"expression"` a dimension reduction
+#'   Delaunay networks. The other params naming the input take precedence
+#'   over the key's (see [gkey()]); what neither gives is the object's
+#'   default
+#' @param dim_reduction_to_use,dim_reduction_name,spat_loc_name name the
+#'   input: a dimension reduction's method and name, or a set of spatial
+#'   locations. Keys, as in [gkey()]
+#' @param space `r lifecycle::badge("deprecated")` picks the input's kind;
+#'   name it with `key` or the params above instead. `space` means a
+#'   coordinate frame everywhere else
 setMethod("createNetwork", signature("giotto", "NNNetworkParam"),
     function(x, param,
             spat_unit = NULL, feat_type = NULL, key = NULL,
             dimensions_to_use = seq_len(10L),
             space = NULL, dim_reduction_to_use = NULL,
             dim_reduction_name = NULL, spat_loc_name = NULL, ...) {
-        # only what the caller gave overrides the key; defaults fill in only
-        # what the key leaves out (getGiotto())
         default_ft <- set_default_feat_type(x, feat_type = feat_type,
             spat_unit = set_default_spat_unit(x, spat_unit = spat_unit))
         key <- .net_input_key(param, key, feat_type = default_ft,
             space = space, dim_reduction_to_use = dim_reduction_to_use,
             dim_reduction_name = dim_reduction_name,
             spat_loc_name = spat_loc_name)
+        # what the caller gave beside the key refines it; defaults fill only
+        # what neither gives (getGiotto())
         input <- getGiotto(x, key = key, spat_unit = spat_unit,
-            feat_type = feat_type)
+            feat_type = feat_type,
+            dim_reduction_to_use = dim_reduction_to_use,
+            dim_reduction_name = dim_reduction_name,
+            spat_loc_name = spat_loc_name)
         if (inherits(input, "dimObj")) {
             return(createNetwork(input, param,
                 dimensions_to_use = dimensions_to_use, ...))
@@ -660,42 +666,47 @@ setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
     function(x, param, spat_unit = NULL, key = NULL, spat_loc_name = NULL,
             ...) {
         key <- .net_input_key(param, key, spat_loc_name = spat_loc_name)
-        sl <- getGiotto(x, key = key, spat_unit = spat_unit)
+        sl <- getGiotto(x, key = key, spat_unit = spat_unit,
+            spat_loc_name = spat_loc_name)
         createNetwork(sl, param, ...)
     }
 )
 
-# The input of an object-level createNetwork(): the key its deprecated
-# selectors describe, else `key`, else the method's default -- spatial
-# locations for radius and Delaunay networks, a reduction otherwise
-# (adr/0013).
+# The key an object-level createNetwork() refines with its name params
+# (adr/0013): `key`, unless the params or `space` name another slot, in
+# which case that slot's default; with no key, the default -- spatial
+# locations for radius and Delaunay networks, a reduction otherwise.
 .net_input_key <- function(param, key, feat_type = NULL, space = NULL,
     dim_reduction_to_use = NULL, dim_reduction_name = NULL,
     spat_loc_name = NULL) {
-    old <- list(space = space, dim_reduction_to_use = dim_reduction_to_use,
-        dim_reduction_name = dim_reduction_name, spat_loc_name = spat_loc_name)
-    old <- old[!vapply(old, is.null, logical(1L))]
-    if (length(old) > 0L) {
-        deprecate_soft("0.8.7",
-            sprintf("createNetwork(%s = )", names(old)[[1L]]),
+    implied <- .key_fields(list(dim_reduction_to_use = dim_reduction_to_use,
+        dim_reduction_name = dim_reduction_name,
+        spat_loc_name = spat_loc_name), "createNetwork")$slot
+    if (!is.null(space)) {
+        deprecate_soft("0.8.7", "createNetwork(space = )",
             "createNetwork(key = )")
-    } else if (!is.null(key)) {
-        # a key loses to whatever the call says beside it: it may be stale,
-        # and is a template the call refines
-        return(gkey(key))
+        space <- match.arg(space, c("expression", "spatial"))
+        implied <- implied %||% if (space == "spatial") {
+            "spatial_locs"
+        } else {
+            "dimension_reduction"
+        }
+    }
+    if (!is.null(key)) {
+        key <- gkey(key)
+        if (is.null(implied) || identical(implied, key@slot)) return(key)
     }
     spatial <- inherits(param, c("radiusNetworkParam",
         "delaunayNetworkParam"))
-    space <- match.arg(space %||% if (spatial) "spatial" else "expression",
-        c("expression", "spatial"))
-    if (space == "spatial") {
-        return(gkey(slot = "spatial_locs", name = spat_loc_name %||% "raw"))
+    slot <- implied %||%
+        if (spatial) "spatial_locs" else "dimension_reduction"
+    if (slot == "spatial_locs") {
+        return(gkey(slot = "spatial_locs", name = "raw"))
     }
     method <- dim_reduction_to_use %||% "pca"
-    name <- dim_reduction_name %||% if (identical(feat_type, "rna") ||
-        is.null(feat_type)) method else paste0(feat_type, ".", method)
     gkey(slot = "dimension_reduction", reduction = "cells",
-        reduction_method = method, name = name)
+        reduction_method = method, name = if (identical(feat_type, "rna") ||
+            is.null(feat_type)) method else paste0(feat_type, ".", method))
 }
 
 

@@ -51,7 +51,15 @@ and keeps one subobject to one key.
   containing `::`.
 - The string form is the GiottoLens item key without its last part,
   `@slot/feat_type/name/method`; with the part it stays a value key.
-- `svkey` is unchanged; an `svkey` is a `gkey` plus `feats`.
+- `svkey` extends `gkey`: one backbone of key fields, plus `feats` to read
+  from where it points. An `svkey` may leave its slot out and search, and may
+  name several spatial units; `get` stays as a convenience and is not part of
+  the JSON form.
+- Both are built from the same name params, `spatValues()`'s
+  (`expression_values`, `spat_loc_name`, `dim_reduction_name`, ...), each
+  implying its slot, and both narrow a lookup the same way. A param given
+  beside a key takes precedence field by field; one naming another slot
+  replaces the key's slot and the fields that only meant something there.
 
 ## Consequences
 
@@ -79,6 +87,10 @@ and keeps one subobject to one key.
   narrows a read; as identity it would name a child's own content, which adr/0008
   keeps unreachable.
 - **Overloading `svkey` to return subobjects** — two return types for one class.
+- **Two unrelated key classes** — built first, with `gkey` on the manifest's
+  field names and `svkey` on `spatValues()`'s params; their lookups and
+  defaults drifted apart within the same change, so `svkey` now extends
+  `gkey`.
 
 ## References
 

@@ -60,7 +60,7 @@ test_that("ambiguity names the key that separates the candidates", {
     expect_error(getGiotto(g, name = "raw"), "2 subobjects match.*`slot =`")
     expect_error(getGiotto(g, name = "nope"), "nothing matches")
     expect_error(getGiotto(g, slot = "nope"), "unknown slot")
-    expect_error(getGiotto(g, name = "raw", what = 1), "unknown argument")
+    expect_error(getGiotto(g, name = "raw", what = 1), "unknown key")
 })
 
 test_that("the sample::name shorthand narrows a multi's read", {
@@ -124,4 +124,55 @@ test_that("a verb's defaults never override a key; what the caller gives does", 
         key = gkey(slot = "spatial_locs", spat_unit = "z0", name = "raw"),
         spat_unit = "aggregate")
     expect_setequal(ids(on_agg), spatIDs(gv, spat_unit = "aggregate"))
+})
+
+test_that("svkey extends gkey: one backbone, one set of name params", {
+    k <- svkey(feats = "Gfap", expression_values = "normalized")
+    expect_true(is(k, "gkey"))
+    expect_identical(c(k@slot, k@name), c("expression", "normalized"))
+    expect_identical(gkey(expression_values = "normalized"),
+        gkey(slot = "expression", name = "normalized"))
+    # an svkey is a key getGiotto() reads: the subobject its values come from
+    expect_identical(getGiotto(g, key = k)@name, "normalized")
+    expect_identical(as.list(k), list(slot = "expression",
+        name = "normalized", feats = "Gfap"))
+    # an svkey may search unscoped and name several spat_units; a gkey not
+    expect_null(svkey(feats = "Gfap")@slot)
+    expect_identical(svkey(feats = "Gfap", spat_unit = c("a", "b"))@spat_unit,
+        c("a", "b"))
+    expect_error(gkey(name = "raw"), "needs a slot")
+    expect_error(gkey(expression_values = "raw", spat_loc_name = "raw"),
+        "conflicts")
+    expect_error(gkey(slot = "expression", spat_loc_name = "raw"),
+        "conflicts")
+})
+
+test_that("name params refine a key, and another slot replaces it", {
+    k <- gkey(slot = "expression", feat_type = "rna", name = "raw")
+    expect_identical(getGiotto(g, key = k,
+        expression_values = "normalized")@name, "normalized")
+    d <- getGiotto(g, key = k, dim_reduction_name = "umap")
+    expect_s4_class(d, "dimObj")
+    expect_identical(objName(d), "umap")
+})
+
+test_that("an svkey made before the backbone is rebuilt on use", {
+    old <- svkey(feats = "Gfap")
+    # what an older svkey carried: its location params as slots
+    attr(old, "name") <- NULL
+    attr(old, "expression_values") <- "raw"
+    expect_identical(spatValues(g, svkey = old, verbose = FALSE),
+        spatValues(g, feats = "Gfap", expression_values = "raw",
+            verbose = FALSE))
+})
+
+test_that("verbs take their name params as refinements of the key", {
+    p <- kNNNetworkParam(k = 3, output = "data.table")
+    by_name <- createNetwork(g, p, dim_reduction_name = "custom_pca")
+    by_key <- createNetwork(g, p, key = gkey(slot = "dimension_reduction",
+        reduction_method = "pca", name = "custom_pca"))
+    expect_identical(by_name, by_key)
+    # a key in another slot gives way to the name params' slot
+    expect_identical(createNetwork(g, p, key = "@spatial_locs//raw/",
+        dim_reduction_name = "custom_pca"), by_key)
 })

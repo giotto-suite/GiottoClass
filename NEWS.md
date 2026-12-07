@@ -24,10 +24,12 @@
 - `createNetwork()` on a `giotto` and `processData()` with
   `spatialSmoothParam()` take `key =` naming their input, the same key
   `getGiotto()` takes, defaulting to what they read before. The smoothing's
-  network is `network =`. `space`, `dim_reduction_to_use`,
-  `dim_reduction_name`, `spat_loc_name`, `expression_values` and
-  `spatial_network_name` are deprecated in their favour; `space` now always
+  network is `network =`. Their name params, such as `dim_reduction_name`,
+  refine the key. `createNetwork()`'s `space` is deprecated, so `space` always
   means a coordinate frame.
+- `svkey` extends `gkey`, so both are built from the same params and narrow a
+  lookup the same way. `gkey()` and `getGiotto()` take `spatValues()`'s name
+  params, such as `expression_values =`, which imply their slot.
 - Manifest records are keyed by where their subobject sits, which is what a
   getter fetches by. A record whose subobject's own tags disagree is flagged.
 - The 25 `list_*()` functions are deprecated in favour of

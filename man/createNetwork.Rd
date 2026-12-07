@@ -86,11 +86,17 @@ to keep when building the network. \code{NULL} (default) keeps all.}
 network from: a dimension reduction or a set of spatial locations.
 \code{NULL} (default) reads what the method always has: the \code{pca} reduction
 for kNN and sNN networks, and spatial locations \code{raw} for radius and
-Delaunay networks. \code{spat_unit} and \code{feat_type}, when given, take
-precedence over the key's; what neither gives is the object's default}
+Delaunay networks. The other params naming the input take precedence
+over the key's (see \code{\link[=gkey]{gkey()}}); what neither gives is the object's
+default}
 
-\item{space, dim_reduction_to_use, dim_reduction_name, spat_loc_name}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} pick the input; use \code{key} instead.
-\code{space = "spatial"} is \code{key = gkey(slot = "spatial_locs", name = spat_loc_name)}, and \code{"expression"} a dimension reduction}
+\item{space}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} picks the input's kind;
+name it with \code{key} or the params above instead. \code{space} means a
+coordinate frame everywhere else}
+
+\item{dim_reduction_to_use, dim_reduction_name, spat_loc_name}{name the
+input: a dimension reduction's method and name, or a set of spatial
+locations. Keys, as in \code{\link[=gkey]{gkey()}}}
 }
 \value{
 A network. Concrete type depends on the Param's \code{output} slot

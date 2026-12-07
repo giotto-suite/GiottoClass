@@ -748,7 +748,7 @@ describe("Network Creation Functions", {
             )
             ref_pca <- as.matrix(stats::dist(emb))
             expect_equal(nrow(expr), sum(ref_pca > 0 & ref_pca <= 3) / 2L)
-            # the deprecated selector builds the same key
+            # the deprecated `space` picks the same input
             expect_identical(createNetwork(g,
                 radiusNetworkParam(eps = 3, output = "data.table"),
                 space = "expression"), expr)

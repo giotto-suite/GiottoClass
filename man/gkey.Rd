@@ -4,21 +4,25 @@
 \alias{gkey}
 \alias{as.character,gkey-method}
 \alias{as.list,gkey-method}
+\alias{as.list,svkey-method}
 \title{Subobject key}
 \usage{
-gkey(slot, spat_unit = NULL, feat_type = NULL, name = NULL, ...)
+gkey(slot = NULL, spat_unit = NULL, feat_type = NULL, name = NULL, ...)
 
 \S4method{as.character}{gkey}(x, ...)
 
 \S4method{as.list}{gkey}(x, ...)
+
+\S4method{as.list}{svkey}(x, ...)
 }
 \arguments{
 \item{slot}{character. The slot, such as \code{"expression"}, or a key's
-string form}
+string form. Optional when a name param implies it}
 
 \item{spat_unit, feat_type, name}{character. Keys of the subobject}
 
-\item{...}{the remaining keys: \code{reduction}, \code{reduction_method}, \code{nn_type}}
+\item{...}{the remaining keys, \code{reduction}, \code{reduction_method}, \code{nn_type},
+or name params (see \emph{Name params})}
 
 \item{x}{a \code{gkey}}
 }
@@ -26,12 +30,21 @@ string form}
 a \code{gkey}
 }
 \description{
-A subobject's identity as a value: its \code{slot} and the keys of its
-\code{\link[=objManifest]{objManifest()}} record. \code{\link[=getGiotto]{getGiotto()}} reads one with \verb{key =}. A key is
-identity only, so it carries no \code{view}, \code{space} or \code{samples}: one
-subobject has one key, read under any setting. A consumer that must
-remember how something was read keeps the key and the settings side by
-side.
+Where a subobject is, as a value: its \code{slot} and the keys of its
+\code{\link[=objManifest]{objManifest()}} record. \code{\link[=getGiotto]{getGiotto()}} reads one with \verb{key =}, and the
+analysis verbs take one for their input. A key carries no \code{view}, \code{space}
+or \code{samples}: one subobject has one key, read under any setting. A
+consumer that must remember how something was read keeps the key and the
+settings side by side. \code{\link[=svkey]{svkey()}} makes the same key plus the values to read
+from there.
+
+The slot can be given by a name param that implies it, as for
+\code{\link[=spatValues]{spatValues()}}: \code{expression_values = "raw"} is \verb{slot = "expression", name = "raw"}. See \emph{Name params}.
+
+A key is a template: params given beside it, to \code{getGiotto()}, a verb or
+\code{spatValues()}, take precedence over its own fields, since a stored key may
+be stale. One that names another slot replaces the key's slot and the
+fields that only meant something there.
 
 The string form is \verb{@slot/feat_type/name/method}, each part
 percent-encoded, where \code{method} is the reduction method of a dimension
@@ -40,12 +53,29 @@ the item, such as a gene: \verb{@expression/rna/normalized//Gfap}. The string
 form leaves \code{spat_unit} (and a reduction's \code{cells} / \code{feats}) to the
 object's defaults.
 }
+\section{Name params}{
+
+Each names a subobject in one slot:
+\itemize{
+\item \code{expression_values}: an expression matrix
+\item \code{spat_loc_name}: spatial locations
+\item \code{spat_enr_name}: a spatial enrichment
+\item \code{poly_info}: a polygon set
+\item \code{dim_reduction_to_use}, \code{dim_reduction_name}: a dimension reduction's
+method and name
+\item \code{nn_network_to_use}, \code{network_name}: a nearest-neighbour network's type
+and name
+\item \code{spatial_network_name}: a spatial network
+}
+}
+
 \examples{
 k <- gkey(slot = "expression", feat_type = "rna", name = "normalized")
 k
 as.character(k)
+gkey(expression_values = "normalized", feat_type = "rna")
 gkey("@dimension_reduction/rna/pca/pca")
 }
 \seealso{
-\code{\link[=getGiotto]{getGiotto()}}
+\code{\link[=getGiotto]{getGiotto()}}, \code{\link[=svkey]{svkey()}}
 }

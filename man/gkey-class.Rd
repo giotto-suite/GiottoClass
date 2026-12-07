@@ -5,14 +5,16 @@
 \alias{gkey-class}
 \title{Subobject key}
 \description{
-Identity of one subobject: its \code{slot} and the keys a manifest record
-carries. Built with \code{\link[=gkey]{gkey()}} and read with \code{\link[=getGiotto]{getGiotto()}}. A key carries no
-\code{view}, \code{space} or \code{samples}; those are settings of a read (adr/0012).
+Where a subobject is: its \code{slot} and the keys a manifest record carries.
+Built with \code{\link[=gkey]{gkey()}} and read with \code{\link[=getGiotto]{getGiotto()}}; \link[=svkey-class]{svkey} extends it
+with the values to read. A key carries no \code{view}, \code{space} or \code{samples};
+those are settings of a read (adr/0012).
 }
 \section{Slots}{
 
 \describe{
-\item{\code{slot}}{character. The slot, such as \code{"expression"}}
+\item{\code{slot}}{character. The slot, such as \code{"expression"}. \code{NULL} only in an
+svkey, which then searches}
 
 \item{\code{spat_unit,feat_type,name,reduction,reduction_method,nn_type}}{the record's keys; \code{NULL} where a key does not apply or is left to the
 object's default}

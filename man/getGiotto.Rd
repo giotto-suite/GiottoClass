@@ -26,11 +26,12 @@ getGiotto(
 \code{giottoMulti}, \code{name} takes the \code{"sample::name"} shorthand for
 \verb{samples =} (see \code{\link[=getExpression]{getExpression()}})}
 
-\item{...}{the remaining keys, named as the typed getters name them:
-\code{reduction}, \code{reduction_method}, \code{nn_type}}
+\item{...}{the remaining keys, named as the typed getters name them
+(\code{reduction}, \code{reduction_method}, \code{nn_type}), or name params such as
+\code{expression_values} (see \code{\link[=gkey]{gkey()}})}
 
-\item{key}{a \code{\link[=gkey]{gkey()}}, or its string form. Separate keys given beside it
-take precedence over its own, where its slot is keyed by them}
+\item{key}{a \code{\link[=gkey]{gkey()}}, or its string form. Keys given beside it take
+precedence over its own (see \code{\link[=gkey]{gkey()}})}
 
 \item{view, space, samples}{settings of the read, passed to the typed
 getter where it takes them}
