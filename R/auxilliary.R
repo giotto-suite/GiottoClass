@@ -237,6 +237,21 @@ annotateGiotto <- function(gobject,
 
     # 4. write. Full clobber by default; merge when an existing column is
     # being refined rather than replaced.
+    cell_metadata <- .annotate_write(cell_metadata, name, new_vals, replace)
+    ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
+    gobject <- setGiotto(gobject, cell_metadata,
+        verbose = FALSE, initialize = FALSE
+    )
+    ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
+
+    return(gobject)
+}
+
+# Write one annotation column into a cellMetaObj (values in its row order).
+# Full clobber by default; with replace = FALSE an existing column is
+# refined: a row the new values resolve is overwritten, an NA keeps the old
+# value. Shared by annotateGiotto() and annotateByRules().
+.annotate_write <- function(cell_metadata, name, new_vals, replace = TRUE) {
     if (name %in% colnames(cell_metadata[]) && isFALSE(replace)) {
         existing <- cell_metadata[][[name]]
         cell_metadata[][, (name) := ifelse(is.na(new_vals), existing, new_vals)]
@@ -249,13 +264,7 @@ annotateGiotto <- function(gobject,
         }
         cell_metadata[][, (name) := new_vals]
     }
-    ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
-    gobject <- setGiotto(gobject, cell_metadata,
-        verbose = FALSE, initialize = FALSE
-    )
-    ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
-
-    return(gobject)
+    cell_metadata
 }
 
 

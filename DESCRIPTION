@@ -96,6 +96,7 @@ Collate:
     'analyze-featStats.R'
     'combine_metadata.R'
     'analyze-labelProportions.R'
+    'analyze-ruleAnnotate.R'
     'auxilliary.R'
     'buffer.R'
     'citations.R'
