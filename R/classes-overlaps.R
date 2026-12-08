@@ -102,9 +102,10 @@ setClass("overlapIntensityDT",
 
 #' @param overlap_data `data.table` of extracted intensity values per poly_ID
 #' @noRd
-.create_overlap_intensity_dt <- function(overlap_data) {
+.create_overlap_intensity_dt <- function(overlap_data, fun = NULL) {
     odt <- new("overlapIntensityDT", data = overlap_data)
     odt@nfeats <- ncol(overlap_data) - 1L
+    if (!is.null(fun)) odt@fun <- fun
     odt
 }
 

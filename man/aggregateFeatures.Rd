@@ -57,8 +57,10 @@ overlap calculation.}
 information. Useful in cases when more than one detection is reported per
 point.}
 
-\item{fun}{character (default = "sum"). A function usable by
-\code{\link[exactextractr:exact_extract]{exactextractr::exact_extract()}} to aggregate image intensity values.}
+\item{fun}{character (default = "sum"). Function(s) usable by
+\code{\link[exactextractr:exact_extract]{exactextractr::exact_extract()}} to aggregate image intensity values, e.g.
+\code{"mean"} for mean intensity per polygon. With more than one, features are
+named \verb{<channel>_<fun>}.}
 
 \item{return_gobject}{logical (default = TRUE). Whether to return the
 \code{giotto} object or just the aggregated expression values as \code{exprObj} class.}
@@ -66,9 +68,9 @@ point.}
 \item{verbose}{logical. Whether to be verbose.}
 
 \item{\dots}{Additional params to pass to the overlap calculation method.
-None implemented for point overlaps. For intensity overlaps, passes to
-\code{\link[exactextractr:exact_extract]{exactextractr::exact_extract()}} and additionally the function requested
-with the \code{fun} param.}
+None implemented for point overlaps. For intensity overlaps: \code{channels}
+(names or indices of the image layers to use; default all), and further
+params to \code{\link[exactextractr:exact_extract]{exactextractr::exact_extract()}}.}
 }
 \value{
 \code{giotto} when \code{return_gobject=TRUE}, \code{exprObj} when
@@ -88,3 +90,11 @@ polygons (\code{spat_info}). Under the hood, this is performed in two steps:
 are specific to overlaps on feature points info, and should not be provided
 when overlapping image data.
 }
+\section{Images}{
+
+Each image is overlapped through its own \code{\link[=calculateOverlap]{calculateOverlap()}} method, so
+affine images are handled. Features are named after the image layers
+(channel names) for multi-layer images and after the image for single-layer
+images. Polygons that cover no pixels get \code{NA} and a warning.
+}
+

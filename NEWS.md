@@ -1,12 +1,29 @@
 # GiottoClass 0.8.4
 
 ## changes
+- `calculateOverlap()` / `aggregateFeatures()` on images take `channels =`
+  (layer names or indices).
 - `getPolygonInfo()` on a `giottoMulti` returns `sample::poly_ID` IDs, in the
   geometry, the polygons' own ID cache and centroids, and their overlaps, like
   everything else read through the multi. Only the part a call returns is
   rewritten. An in-memory polygon set is copied to do so; a disk-backed one
   applies the prefix as it is read. A sample's own polygons keep their local
   IDs: `getPolygonInfo(mg[["a"]])`.
+
+## bug fixes
+- `aggregateFeatures(image_names =)` applies `fun` (e.g. `"mean"`); it
+  returned sums whatever `fun` was. Multi-layer images work (they failed on
+  naming) and keep their channel names; single-layer images are still named
+  after the image. Each image goes through its own `calculateOverlap()`
+  method, so affine images are transformed.
+- `calculateOverlap()` on images: several statistics (`fun = c("mean",
+  "stdev")`) get `<channel>_<fun>` columns instead of duplicate names, and
+  `return_gpolygon = FALSE` is honoured for `giottoLargeImage` and
+  `giottoAffineImage`. Polygons covering no pixels get `NA` and one warning.
+- `loadGiotto()` loads a saved `giottoMulti` from its project again; it
+  failed on the image step, which now runs for each sample, reconnecting its
+  images.
+
 # GiottoClass 0.8.3
 
 ## bug fixes

@@ -76,6 +76,7 @@
   poly_subset_ids = NULL,
   verbose = TRUE,
   fun = "sum",
+  channels = NULL,
   ...
 )
 
@@ -149,6 +150,14 @@ as a bare terra \code{SpatVector}}
 \item{feat_subset_ids}{deprecated. Use \code{feat_subset_values} instead.}
 
 \item{count_info_column}{deprecated. Use \code{feat_count_column} instead.}
+
+\item{fun}{character (default = "sum"). Image overlaps only: function(s)
+usable by \code{\link[exactextractr:exact_extract]{exactextractr::exact_extract()}}, computed per polygon and
+channel. With more than one, columns are named \verb{<channel>_<fun>}.
+Polygons that cover no pixels get \code{NA} (with one warning).}
+
+\item{channels}{character or integer (optional). Image overlaps only: the
+image layers to use, by name or index. Default all.}
 
 \item{method}{character. One of \code{"vector"} or \code{"raster"},
 (default = \code{"vector"}). Method for polygon-point feature overlap calculation.

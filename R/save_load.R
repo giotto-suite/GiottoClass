@@ -348,22 +348,30 @@ loadGiotto <- function(path_to_folder,
     }
 
 
-    ## 4. images
-    # compatibility for pre-v0.3.0
-    gobject <- .update_image_slot(gobject) # merge largeImages slot to images
-    gobject <- .load_giotto_images(
-        gobject = gobject,
-        path_to_folder = path_to_folder,
-        verbose = verbose
-    )
-
-    if (isTRUE(reconnect_giottoImage) && length(gobject[["images"]]) > 0) {
-        imglist <- lapply(gobject[["images"]], reconnect)
-        gobject <- setGiotto(gobject, imglist,
-            verbose = FALSE, initialize = FALSE
+    ## 4. images and data.table overallocation
+    # A multi's images live in its children, which are giottos and take the
+    # same steps a loaded giotto does. Its own getters return combined,
+    # namespaced reads, so its joint slots are overallocated in place rather
+    # than read and set back.
+    if (inherits(gobject, "giottoMulti")) {
+        gobject@objects <- lapply(gobject@objects, function(child) {
+            child <- .load_gobject_images(child,
+                path_to_folder = path_to_folder,
+                reconnect_giottoImage = reconnect_giottoImage,
+                verbose = verbose
+            )
+            .giotto_alloc_dt(child)
+        })
+        gobject <- .gm_alloc_dt(gobject)
+    } else {
+        gobject <- .load_gobject_images(gobject,
+            path_to_folder = path_to_folder,
+            reconnect_giottoImage = reconnect_giottoImage,
+            verbose = verbose
         )
+        # (data.tables when read from disk have a truelength of 0)
+        gobject <- .giotto_alloc_dt(gobject)
     }
-
 
     ## 5. Python is not started on load (tools run in worker sessions,
     ## GiottoUtils::py_run()); a given python_path is only kept
@@ -371,11 +379,7 @@ loadGiotto <- function(path_to_folder,
     instr["python_path"] <- list(python_path)
     instructions(gobject, initialize = FALSE) <- instr
 
-    ## 6. overallocate for data.tables
-    # (data.tables when read from disk have a truelength of 0)
-    gobject <- .giotto_alloc_dt(gobject)
-
-    ## 7. initialize
+    ## 6. initialize
     if (isTRUE(init_gobject)) {
         gobject <- initialize(gobject)
     }
@@ -607,6 +611,42 @@ setMethod(".load_external", signature("SpatVector"), function(x, name_fmt, dir,
     return(gobject)
 }
 
+
+.load_gobject_images <- function(gobject, path_to_folder,
+    reconnect_giottoImage, verbose = NULL) {
+    # compatibility for pre-v0.3.0
+    gobject <- .update_image_slot(gobject) # merge largeImages slot to images
+    gobject <- .load_giotto_images(
+        gobject = gobject,
+        path_to_folder = path_to_folder,
+        verbose = verbose
+    )
+
+    if (isTRUE(reconnect_giottoImage) && length(gobject[["images"]]) > 0) {
+        imglist <- lapply(gobject[["images"]], reconnect)
+        gobject <- setGiotto(gobject, imglist,
+            verbose = FALSE, initialize = FALSE
+        )
+    }
+    gobject
+}
+
+# Overallocate the data.tables in a giottoMulti's joint slots.
+.gm_alloc_dt <- function(x) {
+    alloc <- function(o) {
+        if (is.list(o)) return(lapply(o, alloc))
+        if (inherits(o, "gdtData") && data.table::is.data.table(o[])) {
+            o[] <- data.table::setalloccol(o[])
+        }
+        o
+    }
+    for (s in c("cell_metadata", "feat_metadata", "spatial_enrichment")) {
+        if (!is.null(methods::slot(x, s))) {
+            methods::slot(x, s) <- alloc(methods::slot(x, s))
+        }
+    }
+    x
+}
 
 # the actual reconnection step is done through reconnect() after this step now
 # .update_giotto_image() <- this is NEEDED for legacy structure support

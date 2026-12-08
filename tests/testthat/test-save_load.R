@@ -85,6 +85,43 @@ describe("Giotto Object Save/Load", {
         })
     })
 
+    describe("backed giottoMulti", {
+
+        proj <- file.path(test, "multiProject")
+        on.exit(unlink(proj, recursive = TRUE), add = TRUE)
+
+        it("loads from its project with images and joint data usable", {
+            skip_if_not_installed("GiottoDisk", minimum_version = "0.0.0.6")
+            rlang::local_options(lifecycle_verbosity = "quiet")
+            unlink(proj, recursive = TRUE)
+            src <- GiottoDisk::gDirSource(path = proj)
+            a <- suppressWarnings(suppressMessages(
+                GiottoDisk::sourceWrite(src, g)))
+            b <- suppressWarnings(suppressMessages(
+                GiottoDisk::sourceWrite(src, g)))
+            mg <- suppressWarnings(createGiottoMulti(list(a = a, b = b)))
+            ids <- spatIDs(mg)
+            mg <- addCellMetadata(mg, by_column = TRUE,
+                column_cell_ID = "cell_ID",
+                new_metadata = data.frame(cell_ID = ids, grp = 1L))
+            mg <- suppressMessages(saveGiotto(mg, name = "multi",
+                verbose = FALSE))
+
+            mg2 <- suppressMessages(loadGiotto(proj, verbose = FALSE))
+            expect_s4_class(mg2, "giottoMulti")
+            expect_named(mg2@objects, c("a", "b"))
+            for (child in mg2@objects) {
+                for (img in child[["images"]]) {
+                    expect_no_error(terra::global(img@raster_object[[1]],
+                        "max", na.rm = TRUE))
+                }
+            }
+            cm <- mg2@cell_metadata[[1]][[1]][]
+            expect_true("grp" %in% names(cm))
+            expect_gt(data.table::truelength(cm), 0L)
+        })
+    })
+
     describe("foldername", {
 
         it("must be a single folder name", {
