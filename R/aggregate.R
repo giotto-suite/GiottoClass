@@ -51,15 +51,22 @@ NULL
 #' @param feat_count_column character. (optional) feature info column with counts
 #' information. Useful in cases when more than one detection is reported per
 #' point.
-#' @param fun character (default = "sum"). A function usable by
-#' [exactextractr::exact_extract()] to aggregate image intensity values.
+#' @param fun character (default = "sum"). Function(s) usable by
+#' [exactextractr::exact_extract()] to aggregate image intensity values, e.g.
+#' `"mean"` for mean intensity per polygon. With more than one, features are
+#' named `<channel>_<fun>`.
 #' @param return_gobject logical (default = TRUE). Whether to return the
 #' `giotto` object or just the aggregated expression values as `exprObj` class.
 #' @param verbose logical. Whether to be verbose.
 #' @param \dots Additional params to pass to the overlap calculation method.
-#' None implemented for point overlaps. For intensity overlaps, passes to
-#' [exactextractr::exact_extract()] and additionally the function requested
-#' with the `fun` param.
+#' None implemented for point overlaps. For intensity overlaps: `channels`
+#' (names or indices of the image layers to use; default all), and further
+#' params to [exactextractr::exact_extract()].
+#' @section Images:
+#' Each image is overlapped through its own [calculateOverlap()] method, so
+#' affine images are handled. Features are named after the image layers
+#' (channel names) for multi-layer images and after the image for single-layer
+#' images. Polygons that cover no pixels get `NA` and a warning.
 #' @returns `giotto` when `return_gobject=TRUE`, `exprObj` when
 #' `return_gobject=FALSE`
 #' @details `feat_subset_column`, `feat_subset_values`, and `feat_count_column`
@@ -87,7 +94,7 @@ aggregateFeatures <- function(gobject,
     checkmate::assert_character(new_spat_unit, len = 1L, null.ok = TRUE)
     checkmate::assert_character(new_feat_type, len = 1L, null.ok = TRUE)
     checkmate::assert_character(image_names, null.ok = TRUE)
-    checkmate::assert_character(fun, len = 1L)
+    checkmate::assert_character(fun, min.len = 1L)
     checkmate::assert_character(name, len = 1L)
     checkmate::assert_logical(return_gobject)
     checkmate::assert_character(feat_count_column, null.ok = TRUE)
@@ -143,8 +150,9 @@ aggregateFeatures <- function(gobject,
             )
         },
         "intensity" = {
+            # the per-polygon statistic is computed by the extraction
             calculate_overlap_params <- c(calculate_overlap_params,
-                list(image_names = image_names)
+                list(image_names = image_names, fun = fun)
             )
         }
     )
@@ -169,11 +177,7 @@ aggregateFeatures <- function(gobject,
                 list(feat_count_column = feat_count_column)
             )
         },
-        "intensity" = {
-            overlap_to_matrix_params <- c(overlap_to_matrix_params,
-                list(fun = fun)
-            )
-        }
+        "intensity" = NULL
     )
 
     ex <- do.call(overlapToMatrix, args = overlap_to_matrix_params)
@@ -441,17 +445,10 @@ setMethod(
             image_names <- image_names[image_names %in%
                 potential_large_image_names]
 
-            image_list <- lapply(image_names, function(i_n) {
-                img <- getGiottoImage(
-                    gobject = x,
-                    name = i_n
-                )
-                spatrast <- img@raster_object
-                names(spatrast) <- i_n # ensure name is applied
-                return(spatrast)
+            B <- lapply(image_names, function(i_n) {
+                getGiottoImage(gobject = x, name = i_n)
             })
-
-            B <- do.call("c", image_list)
+            names(B) <- image_names
         } else {
             .gstop(
                 "No feat_info or image_names provided. No data to overlap.",
@@ -464,19 +461,30 @@ setMethod(
         # 3. run overlap workflow (pass to methods) #
         # ----------------------------------------- #
 
-        overlap_args_list <- list(
-            x = A,
-            y = B, # points or c(images)
-            name_overlap = name_overlap,
-            poly_subset_ids = poly_subset_ids,
-            verbose = verbose,
-            return_gpolygon = isTRUE(return_gobject),
-            ...
-        )
-
-        overlap_result <- do.call(calculateOverlap,
-            args = overlap_args_list
-        )
+        if (is.list(B)) {
+            # images: one overlap per image (each through its own method, so
+            # affine images are handled), merged into one intensity overlap
+            overlap_result <- .overlap_images(A, B,
+                name_overlap = name_overlap,
+                poly_subset_ids = poly_subset_ids,
+                return_gpolygon = isTRUE(return_gobject),
+                verbose = verbose,
+                ...
+            )
+        } else {
+            overlap_args_list <- list(
+                x = A,
+                y = B, # points
+                name_overlap = name_overlap,
+                poly_subset_ids = poly_subset_ids,
+                verbose = verbose,
+                return_gpolygon = isTRUE(return_gobject),
+                ...
+            )
+            overlap_result <- do.call(calculateOverlap,
+                args = overlap_args_list
+            )
+        }
 
         # 4. return values #
         # ---------------- #
@@ -647,6 +655,7 @@ setMethod(
             y = y@raster_object,
             name_overlap = name_overlap %null% objName(y),
             poly_subset_ids = poly_subset_ids,
+            return_gpolygon = return_gpolygon,
             verbose = verbose,
             ...
         )
@@ -673,9 +682,11 @@ setMethod(
             y = y@raster_object,
             name_overlap = name_overlap %null% objName(y),
             poly_subset_ids = poly_subset_ids,
+            return_gpolygon = return_gpolygon,
             verbose = verbose,
             ...
         )
+        if (!isTRUE(return_gpolygon)) return(res)
         x@overlaps <- res@overlaps
         if (is.null(centroids(x))) {
             x <- centroids(x, append_gpolygon = TRUE)
@@ -712,22 +723,103 @@ setMethod(
         )
 
         if (isTRUE(return_gpolygon)) {
-            # update schema metadata in overlap object
-            prov(res) <- spatUnit(x)
-            spatUnit(res) <- spatUnit(x)
-            featType(res) <- name_overlap
-
-            # ensure centroids calculated
-            if (is.null(centroids(x))) {
-                x <- centroids(x, append_gpolygon = TRUE)
-            }
-            x@overlaps[["intensity"]][[name_overlap]] <- res
-            return(x)
+            return(.overlap_attach_intensity(x, res, name_overlap))
         } else {
             return(res)
         }
     }
 )
+
+
+# * image overlap internals ####
+
+# subset image layers by name or index before extraction
+.overlap_select_channels <- function(y, channels) {
+    if (is.null(channels)) return(y)
+    if (is.character(channels)) {
+        miss <- setdiff(channels, names(y))
+        if (length(miss) > 0L) {
+            stop("[calculateOverlap] channels not found in image: ",
+                paste(miss, collapse = ", "), call. = FALSE)
+        }
+        channels <- match(channels, names(y))
+    }
+    checkmate::assert_integerish(channels, lower = 1L,
+        upper = terra::nlyr(y), any.missing = FALSE)
+    y[[channels]]
+}
+
+# exact_extract gives NaN for statistics over no pixels (polygons outside the
+# image); report them as NA, with one warning
+.overlap_intensity_nan_to_na <- function(dt) {
+    cols <- setdiff(names(dt), "poly_ID")
+    n_out <- 0L
+    if (length(cols) > 0L) {
+        bad <- Reduce(`|`, lapply(cols, function(cn) is.nan(dt[[cn]])))
+        n_out <- sum(bad)
+        for (cn in cols) {
+            data.table::set(dt, which(is.nan(dt[[cn]])), cn, NA_real_)
+        }
+    }
+    if (n_out > 0L) {
+        warning(sprintf(paste(
+            "[calculateOverlap] %d of %d polygons cover no image pixels;",
+            "their values are NA."), n_out, nrow(dt)), call. = FALSE)
+    }
+    dt
+}
+
+# attach an intensity overlap to a giottoPolygon
+.overlap_attach_intensity <- function(x, res, name_overlap) {
+    prov(res) <- spatUnit(x)
+    spatUnit(res) <- spatUnit(x)
+    featType(res) <- name_overlap
+    if (is.null(centroids(x))) {
+        x <- centroids(x, append_gpolygon = TRUE)
+    }
+    x@overlaps[["intensity"]][[name_overlap]] <- res
+    x
+}
+
+# overlap several images with one giottoPolygon. Each image goes through its
+# own calculateOverlap() method (affine images included); the results are
+# merged by poly_ID into one intensity overlap. Single-layer images name their
+# feature after the image, multi-layer images after their layers; names that
+# clash between images get an `<image>_` prefix.
+.overlap_images <- function(x, images, name_overlap, poly_subset_ids = NULL,
+    return_gpolygon = TRUE, verbose = TRUE, ...) {
+    fun <- list(...)$fun %null% "sum"
+    dts <- lapply(names(images), function(nm) {
+        res <- calculateOverlap(x, images[[nm]],
+            name_overlap = nm,
+            poly_subset_ids = poly_subset_ids,
+            return_gpolygon = FALSE,
+            verbose = verbose,
+            ...
+        )
+        dt <- data.table::copy(res[])
+        cols <- setdiff(names(dt), "poly_ID")
+        if (terra::nlyr(images[[nm]]@raster_object) == 1L) { # single layer
+            new <- if (length(fun) == 1L) nm else paste(nm, fun, sep = "_")
+            data.table::setnames(dt, cols, new)
+        }
+        dt
+    })
+    all_cols <- unlist(lapply(dts, function(d) setdiff(names(d), "poly_ID")))
+    dup <- unique(all_cols[duplicated(all_cols)])
+    if (length(dup) > 0L) {
+        dts <- Map(function(d, nm) {
+            hit <- intersect(names(d), dup)
+            data.table::setnames(d, hit, paste(nm, hit, sep = "_"))
+            d
+        }, dts, names(images))
+    }
+    dt <- Reduce(function(a, b) merge(a, b, by = "poly_ID", all = TRUE,
+        sort = FALSE), dts)
+    odt <- .create_overlap_intensity_dt(dt, fun = fun)
+    if (!isTRUE(return_gpolygon)) return(odt)
+    .overlap_attach_intensity(x, odt, name_overlap)
+}
 
 
 # subsetting operations take place at the bottommost method since it may be
@@ -739,6 +831,12 @@ setMethod(
 
 # * SpatVector SpatRaster ####
 #' @rdname calculateOverlap
+#' @param fun character (default = "sum"). Image overlaps only: function(s)
+#'   usable by [exactextractr::exact_extract()], computed per polygon and
+#'   channel. With more than one, columns are named `<channel>_<fun>`.
+#'   Polygons that cover no pixels get `NA` (with one warning).
+#' @param channels character or integer (optional). Image overlaps only: the
+#'   image layers to use, by name or index. Default all.
 #' @export
 setMethod(
     "calculateOverlap", signature(x = "SpatVector", y = "SpatRaster"),
@@ -746,11 +844,15 @@ setMethod(
     poly_subset_ids = NULL,
     verbose = TRUE,
     fun = "sum",
+    channels = NULL,
     ...) {
         checkmate::assert_true(terra::is.polygons(x))
+        checkmate::assert_character(fun, min.len = 1L)
         GiottoUtils::package_check("exactextractr")
       
         vmsg(.is_debug = TRUE, "[calc_overlap][spatvector][spatraster]...")
+
+        y <- .overlap_select_channels(y, channels)
 
         # channel naming (catch if none or too few)
         image_names <- names(y)
@@ -778,7 +880,8 @@ setMethod(
             nvalues, # number of value layers
             nweights # number of weight layers
         ) {
-            values
+            # one statistic: the layer name; several: <layer>_<fun>
+            if (length(fun) == 1L) values else paste(values, fun_name, sep = "_")
         }
 
         # perform extraction
@@ -791,7 +894,8 @@ setMethod(
             ...
         )
         data.table::setDT(extract_res)
-        extract_res <- .create_overlap_intensity_dt(extract_res)
+        extract_res <- .overlap_intensity_nan_to_na(extract_res)
+        extract_res <- .create_overlap_intensity_dt(extract_res, fun = fun)
 
         vmsg(.v = verbose, "End image extract")
 
