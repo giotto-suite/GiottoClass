@@ -7,6 +7,12 @@
   rewritten. An in-memory polygon set is copied to do so; a disk-backed one
   applies the prefix as it is read. A sample's own polygons keep their local
   IDs: `getPolygonInfo(mg[["a"]])`.
+
+## bug fixes
+- `loadGiotto()` loads a saved `giottoMulti` from its project again; it
+  failed on the image step, which now runs for each sample, reconnecting its
+  images.
+
 # GiottoClass 0.8.3
 
 ## bug fixes
