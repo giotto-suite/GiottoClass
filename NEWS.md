@@ -1,5 +1,14 @@
 # GiottoClass 0.8.4
 
+## new
+- `annotateByRules()` labels cells from the positivity of their markers by
+  an ordered, hierarchical rule table (a gating tree: label, parent, pos,
+  neg), one metadata column per level. The rules are data; the verb is
+  `analyzeData(<binary matrix>, ruleAnnotateParam(rules))`. The
+  `gating_immune_broad.csv` example in `extdata` reproduces mifr's
+  immune_broad_subtyping trees. Shares its metadata writer with
+  `annotateGiotto()`.
+
 ## changes
 - `calculateOverlap()` / `aggregateFeatures()` on images take `channels =`
   (layer names or indices).
