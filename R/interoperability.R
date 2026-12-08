@@ -428,31 +428,27 @@ anndataToGiotto <- function(anndata_path = NULL,
 
     # Need to create nnNetObj or igraph object to use with setter for NN
 
-    weights_ad_all <- extract_NN_connectivities(adata, key_added = n_key_added)
-    num_NN_nets <- length(n_key_added)
+    nn_metadata_keys <- find_NN_metadata_keys(adata, key_added = n_key_added)
 
-    if (is.null(n_key_added) &&
-        !is.null(weights_ad_all)) {
-        num_NN_nets <- length(weights_ad_all)
-    }
-
-    for (i in seq_len(num_NN_nets)) {
-        if (inherits(n_key_added, "list")) {
-            n_key_added_it <- n_key_added[[i]]
-        } else {
-            net_name <- sub("_[^_]+$", "", names(weights_ad_all)[i])
-            n_key_added_it <- net_name
-        }
-
-        weights_ad <- weights_ad_all[[i]]
+    for (n_key_added_it in nn_metadata_keys) {
+        weights_ad_all <- extract_NN_connectivities(adata, key_added = n_key_added_it)
+        if (length(weights_ad_all) == 0L) next
+        weights_ad <- weights_ad_all[[1L]]
         if (!is.null(weights_ad)) {
             distances_ad <- extract_NN_distances(adata,
                 key_added = n_key_added_it
             )
+            if (is.null(distances_ad)) {
+                warning(
+                    "Skipping an AnnData neighbor network without a distance matrix.",
+                    call. = FALSE
+                )
+                next
+            }
 
             nn_dt <- align_network_data(
-                distances = weights_ad,
-                weights = distances_ad
+                distances = distances_ad,
+                weights = weights_ad
             )
 
             # pre-allocate DT variables
@@ -477,14 +473,13 @@ anndataToGiotto <- function(anndata_path = NULL,
             )
 
             net_type <- "kNN" # anndata default
-            if (("sNN" %in% n_key_added_it) & !is.null(n_key_added_it)) {
+            if (identical(n_key_added_it, "sNN")) {
                 net_type <- "sNN"
                 net_name <- paste0(n_key_added_it, ".", nn_info["method"])
-            } else if (!("sNN" %in% n_key_added_it) &
-                !is.null(n_key_added_it)) {
-                net_name <- sub("_connectivities", "", n_key_added_it)
-            } else {
+            } else if (is.null(n_key_added) && identical(n_key_added_it, "neighbors")) {
                 net_name <- paste0(net_type, ".", nn_info["method"])
+            } else {
+                net_name <- n_key_added_it
             }
 
             netObj <- createNearestNetObj(
