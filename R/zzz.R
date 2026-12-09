@@ -19,6 +19,8 @@
 }
 
 .onLoad <- function(libname, pkgname) {
+    .bound_gdal_cache(getOption("giotto.gdal_cache_mb", 512))
+
     all_matrix <- c("matrix", "Matrix")
     update_matrix_sig <- FALSE
 
@@ -58,4 +60,22 @@
             }
         )
     }
+}
+
+# GDAL's block cache defaults to 5% of RAM per process and fills with every
+# tile terra decodes: one value sample of a 2 GB, 33-channel COMET core
+# peaked at 4.6 GB, 0.7 GB with the cache at 512 MB (same time). Bound it,
+# unless the user set GDAL_CACHEMAX or options(giotto.gdal_cache_mb = NULL).
+.bound_gdal_cache <- function(mb) {
+    if (is.null(mb) || nzchar(Sys.getenv("GDAL_CACHEMAX"))) {
+        return(invisible())
+    }
+    set <- try(terra::getGDALconfig("GDAL_CACHEMAX")[[1L]], silent = TRUE)
+    if (!inherits(set, "try-error") && nzchar(set)) return(invisible())
+    cur <- try(terra::gdalCache(), silent = TRUE)
+    if (inherits(cur, "try-error") || !is.finite(cur) || cur <= mb) {
+        return(invisible())
+    }
+    terra::gdalCache(mb)
+    invisible()
 }

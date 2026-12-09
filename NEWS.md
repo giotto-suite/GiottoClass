@@ -1,6 +1,11 @@
 # GiottoClass 0.8.4
 
 ## changes
+- GDAL's block cache is bounded to `getOption("giotto.gdal_cache_mb", 512)`
+  MB on load (GDAL's default is 5% of RAM per process, which every decoded
+  tile fills). Sampling the values of a 2 GB, 33-channel image went from a
+  4.6 GB to a 0.7 GB peak at the same speed. `GDAL_CACHEMAX` or
+  `options(giotto.gdal_cache_mb = NULL)` keeps GDAL's own setting.
 - `getPolygonInfo()` on a `giottoMulti` returns `sample::poly_ID` IDs, in the
   geometry, the polygons' own ID cache and centroids, and their overlaps, like
   everything else read through the multi. Only the part a call returns is
