@@ -865,6 +865,23 @@ describe("giottoBinPoints leaf", {
         expect_identical(.rec(m, "feat_info", feat_type = "dup")$tags_disagree,
             "feat_type")
         expect_length(.manifest_flatten(m$slots["feat_info"]), 2L)
+        out <- capture.output(print(m))
+        expect_true(any(grepl("tags disagree (1): feat_info.dup (feat_type)",
+            out, fixed = TRUE)))
+        expect_false(any(grepl("unreadable", out)))
+    })
+
+    it("lists positions in the table output without checking tags", {
+        gv <- GiottoData::loadGiottoMini("vizgen", verbose = FALSE)
+        gv@feat_info$dup <- gv@feat_info$rna
+        n <- 0L
+        testthat::local_mocked_bindings(.manifest_tags_disagree = function(...) {
+            n <<- n + 1L
+            character()
+        })
+        dt <- objManifest(gv, slots = "feat_info", output = "data.table")
+        expect_identical(n, 0L)
+        expect_true("dup" %in% dt$feat_type)
     })
 })
 

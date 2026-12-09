@@ -54,6 +54,9 @@
   values or keys they read, instead of once per key.
 - `spatValues(svkey = list(...))` reads keys that point at the same
   subobject in one read, instead of once per key.
+- A printed manifest lists records whose tags disagree with their position
+  under "tags disagree" rather than "unreadable". `objManifest(output =
+  "data.table")` no longer checks tags, which it could not report.
 
 ## fixes
 - `spatValues(space = )` returns spatial locations in that space; it returned

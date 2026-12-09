@@ -83,7 +83,8 @@ named as the accessor arguments. Derived on demand, so it is always current.
 
 A record is keyed by where its subobject sits in the slot, which is what a
 getter fetches it by. A record whose subobject's own tags disagree with
-that position carries \code{tags_disagree}, and is listed in \code{warnings}.
+that position carries \code{tags_disagree}, and is listed in \code{warnings}. The
+\code{data.table} output is a lookup by position and does not check.
 
 Companion to \code{\link[=objHistory]{objHistory()}}, which records \emph{why} an object looks the way it
 does. The manifest records \emph{what it is}. Object state is never reconstructed

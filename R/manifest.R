@@ -180,7 +180,8 @@ objUID <- function(x) {
 #'
 #' A record is keyed by where its subobject sits in the slot, which is what a
 #' getter fetches it by. A record whose subobject's own tags disagree with
-#' that position carries `tags_disagree`, and is listed in `warnings`.
+#' that position carries `tags_disagree`, and is listed in `warnings`. The
+#' `data.table` output is a lookup by position and does not check.
 #'
 #' Companion to [objHistory()], which records *why* an object looks the way it
 #' does. The manifest records *what it is*. Object state is never reconstructed
@@ -296,9 +297,12 @@ setMethod("objManifest", signature("gAny"), function(
     filters <- .manifest_filters_arg(c(list(spat_unit = spat_unit,
         feat_type = feat_type, name = name), list(...)))
     if (output == "data.table" && is.null(file)) {
+        # a lookup by position, which is what a getter fetches by; whether
+        # the tags agree is the full manifest's to report, and the table has
+        # nowhere to show it
         return(.manifest_table(.manifest_keep(.manifest_records(x,
             slots = slots, detail = detail, wenv = .manifest_wenv(),
-            levels = levels, filters = filters), filters)))
+            levels = levels, tags = FALSE, filters = filters), filters)))
     }
     .manifest_output(.manifest_build(x, slots = slots, detail = detail,
         levels = levels, filters = filters), output = output, file = file,
@@ -596,6 +600,11 @@ setMethod(".manifest_build", signature("gAny"), function(
     if (.is_blank(v)) NULL else as.character(v)
 }
 
+# How a record whose tags disagree with its position is listed in `warnings`.
+.manifest_tag_warning <- function(id, bad) {
+    paste0(id, " (tags disagree: ", paste(bad, collapse = ", "), ")")
+}
+
 # Keys whose position and tag differ. Only a direct slot assignment under
 # mismatched keys makes one; a getter fetches by position regardless.
 .manifest_tags_disagree <- function(obj, keys) {
@@ -617,8 +626,7 @@ setMethod(".manifest_build", signature("gAny"), function(
     bad <- if (isTRUE(tags)) .manifest_tags_disagree(obj, entry$keys)
     if (length(bad) > 0L) {
         rec$tags_disagree <- bad
-        .mwarn(wenv, paste0(id, " (tags disagree: ",
-            paste(bad, collapse = ", "), ")"))
+        .mwarn(wenv, .manifest_tag_warning(id, bad))
     }
     if (detail == "keys") return(rec)
     if (detail == "contents") {
@@ -1696,9 +1704,26 @@ print.gmanifest <- function(x, ...) {
             cat(sprintf("    %s\n", paste(unlist(rec$keys), collapse = " / ")))
         }
     }
-    if (length(x$warnings)) {
-        cat(sprintf("  unreadable (%d): %s\n", length(x$warnings),
-            paste(x$warnings, collapse = ", ")))
+    # a record whose tags disagree read cleanly, so it is not unreadable
+    tagged <- unlist(lapply(names(x$slots), function(sn) {
+        lapply(x$slots[[sn]], function(rec) {
+            if (length(rec$tags_disagree)) {
+                id <- .manifest_item_id(sn, rec)
+                list(id = id, label = sprintf("%s (%s)", id,
+                    paste(rec$tags_disagree, collapse = ", ")),
+                    warning = .manifest_tag_warning(id, rec$tags_disagree))
+            }
+        })
+    }), recursive = FALSE)
+    tagged <- Filter(Negate(is.null), tagged)
+    if (length(tagged)) {
+        cat(sprintf("  tags disagree (%d): %s\n", length(tagged),
+            paste(vapply(tagged, `[[`, "", "label"), collapse = ", ")))
+    }
+    unread <- setdiff(x$warnings, vapply(tagged, `[[`, "", "warning"))
+    if (length(unread)) {
+        cat(sprintf("  unreadable (%d): %s\n", length(unread),
+            paste(unread, collapse = ", ")))
     }
     invisible(x)
 }
