@@ -145,27 +145,46 @@ setClass("networkParam", contains = "VIRTUAL", slots = list(param = "list"))
 
 
 
+# ** gkey ####
+#' @name gkey-class
+#' @title Subobject key
+#' @description
+#' Where a subobject is: its `slot` and the keys a manifest record carries.
+#' Built with [gkey()] and read with [getGiotto()]; [svkey-class] extends it
+#' with the values to read. A key carries no `view`, `space` or `samples`;
+#' those are settings of a read (adr/0012).
+#' @slot slot character. The slot, such as `"expression"`. `NULL` only in an
+#'   svkey, which then searches
+#' @slot spat_unit,feat_type,name,reduction,reduction_method,nn_type
+#'   the record's keys; `NULL` where a key does not apply or is left to the
+#'   object's default
+#' @exportClass gkey
+setClass("gkey",
+    slots = list(
+        slot = "nullOrChar",
+        spat_unit = "nullOrChar",
+        feat_type = "nullOrChar",
+        name = "nullOrChar",
+        reduction = "nullOrChar",
+        reduction_method = "nullOrChar",
+        nn_type = "nullOrChar"
+    )
+)
+
 # ** svkey ####
 
 #' @name svkey-class
 #' @title Spatial Value Key
 #' @description
-#' A metaprogramming object that references a set of information to get
-#' from a `giotto` object when used as `svkey@get(gobject)`.
-#' Referenced data will be retrieved as a `data.table` via [spatValues()]
+#' A [gkey-class] plus the values to read from where it points: `feats`.
+#' Read with [spatValues()], or as `svkey@get(gobject)`. Referenced data will
+#' be retrieved as a `data.table`. Unlike a `gkey`, it may leave its slot out
+#' and search, and may name several spatial units.
 #' @keywords internal
 setClass("svkey",
+    contains = "gkey",
     slots = list(
         feats = "character",
-        spat_unit = "nullOrChar",
-        feat_type = "nullOrChar",
-        expression_values = "nullOrChar",
-        spat_loc_name = "nullOrChar",
-        spat_enr_name = "nullOrChar",
-        poly_info = "nullOrChar",
-        dim_reduction_to_use = "nullOrChar",
-        dim_reduction_name = "nullOrChar",
-        slot = "nullOrChar",
         verbose = "nullOrLogical",
         get = "function"
     )

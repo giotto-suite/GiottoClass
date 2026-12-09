@@ -34,9 +34,9 @@ test_that("giottoMulti declares the full slot set up front", {
     expect_true(all(c("mapping", "cell_ID", "feat_ID", "view", "spaces") %in% nms))
 })
 
-test_that("empty giottoMulti seeds @mapping with all three axes", {
+test_that("empty giottoMulti seeds @mapping with all three axes and joins", {
     mg <- new("giottoMulti")
-    expect_named(mg@mapping, c("spat_unit", "feat_type", "values"),
+    expect_named(mg@mapping, c("spat_unit", "feat_type", "values", "join"),
         ignore.order = TRUE)
     expect_length(mg@mapping$spat_unit, 0L)
     expect_length(mg@mapping$feat_type, 0L)
@@ -614,12 +614,13 @@ test_that("mapping edit invalidates only the affected universe", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     e <- getExpression(mg)
     mg <- setExpression(mg, e, name = "raw", verbose = FALSE)
-    expect_length(list_expression_names(mg,
+    expect_length(.list_expression_names(mg,
         spat_unit = "cell", feat_type = "rna"), 1L)
 
     # editing an unrelated (new, unmaterialized) handle leaves it alone
-    gmultiMapping(mg, "spat_unit", "other") <- c(a = NA, b = NA)
-    expect_length(list_expression_names(mg,
+    gmultiMapping(mg, "spat_unit", "other") <- c(a = NA_character_,
+        b = NA_character_)
+    expect_length(.list_expression_names(mg,
         spat_unit = "cell", feat_type = "rna"), 1L)
 
     # editing the materialized universe's own entry (non-expansion: a
@@ -762,34 +763,150 @@ test_that("the unsatisfiable-child remedy of re-pointing the entry works", {
     expect_identical(e@misc$gmulti$resolved$b$values, "counts")
 })
 
-test_that("on_missing = 'drop' downgrades the unsatisfiable child to a warning", {
-    g1 <- .mk_minimal(5, 4)
-    g2 <- .mk_minimal(3, 4)
-    names(g2@expression$cell$rna) <- "counts"
-    mg <- createGiottoMulti(list(a = g1, b = g2))
-    expect_warning(e <- getExpression(mg, on_missing = "drop"), "dropping")
-    expect_identical(ncol(e[]), 5L)
-    expect_identical(e@misc$gmulti$participation, "a")
-})
+# joins + the panel profile (adr/0010) ####
 
-test_that("mismatched feature panels error by default; drop intersects; fill unions", {
+.mk_panels <- function() {
     g1 <- .mk_minimal(5, 4)
-    m2 <- matrix(0, nrow = 3, ncol = 3)
+    m2 <- matrix(1, nrow = 3, ncol = 3)
     rownames(m2) <- paste0("f", 1:3)
     colnames(m2) <- paste0("c", 1:3)
     g2 <- createGiottoObject(expression = m2, verbose = FALSE)
+    list(a = g1, b = g2)
+}
+
+test_that("construction seeds an inner join and reports differing panels", {
+    expect_message(mg <- createGiottoMulti(.mk_panels()),
+        "panels differ.*3 shared of 4")
+    expect_identical(gmultiMapping(mg, "join"), c(rna = "inner"))
+    # identical panels say nothing
+    expect_no_message(createGiottoMulti(list(a = .mk_minimal(5, 4),
+        b = .mk_minimal(3, 4))))
+})
+
+test_that("panels sharing under half their features warn", {
+    g1 <- .mk_minimal(5, 4)
+    m2 <- matrix(1, nrow = 4, ncol = 3,
+        dimnames = list(c("f1", "x2", "x3", "x4"), paste0("c", 1:3)))
+    g2 <- createGiottoObject(expression = m2, verbose = FALSE)
+    expect_warning(expect_message(createGiottoMulti(list(a = g1, b = g2)),
+        "1 shared of 7"), "under half")
+})
+
+test_that("reads stay silent and follow the recorded join", {
+    mg <- suppressMessages(createGiottoMulti(.mk_panels()))
+    expect_no_message(e <- getExpression(mg))
+    expect_identical(rownames(e[]), paste0("f", 1:3))
+    expect_identical(ncol(e[]), 8L)
+    expect_identical(e@misc$gmulti$join, "inner")
+    # the same read returns the same shape every time
+    expect_identical(getExpression(mg)[], e[])
+    # an inner join adds no measured columns
+    fm <- getFeatureMetadata(mg, output = "data.table")
+    expect_identical(fm$feat_ID, paste0("f", 1:3))
+    expect_false(any(startsWith(names(fm), "measured_")))
+})
+
+test_that("an outer join keeps every feature and records what was measured", {
+    mg <- suppressMessages(createGiottoMulti(.mk_panels()))
+    expect_message(gmultiMapping(mg, "join", "rna") <- "outer",
+        "outer join keeps all 4")
+    e <- getExpression(mg)
+    expect_identical(nrow(e[]), 4L)
+    # b lacks f4 — a 0, told apart from a measured 0 by feature metadata
+    expect_true(all(e[]["f4", startsWith(colnames(e[]), "b::")] == 0))
+    fm <- getFeatureMetadata(mg, output = "data.table")
+    expect_identical(fm$feat_ID, paste0("f", 1:4))
+    expect_identical(fm$measured_a, rep(TRUE, 4L))
+    expect_identical(fm$measured_b, c(TRUE, TRUE, TRUE, FALSE))
+})
+
+test_that("changing a join drops that feature type's joint content", {
+    mg <- suppressMessages(createGiottoMulti(.mk_panels()))
+    mg <- setExpression(mg, getExpression(mg), name = "raw", verbose = FALSE)
+    expect_length(mg@expression, 1L)
+    suppressMessages(gmultiMapping(mg, "join", "rna") <- "outer")
+    expect_length(mg@expression$cell$rna, 0L)
+})
+
+test_that("join edits are validated", {
+    mg <- suppressMessages(createGiottoMulti(.mk_panels()))
+    expect_error(gmultiMapping(mg, "join", "rna") <- "left",
+        "inner.*outer")
+    expect_error(gmultiMapping(mg, "join", "protein") <- "outer",
+        "not declared")
+    # dropping a recorded join reseeds the default
+    suppressMessages(gmultiMapping(mg, "join", "rna") <- "outer")
+    suppressMessages(gmultiMapping(mg, "join", "rna") <- NULL)
+    expect_identical(gmultiMapping(mg, "join"), c(rna = "inner"))
+})
+
+test_that("a feature type added to the mapping is seeded an inner join", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    gmultiMapping(mg, "feat_type") <- list(rna = c(a = "rna", b = "rna"),
+        alias = c(a = "rna", b = NA_character_))
+    expect_identical(gmultiMapping(mg, "join"),
+        c(rna = "inner", alias = "inner"))
+    gmultiMapping(mg, "feat_type", "alias") <- NULL
+    expect_identical(gmultiMapping(mg, "join"), c(rna = "inner"))
+})
+
+test_that("an inner join over disjoint panels errors, naming the remedy", {
+    g1 <- .mk_minimal(5, 4)
+    m2 <- matrix(1, nrow = 2, ncol = 3,
+        dimnames = list(c("x1", "x2"), paste0("c", 1:3)))
+    g2 <- createGiottoObject(expression = m2, verbose = FALSE)
+    mg <- suppressWarnings(suppressMessages(
+        createGiottoMulti(list(a = g1, b = g2))))
+    expect_error(getExpression(mg), "share no features.*outer")
+})
+
+test_that("joint cell metadata unions the samples' columns with NA", {
+    g1 <- .mk_minimal(5, 4)
+    g1 <- addCellMetadata(g1, new_metadata = data.frame(cell_ID = spatIDs(g1),
+        only_a = 1:5), by_column = TRUE, column_cell_ID = "cell_ID")
+    mg <- createGiottoMulti(list(a = g1, b = .mk_minimal(3, 4)))
+    cm <- getCellMetadata(mg, output = "data.table")
+    expect_identical(nrow(cm), 8L)
+    expect_identical(cm[list_ID == "b"]$only_a, rep(NA_integer_, 3L))
+})
+
+# the mapping is the only federation path (adr/0010) ####
+
+test_that("an undeclared handle errors on every axis, even when a child has it", {
+    g1 <- .mk_minimal(5, 4)
+    g2 <- .mk_minimal(3, 4)
+    for (nm in c("g1", "g2")) {
+        g <- get(nm)
+        e <- g@expression$cell$rna$raw
+        objName(e) <- "normalized"
+        g@expression$cell$rna$normalized <- e
+        assign(nm, g)
+    }
     mg <- createGiottoMulti(list(a = g1, b = g2))
+    # child normalized matrices are not seeded, and not scanned for
+    expect_identical(names(gmultiMapping(mg, "values")), "raw")
+    expect_error(getExpression(mg, values = "normalized"),
+        "values 'normalized' is not declared")
+    expect_error(getCellMetadata(mg, spat_unit = "nucleus"),
+        "spat_unit 'nucleus' is not declared")
+    expect_error(getExpression(mg, feat_type = "protein"),
+        "feat_type 'protein' is not declared")
+})
 
-    expect_error(getExpression(mg), "feature panels differ")
+test_that("stored joint content is read under a handle the mapping lacks", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    e <- getExpression(mg)
+    objName(e) <- "corrected"
+    mg <- setExpression(mg, e, name = "corrected", verbose = FALSE)
+    expect_identical(ncol(getExpression(mg, values = "corrected")[]), 8L)
+})
 
-    e_drop <- getExpression(mg, on_missing = "drop")
-    expect_identical(nrow(e_drop[]), 3L)
-    expect_identical(ncol(e_drop[]), 8L)
-
-    e_fill <- getExpression(mg, on_missing = "fill")
-    expect_identical(nrow(e_fill[]), 4L)
-    # b lacks f4 — 0-filled
-    expect_true(all(e_fill[]["f4", startsWith(colnames(e_fill[]), "b::")] == 0))
+test_that("mapping entries must be character, said directly", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    expect_error(gmultiMapping(mg, "values", "raw") <- c(a = NA, b = NA),
+        "must be a character vector.*not logical")
+    expect_error(gmultiMapping(mg, "values", "raw") <- list(a = "raw",
+        b = "raw"), "must be a character vector.*not list")
 })
 
 test_that("no name + no raw handle + several declared handles errors", {
@@ -855,6 +972,112 @@ test_that("getFeatureMetadata(samples = ) validates but is a no-op", {
     expect_error(getFeatureMetadata(mg, samples = "nope"), "not in @objects")
 })
 
+# the shorthand on every multi getter (adr/0008) ####
+
+# A multi carrying joint content in every joint-result slot.
+.mk_joint <- function() {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    ids <- spatIDs(mg)
+    coords <- matrix(seq_len(2L * length(ids)), ncol = 2L,
+        dimnames = list(ids, c("Dim.1", "Dim.2")))
+    mg@dimension_reduction$cells$cell$rna$pca$pca <- createDimObj(coords,
+        name = "pca", method = "pca")
+    pairs <- t(utils::combn(ids, 2L))
+    mg@nn_network$cell$rna$sNN$sNN.pca <- createNearestNetObj(
+        name = "sNN.pca", nn_type = "sNN",
+        network = data.table::data.table(from = pairs[, 1L],
+            to = pairs[, 2L], distance = 1, weight = 0.5))
+    mg@spatial_enrichment$cell$rna$enr <- createSpatEnrObj(
+        data.table::data.table(cell_ID = ids, t1 = seq_along(ids)),
+        name = "enr", verbose = FALSE)
+    mg@spatial_network$cell$atlas <- createSpatNetObj(
+        igraph::graph_from_data_frame(data.table::data.table(
+            from = ids[1:7], to = ids[2:8], distance = 1, weight = 1),
+            directed = FALSE),
+        name = "atlas")
+    mg
+}
+
+test_that("samples = narrows the joint dim reduction, NN network and enrichment", {
+    mg <- .mk_joint()
+    d <- getDimReduction(mg, samples = "a")
+    expect_identical(rownames(d@coordinates), paste0("a::c", 1:5))
+    expect_identical(nrow(getDimReduction(mg, samples = "b",
+        output = "matrix")), 3L)
+    nn <- getNearestNetwork(mg, samples = "b")
+    expect_identical(sort(names(igraph::V(nn@network))), paste0("b::c", 1:3))
+    expect_s3_class(getNearestNetwork(mg, samples = "b",
+        output = "data.table"), "data.table")
+    enr <- getSpatialEnrichment(mg, name = "enr", samples = "a",
+        output = "data.table")
+    expect_identical(enr$cell_ID, paste0("a::c", 1:5))
+    # no selection returns every cell
+    expect_identical(nrow(getDimReduction(mg, output = "matrix")), 8L)
+})
+
+test_that("a joint spatial network is narrowed by samples =, not bypassed", {
+    mg <- .mk_joint()
+    sn <- getSpatialNetwork(mg, name = "atlas", samples = "b")
+    expect_s4_class(sn, "spatialNetworkObj")
+    expect_true(all(startsWith(names(igraph::V(sn@network)), "b::")))
+})
+
+test_that("sample::name is samples = on every multi getter with a name", {
+    mg <- .mk_joint()
+    expect_identical(getDimReduction(mg, name = "a::pca"),
+        getDimReduction(mg, name = "pca", samples = "a"))
+    expect_identical(
+        getNearestNetwork(mg, name = "b::sNN.pca", output = "data.table"),
+        getNearestNetwork(mg, name = "sNN.pca", samples = "b",
+            output = "data.table"))
+    expect_identical(getSpatialEnrichment(mg, name = "a::enr"),
+        getSpatialEnrichment(mg, name = "enr", samples = "a"))
+    expect_identical(
+        igraph::as_data_frame(getSpatialNetwork(mg, name = "b::atlas")@network),
+        igraph::as_data_frame(getSpatialNetwork(mg, name = "atlas",
+            samples = "b")@network))
+    expect_identical(names(getSpatialLocations(mg, name = "a::raw")), "a")
+    expect_identical(getExpression(mg, name = "b::raw")[],
+        getExpression(mg, name = "raw", samples = "b")[])
+})
+
+test_that("the shorthand takes a group prefix and several samples", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4),
+        c = .mk_minimal(2, 4)))
+    gmultiGroup(mg, "pair") <- c("a", "b")
+    expect_identical(ncol(getExpression(mg, name = "pair::raw")[]), 8L)
+    expect_identical(ncol(getExpression(mg, name = c("a::raw", "c::raw"))[]),
+        7L)
+    # a group prefix agrees with the samples it names
+    expect_no_error(getExpression(mg, name = "pair::raw",
+        samples = c("a", "b")))
+})
+
+test_that("mixed or unknown shorthand errors", {
+    mg <- .mk_joint()
+    expect_error(getExpression(mg, name = c("a::raw", "b::counts")),
+        "must share one name.*values")
+    expect_error(getExpression(mg, name = c("a::raw", "raw")),
+        "mixes sample-qualified and plain")
+    expect_error(getDimReduction(mg, name = "nope::pca"),
+        "no sample or group named 'nope'")
+    expect_error(getDimReduction(mg, name = "a::pca", samples = "b"),
+        "conflicting sample selection")
+})
+
+test_that("`::` is reserved in names on a multi", {
+    mg <- .mk_joint()
+    mg <- setExpression(mg, getExpression(mg), name = "raw", verbose = FALSE)
+    d <- getDimReduction(mg)
+    expect_error(setDimReduction(mg, d, name = "a::pca"), "reserved")
+    e <- getExpression(mg)
+    expect_error(setExpression(mg, e, name = "x::y", verbose = FALSE),
+        "reserved")
+    expect_error(gmultiMapping(mg, "values", "a::raw") <- c(a = "raw",
+        b = "raw"), "reserved")
+    expect_error(gmultiGroup(mg, "g::1") <- c("a", "b"), "reserved")
+})
+
 # spatial-domain per-child dispatch ####
 
 test_that("getSpatialLocations on giottoMulti: per-sample list, global IDs", {
@@ -898,30 +1121,165 @@ test_that("sample-scoped getSpatialLocations composes with view narrowing", {
     expect_length(spatIDs(mg2@objects$a), 5L)
 })
 
-test_that("giottoMulti setters refuse per-sample spatial content", {
+test_that("per-sample spatial setters refuse a write with no sample", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     sl <- getSpatialLocations(mg@objects$b)
 
-    # @spatial_network is the ONLY multi-level spatial slot: an edge cannot
-    # be decomposed into per-sample pieces, and locations / polygons /
-    # points / images each belong to exactly one sample. A multi-level copy
-    # would encode that ownership as a `sample::` prefix on a string instead
-    # of as where the thing lives.
+    # @spatial_network is the ONLY multi-level spatial slot: locations /
+    # polygons / points / images each belong to exactly one sample, which
+    # `sample =` names (adr/0009)
     expect_error(setSpatialLocations(mg, x = sl),
-        "no multi-level slot for spatial locations")
+        "belong to one sample each")
     # the refusal names the way through rather than just saying no
-    expect_error(setSpatialLocations(mg, x = sl), "mg\\[\\[")
+    expect_error(setSpatialLocations(mg, x = sl), "sample = ")
     # the old `object =` write target is gone; reaching for it hits the same
     # refusal rather than being swallowed by `...`
     expect_error(setSpatialLocations(mg, x = sl, object = "b"),
-        "no multi-level slot")
-
-    expect_error(setPolygonInfo(mg, x = sl), "no multi-level slot for polygons")
-    expect_error(setFeatureInfo(mg, x = sl), "no multi-level slot for feature")
-    expect_error(setGiottoImage(mg, x = sl), "no multi-level slot for images")
+        "belong to one sample each")
+    expect_error(setPolygonInfo(mg, x = sl), "polygons belong")
+    expect_error(setFeatureInfo(mg, x = sl), "feature points belong")
+    expect_error(setGiottoImage(mg, x = sl), "images belong")
+    # one sample, not a group
+    gmultiGroup(mg, "both") <- c("a", "b")
+    expect_error(setSpatialLocations(mg, x = sl, sample = "both"),
+        "group is not accepted")
 
     # nothing was written anywhere on the way to refusing
     expect_null(mg@spatial_network)
+})
+
+# per-sample spatial writes (adr/0009) ####
+
+.mk_polys <- function(ids, dx = 0) {
+    sv <- do.call(rbind, lapply(seq_along(ids), function(i) {
+        x0 <- i * 10 + dx
+        terra::vect(sprintf("POLYGON ((%d 0, %d 0, %d 5, %d 5, %d 0))",
+            x0, x0 + 5, x0 + 5, x0, x0))
+    }))
+    sv$poly_ID <- ids
+    createGiottoPolygon(sv, name = "nucleus", verbose = FALSE)
+}
+
+test_that("locations read through the multi are written back with sample =", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    sl <- getSpatialLocations(mg, samples = "b")$b
+    expect_true(all(startsWith(sl[]$cell_ID, "b::")))
+    sl <- spatShift(sl, dx = 100)
+    mg <- setSpatialLocations(mg, sl, sample = "b")
+    # the child holds its own IDs; the multi reads the shifted coordinates
+    expect_identical(mg@objects$b@spatial_locs$cell$raw[]$cell_ID,
+        paste0("c", 1:3))
+    expect_identical(getSpatialLocations(mg, samples = "b")$b[]$sdimx,
+        sl[]$sdimx)
+    # the write is in the multi's history, with its sample
+    step <- attr(utils::tail(mg@parameters, 1L)[[1L]], "step")
+    expect_identical(step$fn, "setSpatialLocations")
+    expect_identical(step$params$sample, "b")
+})
+
+test_that("local IDs are accepted, and another sample's prefix is refused", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    local_sl <- getSpatialLocations(mg@objects$b)
+    expect_no_error(setSpatialLocations(mg, local_sl, sample = "b"))
+    sl_a <- getSpatialLocations(mg, samples = "a")$a
+    expect_error(setSpatialLocations(mg, sl_a, sample = "b"),
+        "another sample's prefix \\('a::'\\)")
+})
+
+test_that("a write may add content but not change a spatial unit's cells", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    sl <- getSpatialLocations(mg, samples = "b")$b
+    fewer <- sl
+    fewer[] <- sl[][1:2]
+    expect_error(setSpatialLocations(mg, fewer, sample = "b"),
+        "would change sample 'b''s 'cell' cells \\(0 added, 1 missing\\)")
+    # a second set of locations for the same cells is an addition
+    mg <- setSpatialLocations(mg, sl, name = "aligned", sample = "b")
+    expect_setequal(.list_spatial_locations_names(mg@objects$b,
+        spat_unit = "cell"), c("raw", "aligned"))
+})
+
+test_that("writes go through after joint results and a subset exist", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    mg <- setExpression(mg, getExpression(mg), name = "raw", verbose = FALSE)
+    mg <- suppressMessages(subset(mg, cells = c("a::c1", "b::c2")))
+    # `[[<-` is refused here; a per-sample write is not
+    sl <- getSpatialLocations(mg@objects$a)
+    mg <- setSpatialLocations(mg, sl, name = "aligned", sample = "a")
+    expect_identical(mg@cell_ID$cell, c("a::c1", "b::c2"))
+    expect_length(mg@expression$cell$rna, 1L)
+})
+
+test_that("a new spatial unit enters the mapping and is not narrowed", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    mg <- suppressMessages(subset(mg, cells = c("a::c1", "b::c2")))
+    nuc <- .mk_polys(c("n1", "n2"))
+    mg <- suppressWarnings(setPolygonInfo(mg, nuc, sample = "a"))
+    expect_identical(gmultiMapping(mg, "spat_unit")$nucleus,
+        c(a = "nucleus", b = NA_character_))
+    # the subset narrows only the spatial unit it was given
+    expect_identical(mg@cell_ID$cell, c("a::c1", "b::c2"))
+    expect_null(mg@cell_ID$nucleus)
+    # reads go through the mapping: only the sample carrying it is read
+    expect_identical(names(getPolygonInfo(mg, name = "nucleus")), "a")
+    expect_error(getPolygonInfo(mg, name = "nucleus", samples = "b"),
+        "do not carry spat_unit 'nucleus'")
+    # the registry was rebuilt rather than left stale
+    expect_identical(nrow(mg@id_map$cells), 8L)
+    # a second sample's write widens the unmaterialized handle
+    mg <- suppressWarnings(setPolygonInfo(mg, .mk_polys(c("n9")),
+        sample = "b"))
+    expect_identical(gmultiMapping(mg, "spat_unit")$nucleus,
+        c(a = "nucleus", b = "nucleus"))
+})
+
+test_that("a handle with joint content is not widened by a write", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    mg <- suppressWarnings(setPolygonInfo(mg, .mk_polys(c("n1", "n2")),
+        sample = "a"))
+    mg@cell_metadata$nucleus$rna <- createCellMetaObj(
+        data.table::data.table(cell_ID = c("a::n1", "a::n2")),
+        spat_unit = "nucleus")
+    expect_message(mg <- suppressWarnings(setPolygonInfo(mg,
+        .mk_polys(c("n9")), sample = "b")), "is not federated")
+    expect_identical(gmultiMapping(mg, "spat_unit")$nucleus,
+        c(a = "nucleus", b = NA_character_))
+})
+
+test_that("replaced coordinates warn when the sample has spatial networks", {
+    g <- .mk_minimal(3, 4)
+    ids <- spatIDs(g)
+    g@spatial_network$cell$net <- createSpatNetObj(
+        igraph::graph_from_data_frame(data.table::data.table(
+            from = ids[1:2], to = ids[2:3], distance = 1, weight = 1),
+            directed = FALSE), name = "net")
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = g))
+    sl <- getSpatialLocations(mg, samples = "b")$b
+    expect_warning(setSpatialLocations(mg, sl, sample = "b"),
+        "may need to be")
+    # a new name replaces nothing, so nothing goes stale
+    expect_no_warning(setSpatialLocations(mg, sl, name = "aligned",
+        sample = "b"))
+    # sample a has no networks of its own
+    sl_a <- getSpatialLocations(mg, samples = "a")$a
+    expect_no_warning(setSpatialLocations(mg, sl_a, sample = "a"))
+})
+
+test_that("points of a new feature type enter the mapping with a join", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    sv <- terra::vect(cbind(x = 1:3, y = 1:3))
+    sv$feat_ID <- c("p1", "p2", "p1")
+    pts <- createGiottoPoints(sv, feat_type = "protein", verbose = FALSE)
+    mg <- setFeatureInfo(mg, pts, sample = "a", verbose = FALSE)
+    expect_identical(gmultiMapping(mg, "feat_type")$protein,
+        c(a = "protein", b = NA_character_))
+    expect_identical(gmultiMapping(mg, "join")[["protein"]], "inner")
+})
+
+test_that("joint setters still refuse a sample target", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    expect_error(setSpatialNetwork(mg, x = 1, sample = "b"),
+        "multi level only.*sample =")
 })
 
 test_that("setSpatialNetwork writes, and only at the multi level", {
@@ -929,7 +1287,7 @@ test_that("setSpatialNetwork writes, and only at the multi level", {
     # a cross-sample edge has no per-sample representation, which is why
     # this one has a slot at all
     expect_error(setSpatialNetwork(mg, x = 1, object = "b"),
-        "writes at the multi level only")
+        "at the multi level only")
 })
 
 test_that("getFeatureInfo narrows by the feature axis (A6 gap closed)", {
@@ -1377,5 +1735,5 @@ test_that("setGiotto refuses a per-sample spatial subobject on the multi", {
     mg <- createGiottoMulti(list(a = .mk_minimal(3, 4), b = .mk_minimal(3, 4)))
     sl <- createSpatLocsObj(data.table::data.table(
         sdimx = 1:3, sdimy = 1:3, cell_ID = paste0("c", 1:3)))
-    expect_error(setGiotto(mg, sl, verbose = FALSE), "belongs to exactly one sample")
+    expect_error(setGiotto(mg, sl, verbose = FALSE), "belong to one sample each")
 })

@@ -53,7 +53,9 @@ object (default = TRUE)}
 \item{simplify}{logical. Whether or not to take object out of a list when
 there is a length of 1.}
 
-\item{samples}{(giottoMulti) children to read from. \code{NULL} = all children}
+\item{samples}{(giottoMulti) samples to narrow the result to. A network
+stored on the multi, which is read only by \code{name}, is narrowed to their
+cells; otherwise only their own networks are read. \code{NULL} = all samples}
 }
 \value{
 spatialNetworkObj of data.table

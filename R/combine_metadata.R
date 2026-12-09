@@ -1078,7 +1078,7 @@ calculateSpatCellMetadataProportions <- function(gobject,
 
     ## return object or results ##
     if (return_gobject == TRUE) {
-        spenr_names <- list_spatial_enrichments_names(
+        spenr_names <- .list_spatial_enrichments_names(
             gobject = gobject,
             spat_unit = spat_unit,
             feat_type = feat_type
@@ -1142,7 +1142,7 @@ calculateSpatCellMetadataProportions <- function(gobject,
     } # skip if no comb_dt to build on
 
     # detect available cell/spot enrichment data
-    available_enr <- list_spatial_enrichments_names(
+    available_enr <- .list_spatial_enrichments_names(
         gobject = gobject,
         spat_unit = spat_unit,
         feat_type = feat_type

@@ -18,7 +18,7 @@ setGiottoImage(gobject, x, name = NULL, ...)
   image = deprecated()
 )
 
-\S4method{setGiottoImage}{giottoMulti}(gobject, x, name = NULL, ...)
+\S4method{setGiottoImage}{giottoMulti}(gobject, x, name = NULL, ..., sample = NULL)
 }
 \arguments{
 \item{gobject}{giotto object}
@@ -36,6 +36,8 @@ returning}
 \item{verbose}{be verbose}
 
 \item{image}{deprecated. Use \code{x}}
+
+\item{sample}{(giottoMulti) the one sample the image belongs to}
 }
 \value{
 giotto object

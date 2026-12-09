@@ -674,7 +674,7 @@ addFeatMetadata <- function(gobject,
     # 1. check hierarchical slots
     # Expression information must first exist in the gobject for the
     # corresponding metadata information to be added.
-    avail_ex <- list_expression(
+    avail_ex <- .list_expression(
         gobject = gobject,
         spat_unit = spat_unit,
         feat_type = feat_type
@@ -1477,7 +1477,7 @@ createMetafeats <- function(gobject,
 
     if (isTRUE(return_gobject)) {
         ## enrichment scores
-        spenr_names <- list_spatial_enrichments_names(
+        spenr_names <- .list_spatial_enrichments_names(
             gobject = gobject,
             spat_unit = spat_unit,
             feat_type = feat_type
@@ -1672,7 +1672,7 @@ createMetafeats <- function(gobject,
     spat_unit <- feat_type <- name <- NULL
 
     # metadata
-    avail_cm <- list_cell_metadata(gobject)
+    avail_cm <- .list_cell_metadata(gobject)
     if (!is.null(avail_cm)) {
         for (cm_i in seq(nrow(avail_cm))) {
             cm <- getCellMetadata(
@@ -1694,7 +1694,7 @@ createMetafeats <- function(gobject,
         }
     }
 
-    avail_fm <- list_feat_metadata(gobject)
+    avail_fm <- .list_feat_metadata(gobject)
     if (!is.null(avail_fm)) {
         for (fm_i in seq(nrow(avail_fm))) {
             fm <- getFeatureMetadata(
@@ -1717,7 +1717,7 @@ createMetafeats <- function(gobject,
     }
 
     # spatlocs
-    avail_sl <- list_spatial_locations(gobject)
+    avail_sl <- .list_spatial_locations(gobject)
     if (!is.null(avail_sl)) {
         for (sl_i in seq(nrow(avail_sl))) {
             sl <- getSpatialLocations(
@@ -1740,7 +1740,7 @@ createMetafeats <- function(gobject,
     }
 
     # spatial enrichment
-    avail_se <- list_spatial_enrichments(gobject)
+    avail_se <- .list_spatial_enrichments(gobject)
     if (!is.null(avail_se)) {
         for (se_i in seq(nrow(avail_se))) {
             se <- getSpatialEnrichment(
@@ -1764,7 +1764,7 @@ createMetafeats <- function(gobject,
     }
 
     # spatial grid
-    avail_sg <- list_spatial_grids(gobject)
+    avail_sg <- .list_spatial_grids(gobject)
     if (!is.null(avail_sg)) {
         for (sg_i in seq(nrow(avail_sg))) {
             sg <- getSpatialGrid(

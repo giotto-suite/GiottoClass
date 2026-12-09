@@ -1,6 +1,6 @@
 Package: GiottoClass
 Title: Giotto Suite Object Definitions and Framework
-Version: 0.8.5
+Version: 0.8.8
 Authors@R: c(
 	person("Ruben", "Dries", email = "rubendries@gmail.com",
 		 role = c("aut", "cre"), comment = c(ORCID = "0000-0001-7650-7754")),
@@ -116,6 +116,8 @@ Collate:
     'flex_functions.R'
     'function_logging.R'
     'generate_poly.R'
+    'manifest.R'
+    'getGiotto.R'
     'giotto_structures.R'
     'globals.R'
     'gmulti.R'
@@ -126,7 +128,6 @@ Collate:
     'instructions.R'
     'interoperability.R'
     'join.R'
-    'manifest.R'
     'manifest-diff.R'
     'methods-IDs.R'
     'methods-XY.R'

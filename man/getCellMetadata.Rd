@@ -27,7 +27,6 @@ getCellMetadata(gobject, spat_unit = NULL, feat_type = NULL, ...)
   copy_obj = TRUE,
   set_defaults = TRUE,
   samples = NULL,
-  on_missing = c("error", "drop", "fill"),
   view = NULL
 )
 }
@@ -59,16 +58,17 @@ tabular subobjects but the param is accepted for API symmetry)}
 
 \item{samples}{(giottoMulti) character vector of sample names to slice
 the joint result to; \code{NULL} (default) returns all participants}
-
-\item{on_missing}{(giottoMulti) how assembly treats a keyed child that
-cannot produce the requested content, and mismatched column sets:
-\code{"error"} (default), \code{"drop"} (intersect), or \code{"fill"} (union / NA)}
 }
 \value{
 a data.table or cellMetaObj
 }
 \description{
 Get cell metadata from giotto object
+}
+\details{
+On a \code{giottoMulti}, metadata not stored on the multi is assembled from
+the samples through \code{\link[=gmultiMapping]{gmultiMapping()}}, with the union of their columns
+and \code{NA} where a sample lacks one.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

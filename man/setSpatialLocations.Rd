@@ -19,7 +19,14 @@ setSpatialLocations(gobject, x, spat_unit = NULL, name = NULL, ...)
   ...
 )
 
-\S4method{setSpatialLocations}{giottoMulti}(gobject, x, spat_unit = NULL, name = NULL, ...)
+\S4method{setSpatialLocations}{giottoMulti}(
+  gobject,
+  x,
+  spat_unit = NULL,
+  name = NULL,
+  ...,
+  sample = NULL
+)
 }
 \arguments{
 \item{gobject}{giotto object}
@@ -40,6 +47,11 @@ specified set of spatial locations data.}
 
 \item{initialize}{(default = FALSE) whether to initialize the gobject before
 returning}
+
+\item{sample}{(giottoMulti) the one sample the locations belong to. IDs
+may be the sample's own or \code{sample::id}, as read through the multi. A
+write may add locations, but not change an existing spatial unit's
+cells}
 }
 \value{
 giotto object

@@ -27,7 +27,6 @@ getFeatureMetadata(gobject, spat_unit = NULL, feat_type = NULL, ...)
   copy_obj = TRUE,
   set_defaults = TRUE,
   samples = NULL,
-  on_missing = c("error", "drop", "fill"),
   view = NULL
 )
 }
@@ -56,16 +55,19 @@ view/space are typically no-ops here)}
 
 \item{samples}{(giottoMulti) accepted for API symmetry; feature IDs are
 not sample-namespaced, so this only validates the names}
-
-\item{on_missing}{(giottoMulti) how assembly treats a keyed child that
-cannot produce the requested content, and mismatched column sets:
-\code{"error"} (default), \code{"drop"} (intersect), or \code{"fill"} (union / NA)}
 }
 \value{
 a data.table or featMetaObj
 }
 \description{
 Get feature metadata from giotto object
+}
+\details{
+On a \code{giottoMulti}, feature metadata not stored on the multi is assembled
+from the samples through \code{\link[=gmultiMapping]{gmultiMapping()}}. Its features follow the
+feature type's recorded join, as the expression does; under an outer
+join it gains a logical \verb{measured_<sample>} column per sample, so a
+feature a sample did not measure can be told from zero expression.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("vizgen")

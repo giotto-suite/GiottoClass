@@ -525,6 +525,21 @@ units — cells by a property of their nuclei — would still produce a subset o
 one unit's IDs, so it changes how the set is evaluated, not how many there are.
 Until it exists, a filter step recorded on another unit is an error.
 
+### A read of several subobjects shares its `keep`
+
+A getter resolves its one subobject alone, with a cache of its own, so a
+reader pulling several items through getters evaluated the view once per item:
+`spatValues()` over a list of keys, or `getGiotto()` over a list of keys.
+`.view_keeps()` holds one read's surviving sets, one per spat_unit / feat_type
+scope, each computed the first time a subobject in that scope asks.
+`.apply_view_space(keeps =)` hands it to the resolver cache as a promise, so a
+leaf that never reads `keep` still never computes it. The scope is still the
+subobject's own, as at a getter; only the evaluation is shared.
+
+On a `giottoMulti`, `getGiotto()` leaves the view to the getters: they resolve
+it at the parent and narrow samples by it, which a shared set alone would not
+do.
+
 ### `keep` is a `viewKeep`, filled for every coordinator up the chain
 
 `resolveKeep(coordinator, gobject, view, spat_unit, feat_type)` evaluates the
@@ -813,4 +828,4 @@ the other ordering, or when someone hits an off-by-axis bug from misreading the
 | `R/methods-view.R` | the view recorder and accessors |
 | `R/methods-space.R` | the space recorder and the transform verbs |
 | `R/methods-recipe.R` | the shared access / append / export surface |
-| `R/classes-resolver.R`, `R/methods-resolver.R` | the resolution engine: the `resolveRecipe()` generic, its subobject leaves, `.surviving_cell_ids()` |
+| `R/classes-resolver.R`, `R/methods-resolver.R` | the resolution engine: the `resolveRecipe()` generic, its subobject leaves, `.surviving_cell_ids()`, `.apply_view_space()` and `.view_keeps()` |

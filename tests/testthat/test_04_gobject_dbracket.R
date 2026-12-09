@@ -104,7 +104,7 @@ describe("gobject [[ extraction", {
 
         it("can filter extraction by both slot and name", {
             # Get expression object names
-            avail_dr <- list_dim_reductions(g)
+            avail_dr <- .list_dim_reductions(g)
             if (nrow(avail_dr) > 0L) {
                 dr_name <- avail_dr$name
                 result <- g[["dimension_reduction", dr_name[[1]]]]

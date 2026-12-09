@@ -542,7 +542,7 @@ createGiottoObject <- function(expression,
                         )
                         # TODO Assign grid as the first spat_unit and feat_type.
                         # Assigment process will need to be improved later
-                        avail_spat_feats <- list_expression(gobject)
+                        avail_spat_feats <- .list_expression(gobject)
                         gobject <- setSpatialGrid(
                             gobject = gobject,
                             spat_unit = avail_spat_feats$spat_unit[[1]],
@@ -809,7 +809,7 @@ createGiottoObjectSubcellular <- function(
 
 
     if (verbose) message("3. Add centroid / spatial locations if available")
-    for (polygon_info in list_spatial_info_names(gobject)) {
+    for (polygon_info in .list_spatial_info_names(gobject)) {
         centroidsDT <- gobject@spatial_info[[polygon_info]]@spatVectorCentroids
         if (!is.null(centroidsDT)) {
             if (verbose) {

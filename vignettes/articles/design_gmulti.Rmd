@@ -124,31 +124,55 @@ others in a different direction.
 mg@mapping <- list(
     spat_unit = list(
         cell    = c(B191 = "cell", B215 = "cell", B651 = "cell"),
-        nucleus = c(B191 = "nucleus_v1", B215 = "nuc"),   # naming varies
-        tile    = c(B191 = "tile_100um")                  # one sample participates
+        nucleus = c(B191 = "nucleus_v1", B215 = "nuc", B651 = NA),  # naming varies
+        tile    = c(B191 = "tile_100um", B215 = NA, B651 = NA)      # one sample
     ),
     feat_type = list(
-        rna     = c(B191 = "rna", B215 = "transcripts"),
-        protein = c(B651 = "protein")
-    )
+        rna     = c(B191 = "rna", B215 = "transcripts", B651 = NA),
+        protein = c(B191 = NA, B215 = NA, B651 = "protein")
+    ),
+    values = list(raw = c(B191 = "raw", B215 = "raw", B651 = "raw")),
+    join = c(rna = "inner", protein = "inner")
 )
 ```
 
 Named lists keyed by the parent-level handle; each entry a per-sample named
-character vector giving the child-level name. Partial coverage is fine — a sample
-lacking the modality is simply absent from the vector. `.gm_discover_mapping()`
-auto-populates the symmetric trivial mapping at construction from children's
-`@cell_ID` / `@feat_ID` keys, which covers most federations with no user
-intervention; user edits survive a bare re-init, and assigning `NULL` triggers
-fresh discovery.
+character vector giving the child-level name. Every entry keys every sample, and
+`NA_character_` is the one way to say a sample does not contribute.
+`.gm_discover_mapping()` auto-populates the symmetric trivial mapping at
+construction from children's `@cell_ID` / `@feat_ID` keys, which covers most
+federations with no user intervention; the values axis is seeded `"raw"` and
+every feature type's join `"inner"`. User edits survive a bare re-init, and
+assigning `NULL` triggers fresh discovery.
 
-`.gm_resolve_axis()` turns a handle into participating samples plus each one's
-child-level slot name, preferring `@mapping` and falling back to scanning child
-slots for undeclared handles, so legacy multis with a cleared mapping keep
-working. `.gm_resolve_participation()` composes two axis resolutions into the
-per-sample plan that the assembly helpers follow. Cell metadata assembly tags
-each row with its child name, so sample identity is an ordinary column available
-for grouping, splitting and colouring.
+**The mapping is the only way child content becomes joint content**
+(adr/0010). `.gm_resolve_axis()` turns a declared handle into participating
+samples plus each one's child-level slot name; a handle the mapping does not
+declare is an error, never a scan of the children for whatever carries that
+name. Stored joint content is read before any of this, so a matrix computed on
+the multi is found under any name. `.gm_resolve_participation()` composes two
+axis resolutions into the per-sample plan that the assembly helpers follow, and a
+mapped sample that cannot produce the item is an error naming it. Cell metadata
+assembly tags each row with its child name, so sample identity is an ordinary
+column available for grouping, splitting and colouring, and takes the union of
+the samples' columns, `NA` where one lacks a column.
+
+Child-level normalized or scaled matrices are not seeded, and are not meant to be
+federated: each was normalized in its own sample's expression space. Joint
+normalization is computed on the multi from joint `raw` and stored there.
+
+**Joins are recorded, not passed per call.** Differing feature panels are the
+common heterogeneous case (a targeted imaging panel beside whole-transcriptome
+samples), so each feature type's join lives in `@mapping$join`: `"inner"` keeps
+the shared features, `"outer"` keeps all of them. An outer join leaves a sparse 0
+where a sample did not measure a feature and adds a logical `measured_<sample>`
+column per sample to joint feature metadata, so absence stays distinguishable
+from zero expression without densifying. Every read of a handle returns the same
+shape until the mapping changes. Construction and every mapping edit profile the
+panels: a message gives the shared and union counts when they differ, and a
+warning follows when under half the union is shared, which is what a naming
+mismatch (symbols against stable IDs) looks like. Reads stay silent, since an
+assembled result is never stored back and a read has no "first" to report on.
 
 **Why the implementation lift was small relative to the user-facing impact:**
 per-spat_unit cell_ID universes already existed at the parent level, under-used
@@ -158,7 +182,8 @@ namespacing is unaffected because separate universes cannot collide.
 
 Invalidation is **per-universe** — editing one `(spat_unit, feat_type)` pair
 drops only that pair's joint state, which bounds the blast radius of any single
-mapping edit. Still open: when an existing entry's per-sample names change,
+mapping edit. Changing a feature type's join drops that feature type's joint
+state. Still open: when an existing entry's per-sample names change,
 warn-and-drop dependent joint state, or block pending an explicit opt-in?
 Currently it drops.
 
@@ -237,7 +262,7 @@ Rules that follow:
 > mystery: the readers were correct and the writer never fired, so every
 > reader-side experiment looked broken. Keys now come from `.gm_narrowing_keys()`,
 > with `@mapping` as the authoritative universe and the joint-slot names unioned
-> in only as a legacy fallback.
+> in for joint content stored under a handle the mapping does not declare.
 
 Two checks are still owed here. `filterGiotto` should record narrowing
 identically, since it takes the same `.subset_giotto` route, but only `subset()`
@@ -280,28 +305,43 @@ getExpression(mg, values = "B191::raw")
 getSpatialLocations(mg, samples = "B191")
 ```
 
-`samples =` is the only selector on a getter. Setters keep `object =`, which is a
-single-valued write *target* rather than a selector (adr/0006) and never had a
-`samples` spelling. The `"sample::name"` shortcut works wherever a getter has a
-`name` or `values` argument; each entry parses independently, and a conflicting
-explicit `samples =` errors.
+`samples =` is the only selector on a getter, and it **narrows the multi's own
+output** (adr/0008): the joint matrix's columns, the joint PCA's rows, the
+subgraph of a joint network, or the per-sample list of spatial content. It never
+returns a child's own content. A child's PCA is fitted to that sample alone and a
+child's network has only within-sample edges, so neither is a narrowing of the
+multi's, and neither is reachable through the multi.
+
+The `"sample::name"` shorthand is `samples =` written into the name, on every
+multi getter with a `name` or `values` argument, parsed in one helper
+(`.gm_parse_name_samples()`). The prefix may be a group. Several prefixed entries
+must share one name (`c("a::raw", "b::raw")`), and a prefix that disagrees with
+`samples =` errors. `::` is therefore reserved in names on a multi: its setters
+refuse one, and an unknown prefix errors instead of being looked up as a literal
+name.
 
 Two choices worth keeping visible:
 
-- **The paired-vector API was dropped** (`sample = c("A","B"), name = c("raw","filtered")`).
-  The prefix syntax covers every paired-vector case *and* the uniform-handle-across-samples
-  case, which paired vectors cannot express without redundant repetition.
+- **Different names per sample are declared, not passed.** A dropped paired-vector
+  API (`sample = c("A","B"), name = c("raw","filtered")`) and mixed shorthand
+  (`c("a::raw", "b::counts")`) both restate per call what the `@mapping` values
+  axis declares once (`gmultiMapping(mg, "values", "raw") <- c(A = "raw",
+  B = "filtered")`), and both would need an output shape for mixed reads. Mixed
+  shorthand errors and points there.
 - **`samples =` rather than always-prefix.** Getters without a `name` argument
   have nowhere clean to put a prefix, and `spat_unit = "B191::cell"` is wrong:
   a spatial unit should not carry sample identity.
 
+`mg[["a"]]` returns the raw child, as stored. It stays for construction and
+internal per-sample work (reader fan-out, per-sample network builds, assembly)
+and is not documented as a way to read a multi's content: what it returns does
+not line up with anything read through the multi. Analysing one sample on its
+own wants a copy taken out as a standalone `giotto`, a verb that does not exist
+yet.
+
 This layer is what removed the `:::` reach. Per-panel slicing happens at the
 getter, so the scratch-child construction and the internal helper it called are
 both gone.
-
-Open: the output shape when `values = c(...)` mixes parent-level and
-sample-qualified entries — a list keyed by entry, or one combined object?
-Probably a list; combination is ill-defined in the heterogeneous case.
 
 ### How the three selectors compose
 
@@ -314,15 +354,13 @@ They are **additive**. Each narrows on top of the others; none overrides another
 | space | `@spaces[[name]]` | which coordinate frame |
 
 A sample-scoped read returns that child's content with the active narrowing on
-top. Children stay untouched: `mg[["a"]]` always returns the raw child, and that
-is the documented escape hatch. `.gm_narrow_child_outputs()` applies the
+top. Children stay untouched. `.gm_narrow_child_outputs()` applies the
 allow-list to the assembled per-child list, translating globals back to local IDs
 by prefix, and returns the list untouched when no narrowing is active.
 
 **Spatial locations: IDs always global, shape follows the space.** These are two
 separate questions. IDs read through the multi tier are always `sample::id` —
-the vocabulary of joint `@cell_metadata`, `@expression` and `spatValues` — and
-a child's own locations, with local IDs, are `getSpatialLocations(mg[["a"]])`.
+the vocabulary of joint `@cell_metadata`, `@expression` and `spatValues`.
 Whether samples come back as one object is decided by the space, because only
 a `combinedSpace` promises their coordinates are comparable: in native frames or
 a `perSampleSpace` the result is one entry per sample, and a `combinedSpace`
@@ -424,8 +462,19 @@ polygon set handed to a setter, and nothing could then tell whether a frame had
 already been applied.
 
 **Revisit when joint spatial content can record its frame.** Until then the four
-setters refuse and name the way through: edit the child, put it back with
-`mg[["<sample>"]] <- g`.
+setters write into the sample that owns the content, named by `sample =`
+(adr/0009): `setPolygonInfo(mg, x, sample = "B191")`. `sample` is a write
+target, not the selector adr/0006 keeps off artifact generators: the content is
+that sample's by definition, so no all-sample version can sit at the same key.
+IDs read through the multi (`sample::id`) are translated back to the sample's
+own, and another sample's prefix is refused. A write may add content — a new
+name, an image, points, a new spatial unit, which enters `@mapping` as a new
+child's handles do — but not change an existing spatial unit's cells, which the
+joint results and the frozen subset are built on. Replacing coordinates for the
+same cells warns when the sample has spatial networks of its own, or belongs to
+a `combinedSpace` whose networks the multi stores, as the transform methods do.
+This works after joint results and a subset exist, which is when `[[<-` refuses;
+`[[<-` stays for construction and internal per-sample work.
 
 ### The one exception: joint `@spatial_network`
 

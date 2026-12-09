@@ -336,7 +336,7 @@ addGiottoImageMG <- function(gobject,
 
     if (is.null(spat_loc_name)) {
         if (!is.null(slot(gobject, "spatial_locs"))) {
-            spat_loc_name <- list_spatial_locations(
+            spat_loc_name <- .list_spatial_locations(
                 gobject = gobject, spat_unit = spat_unit
             )[1, ]
         } else {
@@ -1947,7 +1947,7 @@ addGiottoLargeImage <- function(gobject = NULL,
 
         im_name <- im@name
 
-        all_im_names <- list_images_names(gobject)
+        all_im_names <- .list_images_names(gobject)
 
         if (im_name %in% all_im_names) {
             wrap_msg(
@@ -2365,12 +2365,12 @@ reconnectGiottoImage <- function(gobject,
 
     # 1. Find names and locations of image objects in gobject: ----------------#
     if (reconnect_type %in% c("image", "largeImage")) {
-        availableImgs <- list_images(
+        availableImgs <- .list_images(
             gobject = gobject,
             img_type = reconnect_type
         )
     } else if (reconnect_type == "all") {
-        availableImgs <- list_images(gobject = gobject)
+        availableImgs <- .list_images(gobject = gobject)
     } else {
         default <- stop("reconnect_type input unrecognized")
     }
@@ -2402,7 +2402,7 @@ reconnectGiottoImage <- function(gobject,
         for (image_type in image_type_list) {
             # Images to update will be ANY available images
             # Get list of image object names
-            name_list[[image_type]] <- list_images_names(
+            name_list[[image_type]] <- .list_images_names(
                 gobject = gobject,
                 img_type = image_type
             )
@@ -2502,7 +2502,7 @@ reconnectGiottoImage <- function(gobject,
                     must be the same as in ", image_type, "_path arg. \n"
                 )
             }
-            if (!all(name_list[[image_type]] %in% list_images_names(
+            if (!all(name_list[[image_type]] %in% .list_images_names(
                 gobject = gobject, img_type = image_type
             ))) {
                 stop(
@@ -2803,4 +2803,35 @@ setMethod(
     if (!is.null(ymin)) terra::ymin(extent) <- ymin
     if (!is.null(ymax)) terra::ymax(extent) <- ymax
     extent
+}
+
+
+# image output location ####
+
+#' @title Folder for new images of a giotto object
+#' @name imageOutputDir
+#' @description
+#' Where a command that writes a new image for `gobject` (such as Giotto's
+#' `processImages()`) puts it. A disk-backed object (with a GiottoDisk
+#' project) gets the project's artifact folder, so the image is written into
+#' the project once, and registered there when it is set on the object
+#' ([setGiottoImage()]); images never saved in a snapshot are removed by
+#' `GiottoDisk::sourcePrune()`. Any other object gets
+#' `getOption("giotto.image_dir", tempdir())`.
+#' `options(giotto.image_to_source = FALSE)` sends the images of
+#' disk-backed objects there too.
+#' @param gobject `giotto` object
+#' @returns character. A directory; a writer puts each image in a new
+#'   subdirectory of it.
+#' @examples
+#' g <- createGiottoObject()
+#' imageOutputDir(g)
+#' @export
+imageOutputDir <- function(gobject) {
+    checkmate::assert_class(gobject, "giotto")
+    if (!is.null(gobject@source) &&
+            isTRUE(getOption("giotto.image_to_source", TRUE))) {
+        return(GiottoDisk::getArtifactDumpDir(.gsource(gobject)))
+    }
+    getOption("giotto.image_dir", tempdir())
 }

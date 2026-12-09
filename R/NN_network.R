@@ -91,6 +91,13 @@ setClass("delaunayNetworkParam", contains = "networkParam")
 #' @param minimum_k minimum neighbours per node when filtering
 #' @param weight_fun function mapping distance to weight
 #' @param include_weight,include_distance include columns in output
+#' @param include_connectivity logical. Add a `connectivity` column: UMAP's
+#'   fuzzy neighbour graph, each cell's distances scaled to its own
+#'   neighbourhood. Name it as clustering's weight column to cluster on it.
+#'   See *Edge weights* in [createNetwork()].
+#' @param include_jaccard logical. Add a `jaccard` column: the Jaccard
+#'   overlap of the two cells' neighbour sets. See *Edge weights* in
+#'   [createNetwork()].
 #' @param engine character. kNN search backend. `"dbscan"` (default) is exact
 #'   and single-threaded, and is the better choice on small data where it is
 #'   also faster. `"hnsw"` uses an approximate HNSW index via [hnswKNN()] --
@@ -109,6 +116,7 @@ kNNNetworkParam <- function(k = 30L, filter = FALSE,
         maximum_distance = NULL, minimum_k = 0L,
         weight_fun = function(d) 1 / (1 + d),
         include_weight = TRUE, include_distance = TRUE,
+        include_connectivity = FALSE, include_jaccard = FALSE,
         output = c("auto", "data.table", "igraph", "parquet"),
         engine = c("dbscan", "hnsw"), ef = 200) {
     output <- match.arg(output)
@@ -120,6 +128,8 @@ kNNNetworkParam <- function(k = 30L, filter = FALSE,
     checkmate::assert_function(weight_fun)
     checkmate::assert_flag(include_weight)
     checkmate::assert_flag(include_distance)
+    checkmate::assert_flag(include_connectivity)
+    checkmate::assert_flag(include_jaccard)
     checkmate::assert_number(ef, lower = 1)
 
     p <- new("kNNNetworkParam", param = list())
@@ -130,6 +140,8 @@ kNNNetworkParam <- function(k = 30L, filter = FALSE,
     p$weight_fun <- weight_fun
     p$include_weight <- include_weight
     p$include_distance <- include_distance
+    p$include_connectivity <- include_connectivity
+    p$include_jaccard <- include_jaccard
     p$output <- output
     p$engine <- engine
     p$ef <- as.numeric(ef)
@@ -138,10 +150,24 @@ kNNNetworkParam <- function(k = 30L, filter = FALSE,
 
 #' @rdname sNNNetworkParam-class
 #' @param k number of neighbours used to compute sharing
-#' @param top_shared keep at least this many edges per node
-#' @param minimum_shared keep edges with at least this many shared neighbours
+#' @param top_shared keep at least this many edges per node. `"giotto"`
+#'   method only.
+#' @param minimum_shared keep edges with at least this many shared
+#'   neighbours. `"giotto"` method only.
+#' @param method which pairs become edges. `"giotto"` (default): the kNN
+#'   pairs with at least `minimum_shared` shared neighbours, plus each cell's
+#'   `top_shared` best. `"jaccard"`: every pair whose neighbour sets
+#'   overlap, kept when their Jaccard overlap is at least `prune`. This
+#'   includes pairs that are not each other's neighbours.
+#' @param prune smallest Jaccard overlap kept. `"jaccard"` method only.
+#'   Default 1/15.
 #' @param weight_fun function mapping distance to weight
 #' @param include_weight,include_distance include columns in output
+#' @param include_connectivity logical. Add a `connectivity` column (UMAP's
+#'   fuzzy neighbour graph). See *Edge weights* in [createNetwork()].
+#' @param include_jaccard logical. Add a `jaccard` column (neighbour-set
+#'   overlap). `NULL` (default): `TRUE` for `method = "jaccard"`, else
+#'   `FALSE`. See *Edge weights* in [createNetwork()].
 #' @param engine character. kNN search backend. `"dbscan"` (default) is exact
 #'   and single-threaded, and is the better choice on small data where it is
 #'   also faster. `"hnsw"` uses an approximate HNSW index via [hnswKNN()] --
@@ -157,27 +183,39 @@ kNNNetworkParam <- function(k = 30L, filter = FALSE,
 #' @param output one of `"auto"`, `"data.table"`, `"igraph"`, `"parquet"`
 #' @export
 sNNNetworkParam <- function(k = 30L, top_shared = 3L, minimum_shared = 5L,
+        method = c("giotto", "jaccard"), prune = 1 / 15,
         weight_fun = function(d) 1 / (1 + d),
         include_weight = TRUE, include_distance = TRUE,
+        include_connectivity = FALSE, include_jaccard = NULL,
         output = c("auto", "data.table", "igraph", "parquet"),
         engine = c("dbscan", "hnsw"), ef = 200) {
     output <- match.arg(output)
     engine <- match.arg(engine)
+    method <- match.arg(method)
     checkmate::assert_count(k, positive = TRUE)
     checkmate::assert_count(top_shared)
     checkmate::assert_count(minimum_shared)
+    checkmate::assert_number(prune, lower = 0, upper = 1)
     checkmate::assert_function(weight_fun)
     checkmate::assert_flag(include_weight)
     checkmate::assert_flag(include_distance)
+    checkmate::assert_flag(include_connectivity)
+    checkmate::assert_flag(include_jaccard, null.ok = TRUE)
     checkmate::assert_number(ef, lower = 1)
+    # a Jaccard sNN is chosen by its overlaps, so they come with it
+    if (is.null(include_jaccard)) include_jaccard <- method == "jaccard"
 
     p <- new("sNNNetworkParam", param = list())
     p$k <- as.integer(k)
     p$top_shared <- as.integer(top_shared)
     p$minimum_shared <- as.integer(minimum_shared)
+    p$method <- method
+    p$prune <- prune
     p$weight_fun <- weight_fun
     p$include_weight <- include_weight
     p$include_distance <- include_distance
+    p$include_connectivity <- include_connectivity
+    p$include_jaccard <- include_jaccard
     p$output <- output
     p$engine <- engine
     p$ef <- as.numeric(ef)
@@ -339,6 +377,10 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
     if (isTRUE(param$include_weight)) keep_cols <- c(keep_cols, "weight")
     if (isTRUE(param$include_distance)) keep_cols <- c(keep_cols, "distance")
     if (type == "sNN") keep_cols <- c(keep_cols, "shared")
+    if (isTRUE(param$include_connectivity)) {
+        keep_cols <- c(keep_cols, "connectivity")
+    }
+    if (isTRUE(param$include_jaccard)) keep_cols <- c(keep_cols, "jaccard")
     network_dt <- network_dt[, keep_cols, with = FALSE]
 
     # resolve output
@@ -375,6 +417,37 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
 }
 
 #' @rdname createNetwork
+#' @section Edge weights:
+#' A nearest-neighbour network can carry more than one weight, each in its own
+#' column, and clustering is told which column to weight by:
+#'   * **weight** (default): `weight_fun(distance)`, \eqn{1/(1 + distance)}
+#'   unless changed. It depends only on the edge's own distance, so its range
+#'   follows the units of the embedding.
+#'   * **connectivity** (`include_connectivity = TRUE`): UMAP's fuzzy
+#'   neighbour graph. Each cell's distances are scaled to its own
+#'   neighbourhood, so its nearest neighbour gets 1, and the two directions of
+#'   a pair are combined, so a pair has one value.
+#'   * **jaccard** (`include_jaccard = TRUE`): the overlap of the two cells'
+#'   neighbour sets. With `sNNNetworkParam(method = "jaccard")` the edges are
+#'   chosen by it as well.
+#'
+#' The established pairings are **connectivity** on a kNN, the graph it is
+#' defined on, and **jaccard** on an sNN. Either can be added to either
+#' network: an sNN drops some of each cell's kNN edges, so its connectivity
+#' values no longer form UMAP's graph, and jaccard on a kNN is the sNN with
+#' nothing pruned. Having both on one network clusters the same edges under
+#' different weights, which separates the effect of the weights from the
+#' effect of the edges.
+#'
+#' Both extra weights need each cell's whole neighbourhood, so they are made
+#' while the network is built and cannot be added to a stored one. They count
+#' a cell as its own first neighbour, which Giotto's `k` does not: a kNN of
+#' `k` here corresponds to `k + 1` where a cell is counted among its own
+#' neighbours.
+#'
+#' The `weight` name is kept for the distance weight so existing networks and
+#' calls keep their meaning; the column clustering weights by is named
+#' separately.
 setMethod("createNetwork", signature("matrix", "kNNNetworkParam"),
     function(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...) {
         if (length(x) == 0L) {
@@ -390,6 +463,8 @@ setMethod("createNetwork", signature("matrix", "kNNNetworkParam"),
             weight_fun = param$weight_fun,
             include_weight = param$include_weight,
             include_distance = param$include_distance,
+            include_connectivity = param$include_connectivity,
+            include_jaccard = param$include_jaccard,
             engine = param$engine,
             ef = param$ef,
             verbose = verbose, ...
@@ -437,9 +512,13 @@ setMethod("createNetwork", signature("matrix", "sNNNetworkParam"),
             x = x, k = param$k,
             top_shared = param$top_shared,
             minimum_shared = param$minimum_shared,
+            method = param$method,
+            prune = param$prune,
             weight_fun = param$weight_fun,
             include_weight = param$include_weight,
             include_distance = param$include_distance,
+            include_connectivity = param$include_connectivity,
+            include_jaccard = param$include_jaccard,
             engine = param$engine,
             ef = param$ef,
             verbose = verbose, ...
@@ -607,83 +686,117 @@ setMethod("createNetwork", signature("dimObj", "networkParam"),
 #' @rdname createNetwork
 #' @param spat_unit spatial unit (`giotto` method)
 #' @param feat_type feature type (`giotto` method, NN networks)
-#' @param space for NN networks on a `giotto` object: which space the
-#'   neighborhood is defined in. Default `"expression"` (pulls a
-#'   dimension reduction such as PCA). Set to `"spatial"` to build a
-#'   spatial kNN/sNN from cell coordinates.
-#' @param dim_reduction_to_use name of the reduction family to pull from the
-#'   `giotto` object (default `"pca"`). Only used when `space = "expression"`.
-#' @param dim_reduction_name specific reduction name. Only used when
-#'   `space = "expression"`.
-#' @param spat_loc_name spatial-locations name. Used by the Delaunay method
-#'   and by NN methods when `space = "spatial"`.
+#' @param key a [gkey()], or its string form, naming the input to build the
+#'   network from: a dimension reduction or a set of spatial locations.
+#'   `NULL` (default) reads what the method always has: the `pca` reduction
+#'   for kNN and sNN networks, and spatial locations `raw` for radius and
+#'   Delaunay networks. The other params naming the input take precedence
+#'   over the key's (see [gkey()]); what neither gives is the object's
+#'   default
+#' @param dim_reduction_to_use,dim_reduction_name,spat_loc_name name the
+#'   input: a dimension reduction's method and name, or a set of spatial
+#'   locations. Keys, as in [gkey()]
+#' @param space `r lifecycle::badge("deprecated")` picks the input's kind;
+#'   name it with `key` or the params above instead. `space` means a
+#'   coordinate frame everywhere else
 setMethod("createNetwork", signature("giotto", "NNNetworkParam"),
     function(x, param,
-            spat_unit = NULL, feat_type = NULL,
-            space = c("expression", "spatial"),
-            dim_reduction_to_use = "pca", dim_reduction_name = NULL,
+            spat_unit = NULL, feat_type = NULL, key = NULL,
             dimensions_to_use = seq_len(10L),
-            spat_loc_name = "raw", ...) {
-        space <- match.arg(space)
-        spat_unit <- set_default_spat_unit(x, spat_unit = spat_unit)
-
-        if (space == "spatial") {
-            sl <- getSpatialLocations(x,
-                spat_unit = spat_unit,
-                name = spat_loc_name,
-                output = "spatLocsObj"
-            )
-            return(createNetwork(sl, param, ...))
+            space = NULL, dim_reduction_to_use = NULL,
+            dim_reduction_name = NULL, spat_loc_name = NULL, ...) {
+        default_ft <- set_default_feat_type(x, feat_type = feat_type,
+            spat_unit = set_default_spat_unit(x, spat_unit = spat_unit))
+        key <- .net_input_key(param, key, feat_type = default_ft,
+            space = space, dim_reduction_to_use = dim_reduction_to_use,
+            dim_reduction_name = dim_reduction_name,
+            spat_loc_name = spat_loc_name)
+        # what the caller gave beside the key refines it; defaults fill only
+        # what neither gives (getGiotto())
+        input <- getGiotto(x, key = key, spat_unit = spat_unit,
+            feat_type = feat_type,
+            dim_reduction_to_use = dim_reduction_to_use,
+            dim_reduction_name = dim_reduction_name,
+            spat_loc_name = spat_loc_name)
+        if (inherits(input, "dimObj")) {
+            return(createNetwork(input, param,
+                dimensions_to_use = dimensions_to_use, ...))
         }
-
-        feat_type <- set_default_feat_type(x,
-            spat_unit = spat_unit, feat_type = feat_type
-        )
-        if (is.null(dim_reduction_name)) {
-            dim_reduction_name <- if (feat_type == "rna") {
-                dim_reduction_to_use
-            } else {
-                paste0(feat_type, ".", dim_reduction_to_use)
-            }
-        }
-        dim_obj <- getDimReduction(x,
-            spat_unit = spat_unit, feat_type = feat_type,
-            reduction = "cells", reduction_method = dim_reduction_to_use,
-            name = dim_reduction_name, output = "dimObj"
-        )
-        createNetwork(dim_obj, param,
-            dimensions_to_use = dimensions_to_use, ...)
+        createNetwork(input, param, ...)
     }
 )
 
 #' @rdname createNetwork
 #' @details
-#' `radiusNetworkParam` defaults to `space = "spatial"` rather than
-#' `"expression"`. A radius is a distance with units, and for a radius graph
-#' those units are almost always the tissue's -- "cells within 25 um". Reaching
-#' it through the general NN method would have silently measured `eps` in PCA
-#' units instead. Pass `space = "expression"` to get the PCA-space behaviour
-#' back.
+#' `radiusNetworkParam` on a `giotto` reads spatial locations unless `key`
+#' says otherwise. A radius is a distance with units, and for a radius graph
+#' those units are almost always the tissue's -- "cells within 25 um". Reading
+#' a reduction by default would have silently measured `eps` in PCA units.
 setMethod("createNetwork", signature("giotto", "radiusNetworkParam"),
-    function(x, param, space = c("spatial", "expression"), ...) {
-        space <- match.arg(space)
-        callNextMethod(x = x, param = param, space = space, ...)
+    function(x, param, key = NULL, ...) {
+        # the input default is the spatial one, chosen in .net_input_key()
+        # from the param's class; the NN method does the rest
+        callNextMethod(x = x, param = param, key = key, ...)
     }
 )
 
 #' @rdname createNetwork
 setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
-    function(x, param,
-            spat_unit = NULL, spat_loc_name = "raw", ...) {
-        spat_unit <- set_default_spat_unit(x, spat_unit = spat_unit)
-        sl <- getSpatialLocations(x,
-            spat_unit = spat_unit,
-            name = spat_loc_name,
-            output = "spatLocsObj"
-        )
+    function(x, param, spat_unit = NULL, key = NULL, spat_loc_name = NULL,
+            ...) {
+        key <- .net_input_key(param, key, spat_loc_name = spat_loc_name)
+        sl <- getGiotto(x, key = key, spat_unit = spat_unit,
+            spat_loc_name = spat_loc_name)
         createNetwork(sl, param, ...)
     }
 )
+
+# The key an object-level createNetwork() refines with its name params
+# (adr/0013): `key`, unless the params or `space` name another slot, in
+# which case that slot's default; with no key, the default -- spatial
+# locations for radius and Delaunay networks, a reduction otherwise.
+.net_input_key <- function(param, key, feat_type = NULL, space = NULL,
+    dim_reduction_to_use = NULL, dim_reduction_name = NULL,
+    spat_loc_name = NULL) {
+    implied <- .key_fields(list(dim_reduction_to_use = dim_reduction_to_use,
+        dim_reduction_name = dim_reduction_name,
+        spat_loc_name = spat_loc_name), "createNetwork")$slot
+    if (!is.null(space)) {
+        deprecate_soft("0.8.7", "createNetwork(space = )",
+            "createNetwork(key = )")
+        space <- match.arg(space, c("expression", "spatial"))
+        implied <- implied %||% if (space == "spatial") {
+            "spatial_locs"
+        } else {
+            "dimension_reduction"
+        }
+    }
+    if (!is.null(key)) {
+        key <- gkey(key)
+        if (!is.null(key@slot) &&
+            (is.null(implied) || identical(implied, key@slot))) {
+            return(key)
+        }
+    }
+    spatial <- inherits(param, c("radiusNetworkParam",
+        "delaunayNetworkParam"))
+    slot <- implied %||%
+        if (spatial) "spatial_locs" else "dimension_reduction"
+    default <- if (slot == "spatial_locs") {
+        gkey(slot = "spatial_locs", name = "raw")
+    } else {
+        method <- dim_reduction_to_use %||% "pca"
+        gkey(slot = "dimension_reduction", reduction = "cells",
+            reduction_method = method,
+            name = if (identical(feat_type, "rna") || is.null(feat_type)) {
+                method
+            } else {
+                paste0(feat_type, ".", method)
+            })
+    }
+    if (!is.null(key) && is.null(key@slot)) .key_or_default(key, default)
+    else default
+}
 
 
 # x input is a matrix
@@ -737,6 +850,7 @@ setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
 
 .net_dt_knn <- function(
         x, k = 30L, include_weight = TRUE, include_distance = TRUE,
+        include_connectivity = FALSE, include_jaccard = FALSE,
         filter = FALSE,
         maximum_distance = NULL, minimum_k = 0L,
         weight_fun = function(d) 1 / (1 + d),
@@ -789,6 +903,11 @@ setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
     if (include_weight) {
         nn_network_dt[, "weight" := weight_fun(distance)]
     }
+    # before any filter: both are defined on the full kNN
+    nn_network_dt <- .nn_add_adaptive_weights(nn_network_dt, nn_network,
+        include_connectivity = include_connectivity,
+        include_jaccard = include_jaccard
+    )
 
     # filtering by distance and min k is done when maximum_distance is not NULL
     if (filter) {
@@ -877,6 +996,8 @@ setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
 .net_dt_snn <- function(
         x, k = 30L, include_weight = TRUE, include_distance = TRUE,
         top_shared = 3L, minimum_shared = 5L,
+        method = "giotto", prune = 1 / 15,
+        include_connectivity = FALSE, include_jaccard = FALSE,
         weight_fun = function(d) 1 / (1 + d),
         engine = c("dbscan", "hnsw"),
         ef = 200,
@@ -904,6 +1025,17 @@ setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
     } else {
         .check_nn_network(nn_network, x, k)
     }
+
+    # params saved before `method` existed carry none
+    if (identical(method %null% "giotto", "jaccard")) {
+        return(.net_dt_snn_jaccard(x, nn_network,
+            prune = prune, weight_fun = weight_fun,
+            include_weight = include_weight,
+            include_distance = include_distance,
+            include_connectivity = include_connectivity
+        ))
+    }
+
     snn_network <- dbscan::sNN(x = nn_network, k = k, kt = NULL)
 
     snn_network_dt <- data.table::data.table(
@@ -933,7 +1065,175 @@ setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
     snn_network_dt <- snn_network_dt[rank <= top_shared |
         shared >= minimum_shared]
 
-    return(snn_network_dt)
+    .nn_add_adaptive_weights(snn_network_dt, nn_network,
+        include_connectivity = include_connectivity,
+        include_jaccard = include_jaccard
+    )
+}
+
+# Jaccard sNN: every pair whose neighbour sets overlap, weighted by the
+# overlap's Jaccard index and pruned below `prune`. `shared` counts the two
+# cells themselves.
+.net_dt_snn_jaccard <- function(x, nn_network, prune = 1 / 15,
+        weight_fun = function(d) 1 / (1 + d),
+        include_weight = TRUE, include_distance = TRUE,
+        include_connectivity = FALSE) {
+    distance <- NULL # NSE
+
+    pairs <- .nn_jaccard(nn_network$id, prune = prune)
+    dt <- data.table::data.table(
+        from = pairs$from, to = pairs$to,
+        shared = pairs$shared, jaccard = pairs$jaccard
+    )
+    if (include_distance || include_weight) {
+        # pairs that are not each other's neighbours have no search distance
+        dt[, "distance" := .pair_distances(x, dt$from, dt$to)]
+    }
+    if (include_weight) dt[, "weight" := weight_fun(distance)]
+    .nn_add_adaptive_weights(dt, nn_network,
+        include_connectivity = include_connectivity
+    )
+}
+
+
+# adaptive edge weights ####
+#
+# Neighbourhood-scaled weights. Both need each cell's whole
+# neighbourhood, which exists only while the network is built, so they are
+# computed here rather than from a stored network: a pruned sNN has lost the
+# neighbours they depend on. Each is its own column, next to the distance
+# `weight`; clustering is told which column to weight by.
+#
+# Both count a cell as its own first neighbour and Giotto's `k` does not, so
+# a kNN of `k` here corresponds to `k + 1` in that convention.
+
+# Add `connectivity` and/or `jaccard` to an edge table indexed by row number,
+# joined on the unordered pair. Pairs absent from either graph get 0, which
+# is what they are in it.
+.nn_add_adaptive_weights <- function(dt, nn_network,
+        include_connectivity = FALSE, include_jaccard = FALSE) {
+    if (isTRUE(include_connectivity)) {
+        dt <- .nn_join_pairs(dt, .nn_connectivity(nn_network$id,
+            nn_network$dist), "connectivity")
+    }
+    if (isTRUE(include_jaccard) && !"jaccard" %in% names(dt)) {
+        dt <- .nn_join_pairs(dt, .nn_jaccard(nn_network$id), "jaccard")
+    }
+    dt
+}
+
+.nn_join_pairs <- function(dt, pairs, col) {
+    key <- data.table::data.table(
+        a = pmin(dt$from, dt$to), b = pmax(dt$from, dt$to)
+    )
+    hit <- pairs[key, on = c(from = "a", to = "b"), which = TRUE]
+    val <- pairs[[col]][hit]
+    val[is.na(val)] <- 0
+    data.table::set(dt, j = col, value = val)
+    dt
+}
+
+# UMAP's fuzzy neighbour graph (its fuzzy simplicial set at the default
+# local_connectivity = 1 and set_op_mix_ratio = 1). Each cell's distances are shifted by its nearest
+# neighbour's (`rho`) and scaled by a `sigma` chosen so its memberships sum to
+# log2(k + 1); the two directions of a pair are then joined as a fuzzy union,
+# a + b - ab, so the graph is symmetric. Returns one row per unordered pair.
+.nn_connectivity <- function(id, dist) {
+    from <- to <- w <- fwd <- NULL # NSE
+    n <- nrow(id)
+    k <- ncol(id)
+    # umap sums over the k neighbours other than the cell itself, against a
+    # target that counts it
+    target <- log2(k + 1)
+
+    pos <- dist
+    pos[pos <= 0] <- NA_real_
+    rho <- suppressWarnings(matrixStats::rowMins(pos, na.rm = TRUE))
+    rho[!is.finite(rho)] <- 0
+    shifted <- pmax(dist - rho, 0)
+
+    # UMAP's binary search for sigma, run for every cell at once
+    lo <- numeric(n)
+    hi <- rep(Inf, n)
+    sigma <- rep(1, n)
+    open <- seq_len(n)
+    for (iter in seq_len(64L)) {
+        psum <- rowSums(exp(-shifted[open, , drop = FALSE] / sigma[open]))
+        done <- abs(psum - target) < 1e-5
+        over <- !done & psum > target
+        under <- !done & !over
+        o <- open[over]
+        hi[o] <- sigma[o]
+        sigma[o] <- (lo[o] + hi[o]) / 2
+        u <- open[under]
+        lo[u] <- sigma[u]
+        sigma[u] <- ifelse(is.finite(hi[u]), (lo[u] + hi[u]) / 2, sigma[u] * 2)
+        open <- open[!done]
+        if (!length(open)) break
+    }
+    # floor on sigma; umap's means include the cell's own zero distance
+    mean_row <- rowSums(dist) / (k + 1)
+    floor_sigma <- ifelse(rho > 0, 1e-3 * mean_row, 1e-3 * sum(dist) / (n * (k + 1)))
+    sigma <- pmax(sigma, floor_sigma)
+
+    memb <- exp(-shifted / sigma)
+    memb[shifted <= 0] <- 1
+
+    dt <- data.table::data.table(
+        from = rep(seq_len(n), k), to = as.vector(id), w = as.vector(memb)
+    )
+    dt <- dt[from != to]
+    dt[, fwd := from < to]
+    dt <- dt[, list(
+        ab = sum(w[fwd]), ba = sum(w[!fwd])
+    ), by = list(a = pmin(from, to), b = pmax(from, to))]
+    data.table::data.table(
+        from = dt$a, to = dt$b, connectivity = dt$ab + dt$ba - dt$ab * dt$ba
+    )
+}
+
+# Shared-neighbour overlap: |N(a) & N(b)| / |N(a) | N(b)|, each
+# neighbour set including the cell itself. Every overlapping pair, one row
+# per unordered pair, kept at `prune` or above. A sparse product of the
+# membership matrix with itself, in blocks of columns to bound memory.
+.nn_jaccard <- function(id, prune = 0, chunk = NULL) {
+    n <- nrow(id)
+    k1 <- ncol(id) + 1L
+    member <- Matrix::sparseMatrix(
+        i = rep(seq_len(n), k1), j = c(seq_len(n), as.vector(id)),
+        x = 1, dims = c(n, n)
+    )
+    # a neighbour listed twice is still one member
+    member@x[] <- 1
+    member_t <- Matrix::t(member)
+    if (is.null(chunk)) chunk <- max(256L, floor(4e6 / k1^2))
+    out <- list()
+    for (s in seq(1L, n, by = chunk)) {
+        cols <- s:min(s + chunk - 1L, n)
+        shared <- member %*% member_t[, cols, drop = FALSE]
+        b <- rep.int(cols, diff(shared@p))
+        a <- shared@i + 1L
+        jac <- shared@x / (2 * k1 - shared@x)
+        keep <- a < b & jac >= prune
+        out[[length(out) + 1L]] <- data.table::data.table(
+            from = a[keep], to = b[keep], shared = shared@x[keep],
+            jaccard = jac[keep]
+        )
+    }
+    data.table::rbindlist(out)
+}
+
+# Euclidean distances of row pairs, in batches: one pass over all pairs
+# would hold two (pairs x dims) matrices at once.
+.pair_distances <- function(x, from, to, batch = 1e6) {
+    out <- numeric(length(from))
+    for (s in seq(1L, length(from), by = batch)) {
+        r <- s:min(s + batch - 1L, length(from))
+        out[r] <- edge_distances(x, data.table::data.table(
+            from = from[r], to = to[r]
+        ))
+    }
+    out
 }
 
 .net_dt_del_geometry <- function(
@@ -1172,6 +1472,15 @@ edge_distances <- function(x, y, x_node_ids = NULL) {
 #'   default 200 -- the recall/speed dial. Higher values search more of the
 #'   graph, moving the result closer to the exact `"dbscan"` answer at the cost
 #'   of query time.
+#' @param snn_method,snn_prune for `type = "sNN"`, which pairs become
+#'   edges: `"giotto"` (default) or `"jaccard"`, pruned below
+#'   `snn_prune`. See `method` and `prune` in [sNNNetworkParam()].
+#' @param include_connectivity logical. Add a `connectivity` column (UMAP's
+#'   fuzzy neighbour graph) to the network and to the kNN kept with an sNN.
+#'   See *Edge weights* in [createNetwork()].
+#' @param include_jaccard logical. Add a `jaccard` column (neighbour-set
+#'   overlap). `NULL` (default): `TRUE` for `snn_method = "jaccard"`,
+#'   else `FALSE`. See *Edge weights* in [createNetwork()].
 #' @param keep_knn logical. For `type = "sNN"`, also store the kNN the sNN
 #'   was built from, under `kNN.<dim_reduction_to_use>`. Default `TRUE`. An
 #'   sNN is a transform of a kNN and the kNN is the expensive half; keeping it
@@ -1203,6 +1512,9 @@ edge_distances <- function(x, y, x_node_ids = NULL) {
 #'   * **weight:** \eqn{1/(1 + distance)}
 #'   * **shared:** number of shared neighbours
 #'   * **rank:** ranking of pairwise cell neighbours
+#'
+#' Either can also carry **connectivity** and **jaccard**
+#' (`include_connectivity`, `include_jaccard`).
 #'
 #' For sNN networks two additional parameters can be set:
 #'   * **minimum_shared:** minimum number of shared neighbours needed
@@ -1252,6 +1564,10 @@ createNearestNetwork <- function(
         top_shared = 3,
         engine = c("dbscan", "hnsw"),
         ef = 200,
+        snn_method = c("giotto", "jaccard"),
+        snn_prune = 1 / 15,
+        include_connectivity = FALSE,
+        include_jaccard = NULL,
         keep_knn = TRUE,
         verbose = TRUE,
         ...) {
@@ -1262,6 +1578,7 @@ createNearestNetwork <- function(
 
     type <- match.arg(type, c("sNN", "kNN"))
     engine <- match.arg(engine)
+    snn_method <- match.arg(snn_method)
 
     spat_unit <- set_default_spat_unit(gobject, spat_unit = spat_unit)
     feat_type <- set_default_feat_type(gobject,
@@ -1278,12 +1595,19 @@ createNearestNetwork <- function(
     }
 
     # build Param; output = "igraph" because nnNetObj wraps an igraph
+    # the kNN asked for, or the one kept beside an sNN
+    knn_param <- kNNNetworkParam(k = k, output = "igraph", engine = engine,
+        ef = ef, include_connectivity = include_connectivity,
+        include_jaccard = isTRUE(include_jaccard)
+    )
     param <- if (type == "kNN") {
-        kNNNetworkParam(k = k, output = "igraph", engine = engine,
-            ef = ef)
+        knn_param
     } else {
         sNNNetworkParam(k = k,
             minimum_shared = minimum_shared, top_shared = top_shared,
+            method = snn_method, prune = snn_prune,
+            include_connectivity = include_connectivity,
+            include_jaccard = include_jaccard,
             output = "igraph", engine = engine,
             ef = ef
         )
@@ -1327,9 +1651,7 @@ createNearestNetwork <- function(
                 node_ids = rownames(coords), nn_network = knn_obj,
                 verbose = verbose, ...
             )
-            knn_igraph <- createNetwork(coords,
-                kNNNetworkParam(k = k, output = "igraph", engine = engine,
-                    ef = ef),
+            knn_igraph <- createNetwork(coords, knn_param,
                 node_ids = rownames(coords), nn_network = knn_obj,
                 verbose = verbose, ...
             )

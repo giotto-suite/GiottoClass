@@ -54,8 +54,8 @@
 }
 \arguments{
 \item{gobject}{\code{giotto} or \code{giottoMulti} object. On a \code{giottoMulti},
-locations, polygons, points and images are refused, since each belongs
-to one sample; set them on that sample instead}
+locations, polygons, points and images belong to one sample each; pass
+\verb{sample =} naming it}
 
 \item{x}{giottoSubobject to set}
 

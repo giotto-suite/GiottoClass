@@ -23,7 +23,7 @@
     } else {
         if (isTRUE(feat_type_ssub == ":all:")) feat_type_ssub <- NULL
         if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-        avail_cex <- list_expression(
+        avail_cex <- .list_expression(
             gobject = gobject,
             spat_unit = spat_unit,
             feat_type = feat_type_ssub
@@ -35,7 +35,7 @@
     } else {
         if (isTRUE(spat_unit_fsub == ":all:")) spat_unit_fsub <- NULL
         if (isTRUE(feat_type == ":all:")) feat_type <- NULL
-        avail_fex <- list_expression(
+        avail_fex <- .list_expression(
             gobject = gobject,
             feat_type = feat_type,
             spat_unit = spat_unit_fsub
@@ -139,7 +139,7 @@
         spat_unit = ":all:",
         cell_ids = NULL) {
     if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-    avail_locs <- list_spatial_locations(gobject, spat_unit = spat_unit)
+    avail_locs <- .list_spatial_locations(gobject, spat_unit = spat_unit)
 
     # if no spatial locations or subset needed, directly return
     if (is.null(avail_locs) || is.null(cell_ids)) {
@@ -192,7 +192,7 @@
 
     if (isTRUE(feat_type_ssub == ":all:")) feat_type_ssub <- NULL
     if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-    avail_cm <- list_cell_metadata(
+    avail_cm <- .list_cell_metadata(
         gobject = gobject,
         spat_unit = spat_unit,
         feat_type = feat_type_ssub
@@ -245,7 +245,7 @@
         feat_ids = NULL) {
     if (isTRUE(spat_unit_fsub == ":all:")) spat_unit_fsub <- NULL
     if (isTRUE(feat_type == ":all:")) feat_type <- NULL
-    avail_fm <- list_feat_metadata(
+    avail_fm <- .list_feat_metadata(
         gobject = gobject,
         feat_type = feat_type,
         spat_unit = spat_unit_fsub
@@ -296,7 +296,7 @@
         spat_unit = ":all:",
         cell_ids = NULL) {
     if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-    avail_sn <- list_spatial_networks(gobject, spat_unit = spat_unit)
+    avail_sn <- .list_spatial_networks(gobject, spat_unit = spat_unit)
 
     # if no networks or no subset needed, return directly
     if (is.null(avail_sn) || is.null(cell_ids)) {
@@ -352,7 +352,7 @@
 
     if (isTRUE(feat_type_ssub == ":all:")) feat_type_ssub <- NULL
     if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-    avail_cdr <- list_dim_reductions(
+    avail_cdr <- .list_dim_reductions(
         gobject = gobject,
         data_type = "cells",
         spat_unit = spat_unit,
@@ -361,7 +361,7 @@
 
     if (isTRUE(spat_unit_fsub == ":all:")) spat_unit_fsub <- NULL
     if (isTRUE(feat_type == ":all:")) feat_type <- NULL
-    avail_fdr <- list_dim_reductions(
+    avail_fdr <- .list_dim_reductions(
         gobject = gobject,
         data_type = "feats",
         feat_type = feat_type,
@@ -442,7 +442,7 @@
         cell_ids = NULL) {
     if (isTRUE(feat_type_ssub == ":all:")) feat_type_ssub <- NULL
     if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-    avail_nn <- list_nearest_networks(
+    avail_nn <- .list_nearest_networks(
         gobject = gobject,
         spat_unit = spat_unit,
         feat_type = feat_type_ssub
@@ -495,7 +495,7 @@
         cell_ids = NULL) {
     if (isTRUE(feat_type_ssub == ":all:")) feat_type_ssub <- NULL
     if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-    avail_enr <- list_spatial_enrichments(
+    avail_enr <- .list_spatial_enrichments(
         gobject = gobject,
         spat_unit = spat_unit,
         feat_type = feat_type_ssub
@@ -927,7 +927,7 @@
         # #
         # # Should only be checked for cell_ids subsets
 
-        attached_polys <- list_spatial_info_names(gobject)
+        attached_polys <- .list_spatial_info_names(gobject)
 
         if (is.null(poly_info)) {
             poly_info <- spat_unit[spat_unit %in% attached_polys]
@@ -1148,7 +1148,7 @@
     # A warning check for no overlap between cell_ids to keep and poly_IDs is
     # performed in .subset_spatial_info_data()
     if (isTRUE(poly_info == ":all:")) {
-        poly_info <- list_spatial_info_names(gobject)
+        poly_info <- .list_spatial_info_names(gobject)
     }
     if (is.null(poly_info)) {
         # if no value supplied, default to spat unit
@@ -1169,7 +1169,7 @@
         # first check spatial locations
         if (!is.null(slot(gobject, "spatial_locs"))) {
             # get name of first available spatial unit if none provided
-            spat_loc_name <- list_spatial_locations_names(
+            spat_loc_name <- .list_spatial_locations_names(
                 gobject = gobject,
                 spat_unit = spat_unit
             )[[1]]
@@ -1316,8 +1316,8 @@
     # spatial information
     if (isTRUE(spat_unit == ":all:")) {
         avail_su <- c(
-            list_spatial_locations(gobject)$spat_unit,
-            list_spatial_info(gobject)$spat_unit
+            .list_spatial_locations(gobject)$spat_unit,
+            .list_spatial_info(gobject)$spat_unit
         )
 
         spat_unit <- unique(avail_su)

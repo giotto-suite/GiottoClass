@@ -77,10 +77,20 @@ The other slots are already scoped by passing their name param
 that slot while leaving its item at the default. A \code{slot} that contradicts
 a name param is an error.}
 
-\item{svkey}{a \code{svkey}, or a list of them. A single \code{svkey} is syntactic
-sugar for \code{svkey@get(gobject)}, and other params are ignored. A list pulls
-each key and joins the results on \code{cell_ID} (see details); \code{view}, \code{space}
-and \code{samples} apply to every key, and the other params are ignored.}
+\item{svkey}{a \code{svkey}, or a list of them. A list pulls each key and joins
+the results on \code{cell_ID} (see details). Params given beside a key take
+precedence over its own, so a key works as a template the call refines; a
+location in another slot than the key's replaces the key's location.
+\code{view}, \code{space} and \code{samples}, which a key does not carry, apply to every
+key.}
+
+\item{view}{character. (optional) Name of a view registered on the object.
+Only its surviving cells are returned. A call resolves the view once for all
+the values it reads.}
+
+\item{space}{character. (optional) Name of a space. Spatial location values
+are returned in its frame; other values are not coordinates and are
+unchanged.}
 
 \item{samples}{character. (giottoMulti only) optional vector of sample
 names to narrow the joint output to. Joint slots (\verb{@expression},

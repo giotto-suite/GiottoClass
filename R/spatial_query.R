@@ -398,10 +398,10 @@ spatQueryGiottoPolygons <- spatQuery
 
 
 .squery_get_sv_handle_char <- function(gobject, centroids, spat_unit, x) {
-    avail_poly <- list_spatial_info_names(gobject)
+    avail_poly <- .list_spatial_info_names(gobject)
     sv <- NULL # initialize as NULL
     if (centroids) {
-        avail_sl <- list_spatial_locations_names(gobject,
+        avail_sl <- .list_spatial_locations_names(gobject,
             spat_unit = spat_unit
         )
         if (spat_unit %in% avail_sl) { # centroid from spatlocs

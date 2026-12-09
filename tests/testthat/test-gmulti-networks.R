@@ -204,7 +204,7 @@ test_that("fused spatlocs narrow to named samples, and say so when they cannot",
 test_that("a frame prefixes the default name; native naming is unchanged", {
     g <- .netfix_giotto()
     g <- rescale(g, fx = 2, fy = 2, space = "scaled2x")
-    nms <- function(x) list_spatial_networks_names(x, spat_unit = "cell")
+    nms <- function(x) .list_spatial_networks_names(x, spat_unit = "cell")
 
     # The method stays readable off either name; only the prefix differs.
     for (m in c("kNN", "Delaunay")) {
@@ -230,7 +230,7 @@ test_that("the native frame has no name, so omitting it is the only spelling", {
     # would write to different names. The sentinel is gone: `space = NULL`
     # IS the native frame and there is no second way to say it.
     g <- .netfix_giotto()
-    nms <- function(x) list_spatial_networks_names(x, spat_unit = "cell")
+    nms <- function(x) .list_spatial_networks_names(x, spat_unit = "cell")
 
     bare <- createSpatialNetwork(g, method = "kNN", k = 5)
     expect_true("kNN_network" %in% nms(bare))
@@ -358,12 +358,17 @@ test_that("a joint network blocks adding a sample it would not cover", {
     expect_error(mg[["c"]] <- .netfix_giotto(), "spatial_network")
 })
 
-test_that("list_spatial_networks refuses a giottoMulti", {
-    # Its walk assumes giotto's `spat_unit -> name`; on the multi's
-    # `frame -> spat_unit -> name` it would report frame names in the
-    # spat_unit column rather than failing.
+test_that("list_spatial_networks lists a multi's joint and per-sample networks", {
+    # it reads the keys walk, which knows both places a multi's networks
+    # live (adr/0011)
     mg <- .netfix_joint(.netfix_multi())
-    expect_error(list_spatial_networks(mg), "not yet supported")
+    mg <- createSpatialNetwork(mg, method = "kNN", k = 3, name = "own")
+    nets <- .list_spatial_networks(mg)
+    expect_setequal(nets$name, c("atlas_kNN_network", "own"))
+    expect_identical(unique(nets$spat_unit), "cell")
+    src <- objManifest(mg, slots = "spatial_network", output = "data.table")
+    expect_identical(src[name == "atlas_kNN_network"]$source, "stored")
+    expect_setequal(src[name == "own"]$sample, c("a", "b"))
 })
 
 
@@ -519,4 +524,28 @@ test_that("a perSampleSpace builds one network per child, in the frame", {
     # recorded once: the per-sample path re-enters the builder per child, so
     # an appended record would land twice
     expect_identical(sum(names(p) == "space"), 1L)
+})
+
+test_that("with no name, a read is each sample's own network, not the joint", {
+    # a combined space is not the samples' default frame (adr/0006)
+    mg <- .netfix_joint(.netfix_multi())
+    mg <- createSpatialNetwork(mg, method = "kNN", k = 3, name = "own")
+    out <- getSpatialNetwork(mg)
+    expect_identical(names(out), c("a", "b"))
+    expect_identical(objName(out$a), "own")
+    # by name, the joint one is found, and samples = narrows it
+    sn <- getSpatialNetwork(mg, name = "atlas_kNN_network", samples = "b")
+    expect_s4_class(sn, "spatialNetworkObj")
+    expect_true(all(startsWith(names(igraph::V(sn@network)), "b::")))
+})
+
+test_that("a per-sample network is built under each sample's own spat_unit", {
+    mg <- .netfix_multi()
+    gmultiMapping(mg, "spat_unit") <- list(unit = c(a = "cell", b = "cell"))
+    mg <- createSpatialNetwork(mg, spat_unit = "unit", method = "kNN", k = 3,
+        name = "own")
+    # written where the mapping reads it back from
+    expect_identical(names(mg@objects$a@spatial_network), "cell")
+    out <- getSpatialNetwork(mg, spat_unit = "unit", name = "own")
+    expect_identical(names(out), c("a", "b"))
 })

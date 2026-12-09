@@ -89,13 +89,12 @@ if (!isGeneric("rownames")) setOldClass("rownames")
 
 #' @title Data Processing
 #' @name processData
-#' @description Generic for processing an object containing measured values.
-#' Specific methods should be defined for this generic to
-#' perform pre or post processing specific to a data class type. No methods
-#' are exported from \pkg{GiottoClass}. The methods, which may
-#' differ depending on the input data, are attached from other packages which
-#' focus on analyses and/or alternative data representations with specific ways
-#' to implement those analyses.
+#' @description Generic for processing an object containing measured values
+#' into the same shape: a matrix in, a matrix out, or a `giotto` object whose
+#' input is processed and written back. On an object, `key =` names the input
+#' (see [gkey()]) and defaults to what the method has always read. Methods
+#' for analyses are attached from other packages which focus on analyses
+#' and/or alternative data representations.
 #' @param x a data object
 #' @param param a [processParam-class] inheriting object
 #' @param ... additional arguments, for use in specific methods
