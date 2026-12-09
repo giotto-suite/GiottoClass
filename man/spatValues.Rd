@@ -78,9 +78,14 @@ that slot while leaving its item at the default. A \code{slot} that contradicts
 a name param is an error.}
 
 \item{svkey}{a \code{svkey}, or a list of them. A single \code{svkey} is syntactic
-sugar for \code{svkey@get(gobject)}, and other params are ignored. A list pulls
-each key and joins the results on \code{cell_ID} (see details); \code{view}, \code{space}
-and \code{samples} apply to every key, and the other params are ignored.}
+sugar for \code{svkey@get(gobject)}. For this form, \code{space} must be \code{NULL},
+and the key supplies the selection options. A list pulls each key and
+joins the results on \code{cell_ID} (see details). \code{view} and \code{samples} apply
+to every key in the list.}
+
+\item{space}{Must be \code{NULL}. Use \code{\link[=getSpatialLocations]{getSpatialLocations()}} to retrieve
+coordinates in a space or \code{\link[=resolveRecipe]{resolveRecipe()}} to transform an object before
+calling \code{spatValues()}.}
 
 \item{samples}{character. (giottoMulti only) optional vector of sample
 names to narrow the joint output to. Joint slots (\verb{@expression},
