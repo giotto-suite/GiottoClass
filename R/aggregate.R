@@ -749,6 +749,42 @@ setMethod(
     y[[channels]]
 }
 
+# exact_extract() per polygon, with poly_ID. Columns: the layer names for one
+# statistic, `<layer>_<fun>` for several (fun-major order).
+# exactextractr's built-in "mean" is single precision (relative error ~6e-8);
+# "sum" and "count" accumulate in double, so "mean" is taken as sum / count:
+# the same coverage-weighted mean, exact for integer images. (Values of float
+# images still pass through single precision inside exactextractr.)
+.overlap_exact_extract <- function(y, sf_x, fun, ...) {
+    exact_mean <- is.character(fun) && "mean" %in% fun
+    ee_fun <- if (exact_mean) unique(c(setdiff(fun, "mean"), "sum", "count"))
+        else fun
+    res <- exactextractr::exact_extract(
+        x = y,
+        y = sf_x,
+        append_cols = "poly_ID",
+        fun = ee_fun,
+        colname_fun = function(values, fun_name, ...) {
+            paste(values, fun_name, sep = "_")
+        },
+        ...
+    )
+    data.table::setDT(res)
+    lyr <- names(y)
+    if (exact_mean) {
+        for (v in lyr) {
+            data.table::set(res, j = paste0(v, "_mean"),
+                value = res[[paste0(v, "_sum")]] / res[[paste0(v, "_count")]])
+        }
+    }
+    if (!is.character(fun)) return(res) # a function: one column per layer
+    src <- as.vector(outer(lyr, fun, paste, sep = "_"))
+    dst <- if (length(fun) == 1L) lyr else src
+    res <- res[, c("poly_ID", src), with = FALSE]
+    data.table::setnames(res, src, dst)
+    res
+}
+
 # exact_extract gives NaN for statistics over no pixels (polygons outside the
 # image); report them as NA, with one warning
 .overlap_intensity_nan_to_na <- function(dt) {
@@ -872,28 +908,7 @@ setMethod(
 
         vmsg(.v = verbose, "Start image extract")
 
-        eer_cname_fun <- function( # how to construct output colnames
-            values, # name of value layer
-            weights, # name of weight layer
-            fun_name, # value of fun
-            fun_value, # value associated with fun (quantile/frac/wfrac)
-            nvalues, # number of value layers
-            nweights # number of weight layers
-        ) {
-            # one statistic: the layer name; several: <layer>_<fun>
-            if (length(fun) == 1L) values else paste(values, fun_name, sep = "_")
-        }
-
-        # perform extraction
-        extract_res <- exactextractr::exact_extract(
-            x = y,
-            y = sf_x,
-            append_cols = "poly_ID",
-            fun = fun,
-            colname_fun = eer_cname_fun,
-            ...
-        )
-        data.table::setDT(extract_res)
+        extract_res <- .overlap_exact_extract(y, sf_x, fun, ...)
         extract_res <- .overlap_intensity_nan_to_na(extract_res)
         extract_res <- .create_overlap_intensity_dt(extract_res, fun = fun)
 
