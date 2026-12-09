@@ -410,7 +410,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
         it("can set single object", {
             test_ex <- setExpression(test, ex, verbose = FALSE)
 
-            avail_ex <- list_expression(test_ex)
+            avail_ex <- .list_expression(test_ex)
             expect_s3_class(avail_ex, "data.table")
 
             expect_identical(avail_ex$spat_unit, "aggregate")
@@ -421,7 +421,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
         it("can set list of objects", {
             test_ex <- setExpression(test, list(ex, ex1, ex2), verbose = FALSE)
 
-            avail_ex <- list_expression(test_ex)
+            avail_ex <- .list_expression(test_ex)
             expect_s3_class(avail_ex, "data.table")
 
             expect_identical(avail_ex$spat_unit, c("aggregate", "aggregate", "nucleus"))
@@ -448,7 +448,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             test_ex <- setExpression(test, ex, verbose = FALSE)
             test_ex <- setCellMetadata(test_ex, cm, verbose = FALSE)
 
-            avail_ex <- list_cell_metadata(test_ex)
+            avail_ex <- .list_cell_metadata(test_ex)
             expect_s3_class(avail_ex, "data.table")
 
             expect_identical(avail_ex$spat_unit, spatUnit(cm))
@@ -467,7 +467,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             test_ex <- setCellMetadata(test_ex, list(cm, cm1, cm2), verbose = FALSE)
 
 
-            avail_ex <- list_cell_metadata(test_ex)
+            avail_ex <- .list_cell_metadata(test_ex)
             expect_s3_class(avail_ex, "data.table")
 
             expect_identical(avail_ex$spat_unit, c(
@@ -490,7 +490,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             test_ex <- setExpression(test, ex, verbose = FALSE)
             test_ex <- setFeatureMetadata(test_ex, fm, verbose = FALSE)
 
-            avail_ex <- list_feat_metadata(test_ex)
+            avail_ex <- .list_feat_metadata(test_ex)
             expect_s3_class(avail_ex, "data.table")
 
             expect_identical(avail_ex$spat_unit, spatUnit(fm))
@@ -509,7 +509,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             test_ex <- setFeatureMetadata(test_ex, list(fm, fm1, fm2), verbose = FALSE)
 
 
-            avail_ex <- list_cell_metadata(test_ex)
+            avail_ex <- .list_cell_metadata(test_ex)
             expect_s3_class(avail_ex, "data.table")
 
             expect_identical(avail_ex$spat_unit, c(
@@ -536,7 +536,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
         it("can set single object", {
             test_ex <- setSpatialLocations(test_ex, sl, verbose = FALSE)
 
-            avail_ex <- list_spatial_locations(test_ex)
+            avail_ex <- .list_spatial_locations(test_ex)
             expect_s3_class(avail_ex, "data.table")
 
             expect_identical(avail_ex$spat_unit, spatUnit(sl))
@@ -550,7 +550,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             # tests
             test_ex <- setSpatialLocations(test_ex, list(sl, sl1, sl2), verbose = FALSE)
 
-            avail_ex <- list_spatial_locations(test_ex)
+            avail_ex <- .list_spatial_locations(test_ex)
             expect_s3_class(avail_ex, "data.table")
 
             expect_identical(avail_ex$spat_unit, c("aggregate", "aggregate", "nucleus"))
@@ -574,7 +574,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             test_sl <- setSpatialLocations(test_sl, sl, spat_unit = "new", verbose = FALSE)
             test_sl <- setSpatialLocations(test_sl, sl, spat_unit = "new", name = "new", verbose = FALSE)
 
-            avail_sl <- list_spatial_locations(test_sl)
+            avail_sl <- .list_spatial_locations(test_sl)
             expect_equal(nrow(avail_sl), 2L)
 
             set_sl_a <- expect_no_error(getSpatialLocations(test_sl, spat_unit = "new"))
@@ -631,7 +631,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             test_ex <- setSpatialLocations(test_ex, sl, verbose = FALSE)
             test_ex <- setSpatialNetwork(test_ex, sn, verbose = FALSE)
 
-            avail_ex <- list_spatial_networks(test_ex)
+            avail_ex <- .list_spatial_networks(test_ex)
             expect_s3_class(avail_ex, "data.table")
 
             expect_identical(avail_ex$spat_unit, spatUnit(sn))
@@ -648,7 +648,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             # tests
             test_ex <- setSpatialNetwork(test_ex, list(sn, sn1, sn2), verbose = FALSE)
 
-            avail_ex <- list_spatial_networks(test_ex)
+            avail_ex <- .list_spatial_networks(test_ex)
             expect_s3_class(avail_ex, "data.table")
 
             expect_identical(avail_ex$spat_unit, c("aggregate", "aggregate", "nucleus"))
@@ -687,7 +687,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             test_ex <- setSpatialLocations(test_ex, sl, verbose = FALSE)
             test_ex <- setSpatialEnrichment(test_ex, enr, verbose = FALSE)
 
-            avail_se <- list_spatial_enrichments(test_ex)
+            avail_se <- .list_spatial_enrichments(test_ex)
             expect_s3_class(avail_se, "data.table")
 
             expect_identical(avail_se$spat_unit, spatUnit(enr))
@@ -703,7 +703,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             # tests
             test_ex <- setSpatialEnrichment(test_ex, list(enr, enr1, enr2), verbose = FALSE)
 
-            avail_se <- list_spatial_enrichments(test_ex)
+            avail_se <- .list_spatial_enrichments(test_ex)
             expect_s3_class(avail_se, "data.table")
 
             expect_identical(avail_se$spat_unit, c("aggregate", "aggregate", "nucleus"))
@@ -742,7 +742,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             test_ex <- setSpatialLocations(test_ex, sl, verbose = FALSE)
             test_ex <- setDimReduction(test_ex, dr, verbose = FALSE)
 
-            avail_dr <- list_dim_reductions(test_ex)
+            avail_dr <- .list_dim_reductions(test_ex)
             expect_s3_class(avail_dr, "data.table")
 
             expect_identical(avail_dr$spat_unit, spatUnit(dr))
@@ -761,7 +761,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             # tests
             test_ex <- setDimReduction(test_ex, list(dr, dr1, dr2), verbose = FALSE)
 
-            avail_dr <- list_dim_reductions(test_ex)
+            avail_dr <- .list_dim_reductions(test_ex)
             expect_s3_class(avail_dr, "data.table")
 
             expect_identical(avail_dr$spat_unit, c("aggregate", "aggregate", "nucleus"))
@@ -805,7 +805,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             test_ex <- setDimReduction(test_ex, dr, verbose = FALSE)
             test_ex <- setNearestNetwork(test_ex, nn, verbose = FALSE)
 
-            avail_nn <- list_nearest_networks(test_ex)
+            avail_nn <- .list_nearest_networks(test_ex)
             expect_s3_class(avail_nn, "data.table")
 
             expect_identical(avail_nn$spat_unit, spatUnit(nn))
@@ -825,7 +825,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             test_ex <- setDimReduction(test_ex, list(dr, dr1, dr2), verbose = FALSE)
             test_ex <- setNearestNetwork(test_ex, list(nn, nn1, nn2), verbose = FALSE)
 
-            avail_nn <- list_nearest_networks(test_ex)
+            avail_nn <- .list_nearest_networks(test_ex)
             expect_s3_class(avail_nn, "data.table")
 
             expect_identical(avail_nn$spat_unit, c("aggregate", "aggregate", "nucleus"))
@@ -846,7 +846,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
         it("can set single object", {
             test_fi <- expect_no_error(setFeatureInfo(test, gpoints, verbose = FALSE))
 
-            avail_fi <- list_feature_info(test_fi)
+            avail_fi <- .list_feature_info(test_fi)
             expect_s3_class(avail_fi, "data.table")
 
             expect_identical(avail_fi$feat_info, "rna")
@@ -869,7 +869,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
             featType(gp_2) <- "new2"
             test_fi <- setFeatureInfo(test, x = list(gp_1, gp_2), verbose = FALSE)
 
-            avail_fi <- list_feature_info(test_fi)
+            avail_fi <- .list_feature_info(test_fi)
             expect_identical(avail_fi$feat_info, c("new1", "new2"))
             expect_identical(test_fi@feat_info$new1@feat_type, "new1")
             expect_identical(test_fi@feat_info$new2@feat_type, "new2") # passes, but the message is wrong
@@ -888,7 +888,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
                 verbose = FALSE)
             )
 
-            avail_si <- list_spatial_info(test_si)
+            avail_si <- .list_spatial_info(test_si)
             expect_s3_class(avail_si, "data.table")
 
             expect_identical(avail_si$spat_info, "aggregate")
@@ -901,7 +901,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
                 verbose = FALSE
             )
 
-            avail_spatlocs <- list_spatial_locations(test_si)
+            avail_spatlocs <- .list_spatial_locations(test_si)
             expect_s3_class(avail_spatlocs, "data.table")
 
             expect_identical(avail_spatlocs$spat_unit, "aggregate")
@@ -914,7 +914,7 @@ describe("Giotto Object Setters Validation and Edge Cases", {
                 verbose = FALSE
             )
 
-            avail_spatlocs <- list_spatial_locations(test_si)
+            avail_spatlocs <- .list_spatial_locations(test_si)
             expect_s3_class(avail_spatlocs, "data.table")
 
             expect_identical(avail_spatlocs$spat_unit, "test_unit")
@@ -1402,7 +1402,7 @@ test_that("setSpatialGrid takes the nesting of the grid object", {
     sg <- getSpatialGrid(g, name = "grid_a", return_grid_Obj = TRUE)
     # as loadGiotto() re-sets grids: no nesting given, no defaults
     g2 <- setSpatialGrid(g, sg, set_defaults = FALSE, verbose = FALSE)
-    expect_identical(list_spatial_grids(g2), list_spatial_grids(g))
+    expect_identical(.list_spatial_grids(g2), .list_spatial_grids(g))
     g3 <- setSpatialGrid(g, sg, name = "grid_b", verbose = FALSE)
-    expect_true("grid_b" %in% list_spatial_grids(g3)$name)
+    expect_true("grid_b" %in% .list_spatial_grids(g3)$name)
 })

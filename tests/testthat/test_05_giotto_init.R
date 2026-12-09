@@ -93,13 +93,13 @@ describe("Giotto Object Setup With Subcellular Data", {
     it("Spat and Feat info initiates cell_metadata slot", {
         test_sf <- setFeatureInfo(test, gpoints, verbose = FALSE)
 
-        expect_null(list_cell_metadata(test_sf))
-        expect_null(list_feat_metadata(test_sf))
+        expect_null(.list_cell_metadata(test_sf))
+        expect_null(.list_feat_metadata(test_sf))
 
         test_sf <- setPolygonInfo(test_sf, gpoly, verbose = FALSE)
 
-        expect_s3_class(list_cell_metadata(test_sf), "data.table")
-        expect_s3_class(list_feat_metadata(test_sf), "data.table")
+        expect_s3_class(.list_cell_metadata(test_sf), "data.table")
+        expect_s3_class(.list_feat_metadata(test_sf), "data.table")
     })
 
 

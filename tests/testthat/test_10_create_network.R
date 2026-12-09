@@ -653,7 +653,7 @@ describe("Network Creation Functions", {
             res <- createNearestNetwork(g, type = "kNN", k = 5,
                 dim_reduction_to_use = NULL, feats_to_use = feats,
                 verbose = FALSE)
-            nets <- list_nearest_networks(res)
+            nets <- .list_nearest_networks(res)
             rec <- nn_input(res, "kNN", nets$name[[1]])
 
             expect_null(rec$dim_reduction_to_use)
@@ -744,10 +744,18 @@ describe("Network Creation Functions", {
             # the PCA-space behaviour is still reachable, but only on request
             expr <- createNetwork(g,
                 radiusNetworkParam(eps = 3, output = "data.table"),
-                space = "expression"
+                key = gkey(slot = "dimension_reduction", name = "pca")
             )
             ref_pca <- as.matrix(stats::dist(emb))
             expect_equal(nrow(expr), sum(ref_pca > 0 & ref_pca <= 3) / 2L)
+            # the deprecated `space` picks the same input
+            expect_identical(createNetwork(g,
+                radiusNetworkParam(eps = 3, output = "data.table"),
+                space = "expression"), expr)
+            # the call's selector wins over a key
+            expect_identical(createNetwork(g,
+                radiusNetworkParam(eps = 3, output = "data.table"),
+                key = "@spatial_locs//raw/", space = "expression"), expr)
         })
 
         it("createSpatialNetwork gives radiusNetworkParam a user path", {
@@ -765,7 +773,7 @@ describe("Network Creation Functions", {
 
             g2 <- createSpatialNetwork(g, method = "radius", radius = 60)
             expect_true("radius_network" %in%
-                list_spatial_networks_names(g2, spat_unit = "cell"))
+                .list_spatial_networks_names(g2, spat_unit = "cell"))
 
             sn <- getSpatialNetwork(g2, name = "radius_network")
             expect_identical(sn@method, "radius")

@@ -26,11 +26,13 @@ mapping \verb{(object, local_id) -> global_id}. This is an identity
 invalidation in \code{initialize()}.}
 
 \item{\code{mapping}}{\code{list} declaring how child-level content federates up to
-gmulti-level handles. Three named entries — \code{spat_unit}, \code{feat_type},
-and \code{values} (expression matrix names; flat, not per-universe) — each a
+gmulti-level handles. Three axes — \code{spat_unit}, \code{feat_type}, and
+\code{values} (expression matrix names; flat, not per-universe) — each a
 list of named character vectors mapping \verb{sample -> child-level name}.
 Every entry keys every sample; \code{NA_character_} is the deliberate-skip
-sentinel ("this sample does not contribute to this handle").
+sentinel ("this sample does not contribute to this handle"). A fourth
+entry, \code{join}, names each feature-type handle's join of differing
+panels: \code{"inner"} or \code{"outer"}.
 Auto-discovered at construction; edited via \code{\link[=gmultiMapping]{gmultiMapping()}}.}
 
 \item{\code{groups}}{named \code{list} of character vectors declaring that a name

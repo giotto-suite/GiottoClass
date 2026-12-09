@@ -282,35 +282,35 @@ setMethod("initialize", signature("giottoAffineImage"), function(.Object, ...) {
     ## -------------- ##
 
     # detect expression and subcellular data
-    avail_expr <- list_expression(.Object)
-    avail_si <- list_spatial_info(.Object)
-    avail_fi <- list_feature_info(.Object)
+    avail_expr <- .list_expression(.Object)
+    avail_si <- .list_spatial_info(.Object)
+    avail_fi <- .list_feature_info(.Object)
 
     used_spat_units <- unique(c(avail_expr$spat_unit, avail_si$spat_info))
     used_feat_types <- unique(c(avail_expr$feat_type, avail_fi$feat_info))
 
     # detect ID slots
-    avail_cid <- list_cell_id_names(.Object)
-    avail_fid <- list_feat_id_names(.Object)
+    avail_cid <- .list_cell_id_names(.Object)
+    avail_fid <- .list_feat_id_names(.Object)
 
     # detect metadata slots
-    avail_cm <- list_cell_metadata(.Object)
-    avail_fm <- list_feat_metadata(.Object)
+    avail_cm <- .list_cell_metadata(.Object)
+    avail_fm <- .list_feat_metadata(.Object)
 
     # detect spatial location slot
-    avail_sl <- list_spatial_locations(.Object)
+    avail_sl <- .list_spatial_locations(.Object)
 
     # detect nearest network slot
-    avail_nn <- list_nearest_networks(.Object)
+    avail_nn <- .list_nearest_networks(.Object)
 
     # detect dimension reduction slot
-    avail_dr <- list_dim_reductions(.Object)
+    avail_dr <- .list_dim_reductions(.Object)
 
     # detect spatial network slot
-    avail_sn <- list_spatial_networks(.Object)
+    avail_sn <- .list_spatial_networks(.Object)
 
     # detect spatial enrichment slot
-    avail_se <- list_spatial_enrichments(.Object)
+    avail_se <- .list_spatial_enrichments(.Object)
 
 
 
@@ -636,9 +636,9 @@ setMethod("initialize", signature("giottoAffineImage"), function(.Object, ...) {
     slot(gobject, "feat_ID") <- NULL
 
     # find available expr and info
-    avail_expr <- list_expression(gobject)
-    avail_si <- list_spatial_info(gobject)
-    avail_fi <- list_feature_info(gobject)
+    avail_expr <- .list_expression(gobject)
+    avail_si <- .list_spatial_info(gobject)
+    avail_fi <- .list_feature_info(gobject)
 
     used_spat_units <- unique(c(avail_expr$spat_unit, avail_si$spat_info))
     used_feat_types <- unique(c(avail_expr$feat_type, avail_fi$feat_info))
@@ -693,9 +693,9 @@ init_cell_metadata <- function(gobject,
     # data.table vars
     spat_unit <- feat_type <- NULL
 
-    avail_expr <- list_expression(gobject)
-    avail_spat_info <- list_spatial_info_names(gobject)
-    avail_feat_info <- list_feature_info_names(gobject)
+    avail_expr <- .list_expression(gobject)
+    avail_spat_info <- .list_spatial_info_names(gobject)
+    avail_feat_info <- .list_feature_info_names(gobject)
 
     # If no spatial_info then initialize for all expression matrices
     if (is.null(avail_spat_info)) {
@@ -760,9 +760,9 @@ init_feat_metadata <- function(gobject,
     # data.table vars
     spat_unit <- feat_type <- NULL
 
-    avail_expr <- list_expression(gobject)
-    avail_spat_info <- list_spatial_info_names(gobject)
-    avail_feat_info <- list_feature_info_names(gobject)
+    avail_expr <- .list_expression(gobject)
+    avail_spat_info <- .list_spatial_info_names(gobject)
+    avail_feat_info <- .list_feature_info_names(gobject)
 
     # If no spatial_info then initialize by expression mat
     if (is.null(avail_spat_info)) {

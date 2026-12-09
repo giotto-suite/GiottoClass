@@ -846,8 +846,8 @@ describe("giottoBinPoints leaf", {
     it("is visible to a diff when set on a giotto object", {
         gv <- GiottoData::loadGiottoMini("vizgen", verbose = FALSE)
         before <- objManifest(gv)
-        # the manifest keys records by their own tags, so the object is
-        # tagged as the slot key it is assigned under
+        # tagged as the slot key it is assigned under, so its record carries
+        # no tag warning
         gbp <- make_gbp()
         featType(gbp) <- "binpoints"
         gv@feat_info$binpoints <- gbp
@@ -856,13 +856,32 @@ describe("giottoBinPoints leaf", {
         expect_match(d$summary, "points added: binpoints")
     })
 
-    it("flags two records sharing an identity and keeps both", {
+    it("keys records by position and flags tags that disagree", {
         # direct assignment under a key the object's tags do not match
         gv <- GiottoData::loadGiottoMini("vizgen", verbose = FALSE)
         gv@feat_info$dup <- gv@feat_info$rna
         m <- objManifest(gv)
-        expect_true("feat_info.rna (duplicate identity)" %in% m$warnings)
+        expect_true("feat_info.dup (tags disagree: feat_type)" %in% m$warnings)
+        expect_identical(.rec(m, "feat_info", feat_type = "dup")$tags_disagree,
+            "feat_type")
         expect_length(.manifest_flatten(m$slots["feat_info"]), 2L)
+        out <- capture.output(print(m))
+        expect_true(any(grepl("tags disagree (1): feat_info.dup (feat_type)",
+            out, fixed = TRUE)))
+        expect_false(any(grepl("unreadable", out)))
+    })
+
+    it("lists positions in the table output without checking tags", {
+        gv <- GiottoData::loadGiottoMini("vizgen", verbose = FALSE)
+        gv@feat_info$dup <- gv@feat_info$rna
+        n <- 0L
+        testthat::local_mocked_bindings(.manifest_tags_disagree = function(...) {
+            n <<- n + 1L
+            character()
+        })
+        dt <- objManifest(gv, slots = "feat_info", output = "data.table")
+        expect_identical(n, 0L)
+        expect_true("dup" %in% dt$feat_type)
     })
 })
 

@@ -47,15 +47,16 @@ The two samples here are copies of the same mini dataset, which keeps the
 example small; everything below works the same with genuinely different
 samples.
 
-A multi behaves like a named list of its samples:
+A multi knows its samples by name:
 
 ```{r}
 names(mg)
 length(mg)
-
-g_a <- mg[["tissue_a"]]   # one sample, as a plain giotto
-class(g_a)
 ```
+
+Everything about a sample is read through the multi, with `samples =` or a
+`"sample::name"` name, so it comes back in the multi's terms: its cell IDs, its
+subset and its joint results.
 
 ## Cell IDs are qualified by sample
 
@@ -73,7 +74,9 @@ Feature IDs are shared across samples, so they are not qualified.
 ## Reading data
 
 The getters work on a multi as they do on a `giotto`, with a `samples =`
-argument to pick which samples to read.
+argument that narrows what the multi returns to some of its samples. A name
+can carry the sample instead: `name = "tissue_a::raw"` is
+`samples = "tissue_a", name = "raw"`.
 
 **Tabular data** — cell metadata, expression, feature metadata — comes back as
 one joint table across the samples. Cell metadata carries a `list_ID` column
@@ -88,6 +91,7 @@ expr <- getExpression(mg, output = "matrix")
 dim(expr)
 
 dim(getExpression(mg, output = "matrix", samples = "tissue_a"))
+dim(getExpression(mg, output = "matrix", name = "tissue_a::raw"))  # the same
 ```
 
 **Spatial data** — locations, polygons, points, images, spatial networks —
@@ -104,8 +108,7 @@ locs$tissue_a
 nrow(getSpatialLocations(mg, samples = "tissue_a")$tissue_a[])
 ```
 
-A sample's own locations, with its local IDs, are
-`getSpatialLocations(mg[["tissue_a"]])`. Samples come back as one object only
+Samples come back as one object only
 when they share a frame — see [Spaces](#spaces-laying-samples-out) below.
 
 A small helper draws the spatial locations it is given, one panel per sample,
@@ -179,24 +182,23 @@ mg <- addCellMetadata(mg,
     by_column = TRUE, column_cell_ID = "cell_ID")
 
 table(getCellMetadata(mg, output = "data.table")$batch)
-"batch" %in% names(getCellMetadata(mg[["tissue_a"]], output = "data.table"))
 ```
 
-Spatial data has no joint level, so it cannot be written through the multi:
-
-```{r, error = TRUE}
-setSpatialLocations(mg, locs_a)
-```
-
-To change one sample, take it out, edit it, and put it back:
+Spatial data has no joint level: it belongs to one sample, and is written
+with `sample =` naming it. IDs read through the multi can be written back as
+they are:
 
 ```{r, warning = FALSE}
-g <- mg[["tissue_b"]]
-g <- spatShift(g, dx = 500)
-mg[["tissue_b"]] <- g
+locs_b <- getSpatialLocations(mg, samples = "tissue_b")$tissue_b
+locs_b <- spatShift(locs_b, dx = 500)
+mg <- setSpatialLocations(mg, locs_b, sample = "tissue_b")
 
 range(getSpatialLocations(mg, samples = "tissue_b")$tissue_b[]$sdimx)
 ```
+
+A write may add to a sample, such as another set of locations, polygons, points
+or an image, but not change which cells a spatial unit has, since the joint
+results are built on them.
 
 ## Narrowing
 
@@ -324,7 +326,7 @@ Both put several samples into one workflow. They differ in what they keep.
 |---|---|---|
 | Each sample addressable by name | yes: `samples =`, groups | no: merged into one object |
 | Spatial data | stays with each sample, in its own frame | merged, with coordinate offsets |
-| A sample on its own | `mg[["name"]]` is a full `giotto` | not recoverable |
+| One sample's data | `samples = "name"` on any getter | not recoverable |
 | Laying samples out | recorded spaces, changeable later | fixed at join time |
 | Joint analysis | joint slots on the multi | the one object |
 

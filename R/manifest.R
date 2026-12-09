@@ -15,34 +15,6 @@ NULL
 
 .MANIFEST_SCHEMA_VERSION <- "0.2.0"
 
-# Slots read through as.list(giotto), and the slot each subobject class is
-# filed under. as.list() flattens the slot nesting away, so the slot is
-# recovered from the class. `cell_ID`/`feat_ID` are handled separately since
-# they hold plain character vectors rather than subobjects. `multiomics` is
-# left out: it holds bare results, not subobjects.
-.MANIFEST_SLOTS <- c(
-    "expression", "spatial_locs", "spatial_info", "feat_info",
-    "cell_metadata", "feat_metadata", "dimension_reduction", "nn_network",
-    "spatial_network", "spatial_enrichment", "images"
-)
-
-# checked in order with inherits(), so a subclass resolves to its parent's slot
-.MANIFEST_CLASS_SLOT <- c(
-    exprObj = "expression",
-    spatLocsObj = "spatial_locs",
-    giottoPolygon = "spatial_info",
-    giottoPoints = "feat_info",
-    giottoBinPoints = "feat_info",
-    cellMetaObj = "cell_metadata",
-    featMetaObj = "feat_metadata",
-    dimObj = "dimension_reduction",
-    nnNetObj = "nn_network",
-    spatialNetworkObj = "spatial_network",
-    spatEnrObj = "spatial_enrichment",
-    giottoLargeImage = "images",
-    giottoImage = "images"
-)
-
 # Record fields that identify an item within its slot, in identity order.
 # These are the accessor arguments, so a record's `keys` map straight to a
 # getter call. A record carries only the ones that apply to it.
@@ -51,13 +23,33 @@ NULL
     "name"
 )
 
-# Slots whose getter takes fewer keys than the subobject's tags. A polygon
-# set's spat_unit is its name (getPolygonInfo() takes `name`), and a point
-# set's name is its feat_type (getFeatureInfo() takes `feat_type`).
-.MANIFEST_SLOT_KEYS <- list(
+# Where each slot's subobjects sit: the keys of its nesting, in order. A
+# record is keyed by its position here, which is what a getter fetches by,
+# not by the subobject's own tags (adr/0011). A polygon set sits under its
+# name and a point set under its feat_type, which is all their getters take.
+# `spatial_grid` is walked only when asked for by `slots =`.
+.MANIFEST_NESTING <- list(
+    expression = c("spat_unit", "feat_type", "name"),
+    spatial_locs = c("spat_unit", "name"),
     spatial_info = "name",
-    feat_info = "feat_type"
+    feat_info = "feat_type",
+    cell_metadata = c("spat_unit", "feat_type"),
+    feat_metadata = c("spat_unit", "feat_type"),
+    dimension_reduction = c("reduction", "spat_unit", "feat_type",
+        "reduction_method", "name"),
+    nn_network = c("spat_unit", "feat_type", "nn_type", "name"),
+    spatial_network = c("spat_unit", "name"),
+    spatial_enrichment = c("spat_unit", "feat_type", "name"),
+    spatial_grid = c("spat_unit", "feat_type", "name"),
+    images = "name"
 )
+
+# Everything objManifest() can report, in the order `slots =` names them:
+# the subobject slots, the recipes, and the ID sets.
+.MANIFEST_ALL_SLOTS <- c(names(.MANIFEST_NESTING), "view", "spaces",
+    "cell_ID", "feat_ID")
+
+.MANIFEST_DETAIL <- c("full", "contents", "keys")
 
 ## guarded field collection ####
 
@@ -186,6 +178,11 @@ objUID <- function(x) {
 #' `name`, and `reduction` / `reduction_method` / `nn_type` where they apply),
 #' named as the accessor arguments. Derived on demand, so it is always current.
 #'
+#' A record is keyed by where its subobject sits in the slot, which is what a
+#' getter fetches it by. A record whose subobject's own tags disagree with
+#' that position carries `tags_disagree`, and is listed in `warnings`. The
+#' `data.table` output is a lookup by position and does not check.
+#'
 #' Companion to [objHistory()], which records *why* an object looks the way it
 #' does. The manifest records *what it is*. Object state is never reconstructed
 #' by replaying history.
@@ -193,15 +190,45 @@ objUID <- function(x) {
 #' Every accessor used is individually guarded: a field that cannot be read
 #' becomes `NULL` and its path is listed in the `warnings` element, rather than
 #' erroring the manifest.
-#' Every record carries a content fingerprint from [fingerprint_data()]. That
-#' is what detects a step that overwrites a matrix or a column in place, which
-#' leaves every name unchanged. In-memory content is hashed in full;
-#' disk-backed payloads are identified from their handle; images from their
-#' pixels at display resolution. Geometry is stride-sampled, with coordinates
-#' compared to 12 significant digits so a shapefile round trip does not read
-#' as a change. Sizes and extents are not reported: on a disk-backed object
-#' they cost a scan.
 #'
+#' @section Levels of detail:
+#' `detail` sets how much is read per record, and the manifest records it.
+#' * `"keys"`: the keys and class only. It reads tags, never payloads, so its
+#'   cost follows the number of subobjects, not their size.
+#' * `"contents"`: also what each subobject holds, from what is cached: cell
+#'   and feature IDs, column names and dimensions. A field that would need a
+#'   store query is listed in `unread` instead of being read.
+#' * `"full"` (default): the record's description and a content fingerprint
+#'   from [fingerprint_data()]. That is what detects a step that overwrites a
+#'   matrix or a column in place, which leaves every name unchanged.
+#'   In-memory content is hashed in full; disk-backed payloads are identified
+#'   from their handle; images from their pixels at display resolution.
+#'   Geometry is stride-sampled, with coordinates compared to 12 significant
+#'   digits so a shapefile round trip does not read as a change. Sizes and
+#'   extents are not reported: on a disk-backed object they cost a scan.
+#'
+#' [manifestDiff()] compares fingerprints only between two `"full"`
+#' manifests.
+#'
+#' @section giottoMulti:
+#' A `giottoMulti`'s records describe what its getters return, and carry a
+#' `source`:
+#' * `"stored"`: content in the multi's own joint slots.
+#' * `"assemblable"`: expression and metadata the getters assemble from the
+#'   samples through [gmultiMapping()], keyed by the mapping's handles, with
+#'   their `contributors` and, for expression and feature metadata, `join`. A
+#'   contributor whose sample cannot produce the item is listed in
+#'   `unsatisfiable`, since the read errors on it. A stored record shadows an
+#'   assemblable one with the same keys.
+#' * `"sample"`: spatial content that belongs to one `sample`, one record per
+#'   sample, under the mapping's handles. Spatial locations list the
+#'   `combinedSpace`s they fold under in `combined_in`.
+#'
+#' A sample's own content in a joint-type slot, such as its own PCA, is not a
+#' record of the multi. The frozen subset is applied to `"contents"`; views
+#' are not, since a view is a setting of a read.
+#'
+#' @section Reading back:
 #' A manifest can also be read back without loading the object: pass the
 #' folder written by [saveGiotto()], or the path to its `manifest.json`. The
 #' result is the manifest as it was at save time, in the same form
@@ -216,35 +243,106 @@ objUID <- function(x) {
 #' @param x giotto object, a manifest from `objManifest()`, or the path to a
 #' [saveGiotto()] folder or its `manifest.json`. A disk-backed project directory is read through its
 #' source: pass `name` to pick a snapshot (the most recent by default).
+#' @param slots character. Slots to report, such as `"expression"` or
+#' `"view"`. `NULL` (default) reports all of them; `"spatial_grid"` is
+#' reported only when named.
+#' @param spat_unit,feat_type,name character. Report only the records with
+#' these keys. A record that has no such key is left out
+#' @param ... further keys to filter by, as for `spat_unit`: `reduction`,
+#' `reduction_method`, `nn_type`
+#' @param detail character. `"full"` (default), `"contents"` or `"keys"`; see
+#' *Levels of detail*. With `output = "data.table"`, defaults to `"keys"`.
 #' @param levels logical. Whether to count the distinct values of each
 #' metadata column (`n_levels`), which shows a clustering result with its number
 #' of groups. Off by default: it is a full pass over every column, and the
 #' per-column fingerprints already detect the change. The id column is never
 #' counted. Not used when reading from a path.
 #' @param output character. `"gmanifest"` (default) returns the manifest as an
-#' R list; `"json"` returns it as a JSON string.
+#' R list; `"json"` returns it as a JSON string; `"data.table"` returns one row
+#' per record: `slot`, the key columns and `class`, plus `source` and `sample`
+#' on a `giottoMulti`.
 #' @param file character. Optional path to write the manifest to as JSON.
 #' When given, the path is returned invisibly and `output` is ignored.
 #' @param pretty logical. Whether to indent JSON output
-#' @param ... additional params (none implemented)
-#' @returns list of class `gmanifest`, a JSON string, or the `file` path
-#' invisibly
+#' @returns list of class `gmanifest`, a JSON string, a `data.table`, or the
+#' `file` path invisibly
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #'
 #' m <- objManifest(g)
 #' names(m$slots)
 #'
+#' objManifest(g, output = "data.table")
+#' objManifest(g, slots = "expression", detail = "contents")
+#' objManifest(g, slots = "dimension_reduction", reduction_method = "umap",
+#'     output = "data.table")$name
+#'
 #' cat(substr(objManifest(g, output = "json"), 1, 200))
 #' @export
 setMethod("objManifest", signature("gAny"), function(
-        x, levels = FALSE, output = c("gmanifest", "json"), file = NULL,
-        pretty = TRUE, ...) {
+        x, slots = NULL, spat_unit = NULL, feat_type = NULL, name = NULL,
+        ..., detail = c("full", "contents", "keys"),
+        levels = FALSE, output = c("gmanifest", "json", "data.table"),
+        file = NULL, pretty = TRUE) {
     checkmate::assert_flag(levels)
     output <- match.arg(output)
-    .manifest_output(.manifest_build(x, levels = levels), output = output,
-        file = file, pretty = pretty)
+    # a table of keys is what the table output is for, so it reads nothing
+    # else unless asked
+    detail <- if (missing(detail) && output == "data.table") {
+        "keys"
+    } else {
+        match.arg(detail)
+    }
+    slots <- .manifest_slots_arg(slots)
+    filters <- .manifest_filters_arg(c(list(spat_unit = spat_unit,
+        feat_type = feat_type, name = name), list(...)))
+    if (output == "data.table" && is.null(file)) {
+        # a lookup by position, which is what a getter fetches by; whether
+        # the tags agree is the full manifest's to report, and the table has
+        # nowhere to show it
+        return(.manifest_table(.manifest_keep(.manifest_records(x,
+            slots = slots, detail = detail, wenv = .manifest_wenv(),
+            levels = levels, tags = FALSE, filters = filters), filters)))
+    }
+    .manifest_output(.manifest_build(x, slots = slots, detail = detail,
+        levels = levels, filters = filters), output = output, file = file,
+        pretty = pretty)
 })
+
+# Key filters a call gives, checked once: only record keys, NULLs dropped.
+.manifest_filters_arg <- function(filters) {
+    bad <- setdiff(names(filters), .MANIFEST_KEY_FIELDS)
+    if (length(bad) > 0L || (length(filters) > 0L && is.null(names(filters)))) {
+        stop(sprintf(paste0("[objManifest] unknown argument(s): %s. Records ",
+            "are filtered by their keys: %s"), paste(bad, collapse = ", "),
+            paste(.MANIFEST_KEY_FIELDS, collapse = ", ")), call. = FALSE)
+    }
+    filters[!vapply(filters, is.null, logical(1L))]
+}
+
+# The records whose keys match every filter. A record without a filtered
+# key is left out.
+.manifest_keep <- function(recs, filters) {
+    if (length(filters) == 0L) return(recs)
+    Filter(function(r) {
+        all(vapply(names(filters), function(k) {
+            isTRUE(r$keys[[k]] %in% filters[[k]])
+        }, logical(1L)))
+    }, recs)
+}
+
+# The slots a call asks for, checked once.
+.manifest_slots_arg <- function(slots) {
+    if (is.null(slots)) return(setdiff(.MANIFEST_ALL_SLOTS, "spatial_grid"))
+    checkmate::assert_character(slots, any.missing = FALSE, min.len = 1L)
+    bad <- setdiff(slots, .MANIFEST_ALL_SLOTS)
+    if (length(bad) > 0L) {
+        stop(sprintf("[objManifest] unknown slot(s): %s. Slots: %s",
+            paste(sprintf("'%s'", bad), collapse = ", "),
+            paste(.MANIFEST_ALL_SLOTS, collapse = ", ")), call. = FALSE)
+    }
+    unique(slots)
+}
 
 setOldClass(c("gmanifest", "list"))
 
@@ -280,21 +378,25 @@ setMethod("objManifest", signature("character"), function(
     GiottoDisk::resolveSource(path)
 }
 
-# Builds the manifest for one container class. objManifest() on gAny handles
-# output, so a container that has no method here fails at dispatch rather
-# than reading slots it does not have.
+# Builds the manifest. A container states its reading rules once, in its
+# `.manifest_records()` method; a container with none fails at dispatch
+# rather than reading slots it does not have.
 setGeneric(".manifest_build",
     function(x, ...) standardGeneric(".manifest_build"))
 
-setMethod(".manifest_build", signature("giotto"), function(
-        x, levels = FALSE, ...) {
+# Every record the manifest reports, as a flat list, each carrying its
+# `slot`. The walk behind objManifest() at every level, and behind the
+# list_*() functions (adr/0011).
+setGeneric(".manifest_records",
+    function(x, ...) standardGeneric(".manifest_records"))
+
+setMethod(".manifest_build", signature("gAny"), function(
+        x, slots = .manifest_slots_arg(NULL), detail = "full", levels = FALSE,
+        filters = list(), ...) {
     wenv <- .manifest_wenv()
-
-    slots <- .manifest_items(x, wenv = wenv, levels = levels)
-    slots <- c(slots, .manifest_recipes(x, wenv = wenv))
-
-    ids <- .manifest_ids(x, wenv = wenv)
-    if (length(ids) > 0L) slots <- c(slots, ids)
+    recs <- .manifest_keep(.manifest_records(x, slots = slots,
+        detail = detail, wenv = wenv, levels = levels, filters = filters),
+        filters)
 
     out <- list(
         schema_version = .MANIFEST_SCHEMA_VERSION,
@@ -304,11 +406,14 @@ setMethod(".manifest_build", signature("giotto"), function(
         generated_at = format(
             as.POSIXlt(Sys.time(), tz = "UTC"), "%Y-%m-%dT%H:%M:%SZ"
         ),
+        # a "full" manifest leaves this out, so it reads as it always has
+        detail = if (detail != "full") detail,
         object = .manifest_object_info(x, wenv),
         summary = .manifest_summary(x, wenv),
-        slots = slots[order(names(slots))],
+        slots = .manifest_group(recs),
         warnings = unique(wenv$warnings)
     )
+    out <- out[!vapply(out, is.null, logical(1L))]
     class(out) <- c("gmanifest", "list")
     out
 })
@@ -340,6 +445,7 @@ setMethod(".manifest_build", signature("giotto"), function(
 }
 
 .manifest_summary <- function(x, wenv) {
+    if (inherits(x, "giottoMulti")) return(.gm_manifest_summary(x, wenv))
     # spatUnit() / featType() fold over every subobject the object holds, so a
     # unit that carries polygons and locations but no expression matrix - a
     # Xenium `nucleus`, say - is reported. Reading `names(@expression)` instead
@@ -386,119 +492,593 @@ setMethod(".manifest_build", signature("giotto"), function(
     )
 }
 
+# A multi's summary, in the handles its getters take: the mapping's spatial
+# units and feature types, and the cells and features read through it.
+.gm_manifest_summary <- function(x, wenv) {
+    su <- names(x@mapping$spat_unit)
+    ft <- names(x@mapping$feat_type)
+    count <- function(handles, f) {
+        n <- vapply(handles, function(h) {
+            length(.mfield(wenv, paste("summary", h, sep = "."),
+                function() f(h)))
+        }, integer(1L))
+        as.list(n[n > 0L])
+    }
+    filled <- function(sn) {
+        (methods::.hasSlot(x, sn) && length(slot(x, sn)) > 0L) ||
+            any(vapply(x@objects, function(g) length(slot(g, sn)) > 0L,
+                logical(1L)))
+    }
+    list(
+        spat_units = su,
+        feat_types = ft,
+        n_cells = count(su, function(h) spatIDs(x, spat_unit = h)),
+        n_features = count(ft, function(h) featIDs(x, feat_type = h)),
+        n_samples = length(x@objects),
+        has_images = filled("images"),
+        has_spatial_info = filled("spatial_info"),
+        has_feat_info = filled("feat_info"),
+        has_spatial_network = filled("spatial_network"),
+        has_dim_reduction = length(x@dimension_reduction) > 0L,
+        has_nn_network = length(x@nn_network) > 0L,
+        has_spatial_enrichment = length(x@spatial_enrichment) > 0L,
+        n_history_steps = length(x@parameters)
+    )
+}
+
 # cell_ID / feat_ID hold plain character vectors keyed by spat_unit /
 # feat_type. Fingerprint the ids rather than listing them: an id vector is
 # millions of entries wide and defeats the point of a manifest. Their counts
-# are in the summary block.
-.manifest_ids <- function(x, wenv) {
+# are in the summary block; "contents" reports them.
+.manifest_ids <- function(x, wenv, slots, detail = "full") {
     key <- c(cell_ID = "spat_unit", feat_ID = "feat_type")
     out <- list()
-    for (sn in names(key)) {
+    for (sn in intersect(names(key), slots)) {
         node <- .mfield(wenv, sn, function() slot(x, sn))
         if (is.null(node) || length(node) == 0L) next
-        nms <- sort(names(node))
-        out[[sn]] <- lapply(nms, function(nm) {
-            rec <- list(keys = stats::setNames(list(nm), key[[sn]]))
-            rec$fingerprint <- .manifest_fp(node[[nm]], wenv,
-                paste(sn, nm, sep = "."))
-            rec
-        })
+        for (nm in names(node)) {
+            rec <- list(slot = sn, keys = stats::setNames(list(nm), key[[sn]]))
+            if (detail == "contents") {
+                rec[[if (sn == "cell_ID") "cell_ids" else "feat_ids"]] <-
+                    node[[nm]]
+            } else if (detail == "full") {
+                rec$fingerprint <- .manifest_fp(node[[nm]], wenv,
+                    paste(sn, nm, sep = "."))
+            }
+            out <- c(out, list(rec))
+        }
     }
     out
 }
 
-## items ####
+## the walk ####
 
-# Move a described record's key fields under `keys`, in identity order. What is
-# in `keys` is the identity and nothing else is, so a reader needs no list of
-# which fields identify and which describe. Done once here rather than in every
-# leaf describer.
-.manifest_keyed <- function(rec, slot = NULL) {
-    kf <- intersect(.MANIFEST_KEY_FIELDS, names(rec))
-    keys <- rec[intersect(.MANIFEST_SLOT_KEYS[[slot %||% ""]] %||% kf, kf)]
-    # an empty named list, so a record with no keys still serializes `{}`
-    if (!length(keys)) keys <- stats::setNames(list(), character(0))
-    c(list(keys = keys), rec[setdiff(names(rec), kf)])
+# Each subobject in the asked-for slots, where it sits: `slot`, its position
+# `keys` and the object, in nesting order. A malformed branch - not a list
+# where the nesting continues, or not a subobject at the end - is skipped,
+# as a getter could not fetch it either.
+#
+# `filters` (a named list of key values) prunes the descent to matching
+# branches, so asking for one spat_unit's names reads one branch.
+.manifest_walk <- function(x, slots, filters = NULL) {
+    out <- list()
+    for (sn in intersect(slots, names(.MANIFEST_NESTING))) {
+        if (!methods::.hasSlot(x, sn)) next
+        node <- slot(x, sn)
+        if (length(node) == 0L) next
+        out <- c(out, .manifest_walk_node(node, sn,
+            .MANIFEST_NESTING[[sn]], character(), filters))
+    }
+    out
 }
 
-# Identity of a record within the manifest: its slot, then its keys. Used to
-# sort records, to prefix the warnings they raise, and by manifestDiff() to
-# pair records across manifests.
+.manifest_walk_node <- function(node, sn, keys, at, filters = NULL) {
+    if (length(at) == length(keys)) {
+        if (!isS4(node)) return(list())
+        return(list(list(slot = sn,
+            keys = stats::setNames(as.list(at), keys), obj = node)))
+    }
+    if (!is.list(node) || isS4(node) || is.null(names(node))) return(list())
+    nms <- names(node)
+    want <- filters[[keys[[length(at) + 1L]]]]
+    if (!is.null(want)) nms <- nms[nms %in% want]
+    unlist(lapply(nms, function(nm) {
+        .manifest_walk_node(node[[nm]], sn, keys, c(at, nm), filters)
+    }), recursive = FALSE)
+}
+
+# The subobject's own value for one key, or NULL where it carries none.
+.manifest_tag <- function(obj, key) {
+    v <- tryCatch(switch(key,
+        spat_unit = spatUnit(obj),
+        feat_type = featType(obj),
+        name = objName(obj),
+        reduction = slot(obj, "reduction"),
+        reduction_method = slot(obj, "reduction_method"),
+        nn_type = slot(obj, "nn_type")
+    ), error = function(e) NULL)
+    if (.is_blank(v)) NULL else as.character(v)
+}
+
+# How a record whose tags disagree with its position is listed in `warnings`.
+.manifest_tag_warning <- function(id, bad) {
+    paste0(id, " (tags disagree: ", paste(bad, collapse = ", "), ")")
+}
+
+# Keys whose position and tag differ. Only a direct slot assignment under
+# mismatched keys makes one; a getter fetches by position regardless.
+.manifest_tags_disagree <- function(obj, keys) {
+    bad <- vapply(names(keys), function(k) {
+        tag <- .manifest_tag(obj, k)
+        !is.null(tag) && !identical(tag, keys[[k]])
+    }, logical(1L))
+    names(keys)[bad]
+}
+
+# One walked subobject as a record at the requested level. `extra` fields
+# (a multi's `source`, `sample`) follow the class.
+.manifest_record <- function(entry, wenv, detail = "full", levels = FALSE,
+    extra = NULL, contents = NULL, tags = TRUE) {
+    obj <- entry$obj
+    rec <- c(list(slot = entry$slot, keys = entry$keys,
+        class = class(obj)[[1L]]), extra)
+    id <- .manifest_item_id(entry$slot, rec)
+    bad <- if (isTRUE(tags)) .manifest_tags_disagree(obj, entry$keys)
+    if (length(bad) > 0L) {
+        rec$tags_disagree <- bad
+        .mwarn(wenv, .manifest_tag_warning(id, bad))
+    }
+    if (detail == "keys") return(rec)
+    if (detail == "contents") {
+        return(c(rec, contents %||% .manifest_contents(obj)))
+    }
+    iw <- .manifest_wenv()
+    leaf <- .manifest_leaf(obj, wenv = iw, path = "", levels = levels)
+    for (w in iw$warnings) .mwarn(wenv, paste0(id, w))
+    c(rec, leaf[setdiff(names(leaf), c(.MANIFEST_KEY_FIELDS, "class"))])
+}
+
+setMethod(".manifest_records", signature("giotto"), function(
+        x, slots, detail = "full", wenv = .manifest_wenv(), levels = FALSE,
+        tags = TRUE, filters = NULL, ...) {
+    recs <- lapply(.manifest_walk(x, slots, filters), .manifest_record,
+        wenv = wenv, detail = detail, levels = levels, tags = tags)
+    c(recs, .manifest_recipes(x, wenv, slots, detail),
+        .manifest_ids(x, wenv, slots, detail))
+})
+
+## giottoMulti records ####
+
+# A multi's records describe what its getters return (adr/0011): content in
+# its joint slots ("stored"), joint expression and metadata its getters
+# assemble through @mapping ("assemblable", adr/0010), and spatial content
+# that belongs to one sample ("sample"). A sample's own content in a
+# joint-type slot - its PCA, its NN network - is not a record: it is not a
+# narrowing of the multi's and is not reachable through it (adr/0008). The
+# walk never assembles; what can be assembled is decided from @mapping and
+# the samples' keys alone.
+setMethod(".manifest_records", signature("giottoMulti"), function(
+        x, slots, detail = "full", wenv = .manifest_wenv(), levels = FALSE,
+        tags = TRUE, ...) {
+    joint <- intersect(slots, c("expression", "cell_metadata",
+        "feat_metadata", "dimension_reduction", "nn_network",
+        "spatial_network", "spatial_enrichment"))
+    stored <- lapply(.manifest_walk(x, joint), function(e) {
+        .manifest_record(e, wenv, detail, levels, tags = tags,
+            extra = list(source = "stored"),
+            contents = if (detail == "contents") {
+                .manifest_contents(.gm_apply_view(e$obj, x))
+            })
+    })
+    stored_ids <- vapply(stored, function(r) .manifest_item_id(r$slot, r),
+        character(1L))
+    assembled <- .gm_manifest_assemblable(x, slots, detail, wenv)
+    assembled <- assembled[!vapply(assembled, function(r) {
+        .manifest_item_id(r$slot, r) %in% stored_ids
+    }, logical(1L))]
+    c(stored, assembled,
+        .gm_manifest_sample(x, slots, detail, wenv, levels, tags),
+        .manifest_recipes(x, wenv, slots, detail),
+        .gm_manifest_ids(x, slots, detail, wenv))
+})
+
+# Every (spat_unit, feat_type) pair of handles some sample contributes to,
+# with the contributing samples and each one's child-level names.
+.gm_manifest_pairs <- function(x) {
+    su_map <- x@mapping$spat_unit
+    ft_map <- x@mapping$feat_type
+    out <- list()
+    for (su in names(su_map)) for (ft in names(ft_map)) {
+        s_su <- su_map[[su]][names(x@objects)]
+        s_ft <- ft_map[[ft]][names(x@objects)]
+        contrib <- names(x@objects)[!is.na(s_su) & !is.na(s_ft)]
+        if (length(contrib) == 0L) next
+        out <- c(out, list(list(su = su, ft = ft, contributors = contrib,
+            child_su = s_su[contrib], child_ft = s_ft[contrib])))
+    }
+    out
+}
+
+# Joint expression and metadata the multi's getters assemble from samples.
+.gm_manifest_assemblable <- function(x, slots, detail, wenv) {
+    slots <- intersect(slots, c("expression", "cell_metadata",
+        "feat_metadata"))
+    if (length(slots) == 0L) return(list())
+    out <- list()
+    for (p in .gm_manifest_pairs(x)) {
+        child_of <- function(s) x@objects[[s]]
+        has <- function(s, sn, extra = NULL) {
+            node <- slot(child_of(s), sn)[[p$child_su[[s]]]][[p$child_ft[[s]]]]
+            if (!is.null(extra)) node <- node[[extra]]
+            !is.null(node)
+        }
+        join <- x@mapping$join[[p$ft]] %||% "inner"
+        mk <- function(sn, keys, class, contrib, names_of = NULL) {
+            bad <- contrib[!vapply(contrib, function(s) {
+                has(s, sn, names_of[[s]])
+            }, logical(1L))]
+            rec <- list(slot = sn, keys = keys, class = class,
+                source = "assemblable", contributors = contrib)
+            if (sn != "cell_metadata") rec$join <- join
+            if (length(bad) > 0L) rec$unsatisfiable <- bad
+            if (detail == "contents") {
+                rec <- c(rec, .gm_manifest_assembled_contents(x, p, sn,
+                    contrib, join))
+            } else if (detail == "full") {
+                rec$fingerprint <- .gm_manifest_assembled_fp(x, p, sn,
+                    contrib, names_of, join, wenv)
+            }
+            rec
+        }
+        if ("expression" %in% slots) {
+            for (v in names(x@mapping$values)) {
+                vals <- x@mapping$values[[v]][p$contributors]
+                contrib <- p$contributors[!is.na(vals)]
+                if (length(contrib) == 0L) next
+                out <- c(out, list(mk("expression",
+                    list(spat_unit = p$su, feat_type = p$ft, name = v),
+                    "exprObj", contrib, as.list(vals[contrib]))))
+            }
+        }
+        for (sn in intersect(slots, c("cell_metadata", "feat_metadata"))) {
+            out <- c(out, list(mk(sn,
+                list(spat_unit = p$su, feat_type = p$ft),
+                if (sn == "cell_metadata") "cellMetaObj" else "featMetaObj",
+                p$contributors)))
+        }
+    }
+    out
+}
+
+# What an assembled item would hold, from the samples' ID sets and the
+# multi's frozen subset: feature IDs joined as the mapping records, cell IDs
+# in `sample::id` form.
+.gm_manifest_assembled_contents <- function(x, p, sn, contrib, join) {
+    feats <- lapply(contrib, function(s) {
+        x@objects[[s]]@feat_ID[[p$child_ft[[s]]]]
+    })
+    feat_ids <- if (join == "outer") {
+        unique(unlist(feats, use.names = FALSE))
+    } else {
+        Reduce(intersect, feats)
+    }
+    if (!is.null(x@feat_ID[[p$ft]])) {
+        feat_ids <- intersect(feat_ids, x@feat_ID[[p$ft]])
+    }
+    cell_ids <- unlist(lapply(contrib, function(s) {
+        remapCellIDs(x@objects[[s]]@cell_ID[[p$child_su[[s]]]], prefix = s)
+    }), use.names = FALSE)
+    if (!is.null(x@cell_ID[[p$su]])) {
+        cell_ids <- intersect(cell_ids, x@cell_ID[[p$su]])
+    }
+    switch(sn,
+        expression = list(dims = c(length(feat_ids), length(cell_ids)),
+            feat_ids = feat_ids, cell_ids = cell_ids),
+        cell_metadata = list(cell_ids = cell_ids,
+            columns = unique(c(unlist(lapply(contrib, function(s) {
+                dt <- x@objects[[s]]@cell_metadata[[p$child_su[[s]]]][[
+                    p$child_ft[[s]]]]
+                if (inherits(dt, "cellMetaObj")) colnames(dt@metaDT)
+            }), use.names = FALSE), "list_ID"))),
+        feat_metadata = list(feat_ids = feat_ids,
+            columns = unique(c(unlist(lapply(contrib, function(s) {
+                dt <- x@objects[[s]]@feat_metadata[[p$child_su[[s]]]][[
+                    p$child_ft[[s]]]]
+                if (inherits(dt, "featMetaObj")) colnames(dt@metaDT)
+            }), use.names = FALSE),
+            if (join == "outer") paste0("measured_", contrib))))
+    )
+}
+
+# An assembled item has no payload to hash. Its fingerprint is that of what
+# it is built from: the mapping entry and join, and each contributor's own
+# subobject, so a change to either reads as a change to the joint item.
+.gm_manifest_assembled_fp <- function(x, p, sn, contrib, names_of, join,
+    wenv) {
+    parts <- lapply(contrib, function(s) {
+        node <- slot(x@objects[[s]], sn)[[p$child_su[[s]]]][[p$child_ft[[s]]]]
+        if (!is.null(names_of)) node <- node[[names_of[[s]]]]
+        if (is.null(node)) return(NULL)
+        iw <- .manifest_wenv()
+        .manifest_leaf(node, wenv = iw, path = "")$fingerprint
+    })
+    if (any(vapply(parts, is.null, logical(1L)))) return(NULL)
+    .fp_hash(list(join = join, samples = contrib,
+        names = unlist(names_of[contrib]), parts = parts))
+}
+
+# Handles under which a sample's child-level name is read through the multi.
+.gm_manifest_handles <- function(x, axis, sample, child_name) {
+    m <- x@mapping[[axis]]
+    names(m)[vapply(m, function(e) {
+        identical(unname(e[sample]), child_name)
+    }, logical(1L))]
+}
+
+# Spatial content that belongs to one sample: each sample's own records for
+# those slots, re-keyed by the mapping's handles. Content under a name the
+# mapping does not map cannot be read through the multi and has no record.
+.gm_manifest_sample <- function(x, slots, detail, wenv, levels,
+    tags = TRUE) {
+    sample_slots <- intersect(slots, c("spatial_locs", "spatial_info",
+        "feat_info", "images", "spatial_network"))
+    if (length(sample_slots) == 0L) return(list())
+    combined <- Filter(function(sp) inherits(sp, "combinedSpace"), x@spaces)
+    out <- list()
+    for (s in names(x@objects)) {
+        for (e in .manifest_walk(x@objects[[s]], sample_slots)) {
+            axis_key <- switch(e$slot, feat_info = "feat_type",
+                spatial_info = "name", images = NULL, "spat_unit")
+            handles <- if (is.null(axis_key)) {
+                list(NULL)
+            } else {
+                axis <- if (axis_key == "feat_type") "feat_type" else
+                    "spat_unit"
+                as.list(.gm_manifest_handles(x, axis, s, e$keys[[axis_key]]))
+            }
+            for (h in handles) {
+                ee <- e
+                if (!is.null(h)) ee$keys[[axis_key]] <- h
+                extra <- list(source = "sample", sample = s)
+                if (e$slot == "spatial_locs") {
+                    extra$combined_in <- .gm_manifest_combined_in(x, combined,
+                        s, ee$keys)
+                }
+                if (e$slot == "spatial_network") {
+                    extra$space <- tryCatch(e$obj@parameters$space,
+                        error = function(err) NULL)
+                }
+                extra <- extra[!vapply(extra, is.null, logical(1L))]
+                contents <- if (detail == "contents") {
+                    .gm_manifest_sample_contents(x, s, e$obj, ee$keys)
+                }
+                rec <- .manifest_record(e, wenv, detail, levels,
+                    extra = extra, contents = contents, tags = tags)
+                rec$keys <- ee$keys
+                out <- c(out, list(rec))
+            }
+        }
+    }
+    out
+}
+
+# The combined spaces a sample's locations fold under: those it is a member
+# of whose every member carries locations under the same keys.
+.gm_manifest_combined_in <- function(x, combined, sample, keys) {
+    hits <- names(Filter(function(sp) {
+        members <- names(sp)
+        sample %in% members && all(vapply(members, function(m) {
+            csu <- unname(x@mapping$spat_unit[[keys$spat_unit]][m])
+            !is.na(csu) &&
+                !is.null(x@objects[[m]]@spatial_locs[[csu]][[keys$name]])
+        }, logical(1L)))
+    }, combined))
+    if (length(hits) == 0L) NULL else hits
+}
+
+# A sample's subobject as the multi returns it: cell IDs in `sample::id`
+# form, after the frozen subset of the record's spatial unit.
+.gm_manifest_sample_contents <- function(x, sample, obj, keys) {
+    out <- .manifest_contents(obj)
+    if (!is.null(out$cell_ids)) {
+        ids <- remapCellIDs(out$cell_ids, prefix = sample)
+        allowed <- x@cell_ID[[keys$spat_unit %||% keys$name %||% ""]]
+        if (!is.null(allowed)) ids <- intersect(ids, allowed)
+        out$cell_ids <- ids
+    }
+    out
+}
+
+# The multi's ID sets: one per declared spat_unit / feat_type handle, as
+# spatIDs() / featIDs() on the multi return them.
+.gm_manifest_ids <- function(x, slots, detail, wenv) {
+    out <- list()
+    spec <- list(cell_ID = c("spat_unit", "spat_unit"),
+        feat_ID = c("feat_type", "feat_type"))
+    for (sn in intersect(names(spec), slots)) {
+        axis <- spec[[sn]][[1L]]
+        for (h in union(names(x@mapping[[axis]]), names(slot(x, sn)))) {
+            rec <- list(slot = sn, keys = stats::setNames(list(h), axis),
+                source = "assemblable")
+            if (detail != "keys") {
+                ids <- .mfield(wenv, paste(sn, h, sep = "."), function() {
+                    if (sn == "cell_ID") spatIDs(x, spat_unit = h) else
+                        featIDs(x, feat_type = h)
+                })
+                if (detail == "contents") {
+                    rec[[if (sn == "cell_ID") "cell_ids" else "feat_ids"]] <-
+                        ids
+                } else {
+                    rec$fingerprint <- .manifest_fp(ids, wenv,
+                        paste(sn, h, sep = "."))
+                }
+            }
+            out <- c(out, list(rec))
+        }
+    }
+    out
+}
+
+# Identity of a record within the manifest: its slot, then its keys, then
+# its sample on a multi. Used to sort records, to prefix the warnings they
+# raise, and by manifestDiff() to pair records across manifests.
 .manifest_item_id <- function(slot, rec) {
     keys <- vapply(rec$keys, function(k) paste(k, collapse = ","),
         character(1L))
-    paste(c(slot, keys), collapse = ".")
+    paste(c(slot, keys, rec$sample), collapse = ".")
 }
 
-.manifest_class_slot <- function(obj) {
-    for (cl in names(.MANIFEST_CLASS_SLOT)) {
-        if (inherits(obj, cl)) return(.MANIFEST_CLASS_SLOT[[cl]])
-    }
-    NULL
-}
-
-# One record per subobject from as.list(giotto), grouped by slot. Each record
-# is described with a private warnings collector first, since its identity is
-# only known once its key fields have been read; the warnings are then filed
-# under that identity. Records are sorted by identity so output is canonical
-# and diffs are stable.
-.manifest_items <- function(x, wenv, levels = FALSE) {
-    objs <- .mfield(wenv, "slots", function() {
-        as.list(x, slots = .MANIFEST_SLOTS)
-    })
+# Records grouped by slot, without their `slot` field, and sorted by
+# identity so output is canonical and diffs are stable.
+.manifest_group <- function(recs) {
     out <- list()
     ids <- list()
-    for (obj in objs) {
-        sn <- .manifest_class_slot(obj)
-        if (is.null(sn)) {
-            .mwarn(wenv, paste0("slots.", class(obj)[[1L]]))
-            next
-        }
-        iw <- .manifest_wenv()
-        rec <- .manifest_keyed(
-            .manifest_leaf(obj, wenv = iw, path = "", levels = levels),
-            slot = sn
-        )
-        id <- .manifest_item_id(sn, rec)
-        for (w in iw$warnings) .mwarn(wenv, paste0(id, w))
+    for (rec in recs) {
+        sn <- rec$slot
+        ids[[sn]] <- c(ids[[sn]], .manifest_item_id(sn, rec))
+        rec$slot <- NULL
         out[[sn]] <- c(out[[sn]], list(rec))
-        ids[[sn]] <- c(ids[[sn]], id)
     }
-    for (sn in names(out)) {
-        # Keys come from each subobject's own tags. Two subobjects tagged
-        # alike - one placed by direct slot assignment under a key its tags do
-        # not match - share an identity, which no getter call can tell apart.
-        for (id in unique(ids[[sn]][duplicated(ids[[sn]])])) {
-            .mwarn(wenv, paste0(id, " (duplicate identity)"))
-        }
-        out[[sn]] <- out[[sn]][order(ids[[sn]])]
+    for (sn in names(out)) out[[sn]] <- out[[sn]][order(ids[[sn]])]
+    out[order(names(out))]
+}
+
+# The key columns of the table output, in identity order.
+.MANIFEST_TABLE_COLS <- c("slot", .MANIFEST_KEY_FIELDS, "class")
+
+# One row per record, in walk order: the slot, every key column (`NA` where
+# a key does not apply) and the class, plus `source` / `sample` when the
+# records carry them.
+.manifest_table <- function(recs) {
+    extra <- intersect(c("source", "sample"),
+        unique(unlist(lapply(recs, names), use.names = FALSE)))
+    cols <- c(.MANIFEST_TABLE_COLS, extra)
+    if (length(recs) == 0L) {
+        out <- data.table::as.data.table(stats::setNames(
+            rep(list(character()), length(cols)), cols))
+        return(out)
     }
-    out
+    out <- lapply(cols, function(cn) {
+        key <- cn %in% .MANIFEST_KEY_FIELDS
+        vapply(recs, function(rec) {
+            v <- if (key) rec$keys[[cn]] else rec[[cn]]
+            if (is.null(v)) NA_character_ else as.character(v[[1L]])
+        }, character(1L))
+    })
+    data.table::setDT(stats::setNames(out, cols))
 }
 
 # Views and spaces are recipes, not data: plain-list steps kept by name in
-# `@view` / `@spaces`. as.list(giotto) does not return them, and their name
-# is the list key rather than a tag on the object, so they are read here by key.
-.manifest_recipes <- function(x, wenv) {
+# `@view` / `@spaces`. Their name is the list key rather than a tag on the
+# object, so they are read here by key.
+.manifest_recipes <- function(x, wenv, slots, detail = "full") {
     out <- list()
-    for (sn in c("view", "spaces")) {
+    for (sn in intersect(c("view", "spaces"), slots)) {
         if (!methods::.hasSlot(x, sn)) next
         lst <- .mfield(wenv, sn, function() slot(x, sn))
         if (length(lst) == 0L) next
-        recs <- lapply(sort(names(lst)), function(nm) {
-            iw <- .manifest_wenv()
-            rec <- .manifest_keyed(c(
-                list(name = nm),
-                .manifest_leaf(lst[[nm]], wenv = iw, path = "")
-            ))
-            id <- .manifest_item_id(sn, rec)
-            for (w in iw$warnings) .mwarn(wenv, paste0(id, w))
-            rec
-        })
-        out[[sn]] <- recs
+        for (nm in names(lst)) {
+            rec <- list(slot = sn, keys = list(name = nm),
+                class = class(lst[[nm]])[[1L]])
+            if (detail != "keys") {
+                iw <- .manifest_wenv()
+                leaf <- .manifest_leaf(lst[[nm]], wenv = iw, path = "")
+                if (detail == "contents") leaf$fingerprint <- NULL
+                rec <- c(rec, leaf[setdiff(names(leaf), "class")])
+                id <- .manifest_item_id(sn, rec)
+                for (w in iw$warnings) .mwarn(wenv, paste0(id, w))
+            }
+            out <- c(out, list(rec))
+        }
     }
     out
 }
+
+## contents ####
+
+# What a subobject holds, from what is cached and never by a store query: a
+# field that would need one is named in `unread` instead (adr/0011). One
+# method per payload family, like the leaf describers.
+setGeneric(".manifest_contents", function(x, ...) {
+    standardGeneric(".manifest_contents")
+})
+
+# The dimnames of an in-memory matrix; a store's are not read here.
+.manifest_matrix_ids <- function(m, rows, cols) {
+    if (inherits(m, c("matrix", "Matrix"))) {
+        out <- list(dims = dim(m))
+        out[[rows]] <- rownames(m)
+        out[[cols]] <- colnames(m)
+        return(out)
+    }
+    list(unread = c("dims", rows, cols))
+}
+
+.manifest_dt_contents <- function(dt, id_col, ids_as) {
+    if (!inherits(dt, "data.frame")) {
+        return(list(unread = c("dims", ids_as, "columns")))
+    }
+    out <- list(dims = dim(dt), columns = colnames(dt))
+    if (id_col %in% colnames(dt)) out[[ids_as]] <- as.character(dt[[id_col]])
+    out
+}
+
+setMethod(".manifest_contents", signature("ANY"), function(x, ...) list())
+
+setMethod(".manifest_contents", signature("exprData"), function(x, ...) {
+    .manifest_matrix_ids(x@exprMat, "feat_ids", "cell_ids")
+})
+
+setMethod(".manifest_contents", signature("cellMetaObj"), function(x, ...) {
+    .manifest_dt_contents(x@metaDT, "cell_ID", "cell_ids")
+})
+
+setMethod(".manifest_contents", signature("featMetaObj"), function(x, ...) {
+    .manifest_dt_contents(x@metaDT, "feat_ID", "feat_ids")
+})
+
+setMethod(".manifest_contents", signature("coordDataDT"), function(x, ...) {
+    .manifest_dt_contents(x@coordinates, "cell_ID", "cell_ids")
+})
+
+setMethod(".manifest_contents", signature("enrData"), function(x, ...) {
+    .manifest_dt_contents(x@enrichDT, "cell_ID", "cell_ids")
+})
+
+setMethod(".manifest_contents", signature("dimObj"), function(x, ...) {
+    ids <- if (identical(x@reduction, "feats")) "feat_ids" else "cell_ids"
+    out <- .manifest_matrix_ids(x@coordinates, ids, "columns")
+    out
+})
+
+setMethod(".manifest_contents", signature("nnData"), function(x, ...) {
+    .manifest_graph_contents(x@network)
+})
+
+setMethod(".manifest_contents", signature("spatNetData"), function(x, ...) {
+    .manifest_graph_contents(x@network)
+})
+
+.manifest_graph_contents <- function(net) {
+    if (!inherits(net, "igraph")) return(list(unread = c("dims", "cell_ids")))
+    list(dims = c(igraph::vcount(net), igraph::ecount(net)),
+        cell_ids = names(igraph::V(net)))
+}
+
+setMethod(".manifest_contents", signature("terraVectData"), function(x, ...) {
+    sv <- x@spatVector
+    if (!inherits(sv, "SpatVector")) {
+        return(list(unread = c("dims", "columns",
+            if (inherits(x, "giottoPolygon")) "cell_ids" else "feat_ids")))
+    }
+    out <- list(dims = dim(sv), columns = names(sv))
+    if (inherits(x, "giottoPolygon")) {
+        out$cell_ids <- as.character(spatIDs(x))
+    } else if ("feat_ID" %in% names(sv)) {
+        out$feat_ids <- unique(as.character(sv$feat_ID))
+    }
+    out
+})
 
 ## leaf describers ####
 
@@ -1124,9 +1704,26 @@ print.gmanifest <- function(x, ...) {
             cat(sprintf("    %s\n", paste(unlist(rec$keys), collapse = " / ")))
         }
     }
-    if (length(x$warnings)) {
-        cat(sprintf("  unreadable (%d): %s\n", length(x$warnings),
-            paste(x$warnings, collapse = ", ")))
+    # a record whose tags disagree read cleanly, so it is not unreadable
+    tagged <- unlist(lapply(names(x$slots), function(sn) {
+        lapply(x$slots[[sn]], function(rec) {
+            if (length(rec$tags_disagree)) {
+                id <- .manifest_item_id(sn, rec)
+                list(id = id, label = sprintf("%s (%s)", id,
+                    paste(rec$tags_disagree, collapse = ", ")),
+                    warning = .manifest_tag_warning(id, rec$tags_disagree))
+            }
+        })
+    }), recursive = FALSE)
+    tagged <- Filter(Negate(is.null), tagged)
+    if (length(tagged)) {
+        cat(sprintf("  tags disagree (%d): %s\n", length(tagged),
+            paste(vapply(tagged, `[[`, "", "label"), collapse = ", ")))
+    }
+    unread <- setdiff(x$warnings, vapply(tagged, `[[`, "", "warning"))
+    if (length(unread)) {
+        cat(sprintf("  unreadable (%d): %s\n", length(unread),
+            paste(unread, collapse = ", ")))
     }
     invisible(x)
 }

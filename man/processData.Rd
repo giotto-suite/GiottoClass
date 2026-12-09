@@ -16,9 +16,11 @@ processData(x, param, ...)
   ...,
   spat_unit = NULL,
   feat_type = NULL,
-  expression_values = "normalized",
-  spatial_network_name = "Delaunay_network",
-  feats = NULL
+  key = NULL,
+  network = NULL,
+  feats = NULL,
+  expression_values = NULL,
+  spatial_network_name = NULL
 )
 }
 \arguments{
@@ -33,21 +35,31 @@ processData(x, param, ...)
 
 \item{spat_unit, feat_type}{spatial unit and feature type}
 
-\item{expression_values}{expression values to smooth}
-
-\item{spatial_network_name}{spatial network to smooth over}
+\item{key}{a \code{\link[=gkey]{gkey()}}, or its string form, naming the expression to
+smooth. \code{NULL} (default) is the \code{normalized} expression. \code{spat_unit},
+\code{feat_type} and \code{expression_values}, when given, take precedence over
+the key's}
 
 \item{feats}{features to smooth (default all)}
+
+\item{expression_values, spatial_network_name}{the names of the expression
+and the spatial network, refining \code{key} and \code{network} (see \code{\link[=gkey]{gkey()}})}
 }
 \value{
 An object of the same class containing the processed values
 }
 \description{
-Generic for processing an object containing measured values.
-Specific methods should be defined for this generic to
-perform pre or post processing specific to a data class type. No methods
-are exported from \pkg{GiottoClass}. The methods, which may
-differ depending on the input data, are attached from other packages which
-focus on analyses and/or alternative data representations with specific ways
-to implement those analyses.
+Generic for processing an object containing measured values
+into the same shape: a matrix in, a matrix out, or a \code{giotto} object whose
+input is processed and written back. On an object, \verb{key =} names the input
+(see \code{\link[=gkey]{gkey()}}) and defaults to what the method has always read. Methods
+for analyses are attached from other packages which focus on analyses
+and/or alternative data representations.
 }
+\section{giotto}{
+
+On a \code{giotto}, the spatialSmoothParam method also reads a spatial network,
+named by \code{network}: a \code{\link[=gkey]{gkey()}} or its string form, \code{NULL} (default) for
+\code{Delaunay_network}.
+}
+

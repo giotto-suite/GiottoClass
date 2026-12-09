@@ -144,7 +144,7 @@ NULL
 .MANIFEST_CMP_FIELDS <- c(
     "dtype", "method", "directed", "compact", "has_unfiltered",
     "overlaps_computed", "on_disk", "fingerprint", "columns", "provenance",
-    "n_steps", "step_types"
+    "n_steps", "step_types", "join", "contributors"
 )
 
 #' @name manifestDiff
@@ -157,6 +157,10 @@ NULL
 #' This is what an execution tool attaches to each result so a model, a critic
 #' or a scorer knows what an operation actually did, rather than inferring it
 #' from printed console output.
+#'
+#' Fingerprints are compared only when both manifests are `"full"`
+#' (`objManifest(detail = )`): a `"keys"` or `"contents"` manifest carries
+#' none, and its records are compared by what they do carry.
 #' @param before `gmanifest` or `NULL` (treated as "object did not exist")
 #' @param after `gmanifest`
 #' @returns list with `changed` (logical), `summary` (character scalar) and
@@ -193,6 +197,12 @@ manifestDiff <- function(before, after) {
 
     fb <- .manifest_flatten(before$slots)
     fa <- .manifest_flatten(after$slots)
+    # a lighter level carries no fingerprints, which must not read as
+    # content removed (adr/0011)
+    full <- identical(before$detail %||% "full", "full") &&
+        identical(after$detail %||% "full", "full")
+    cmp_fields <- if (full) .MANIFEST_CMP_FIELDS else
+        setdiff(.MANIFEST_CMP_FIELDS, "fingerprint")
 
     added <- setdiff(names(fa), names(fb))
     removed <- setdiff(names(fb), names(fa))
@@ -201,7 +211,11 @@ manifestDiff <- function(before, after) {
     modified <- list()
     for (p in shared) {
         fields <- character()
-        for (f in .MANIFEST_CMP_FIELDS) {
+        for (f in cmp_fields) {
+            # across levels, a field one side does not read is not a change
+            if (!full && (is.null(fb[[p]][[f]]) || is.null(fa[[p]][[f]]))) {
+                next
+            }
             if (identical(f, "columns")) {
                 # compare by column name, so a reordered column list is not
                 # reported as a change while an added, dropped, re-levelled or
@@ -215,7 +229,8 @@ manifestDiff <- function(before, after) {
                     any(vapply(kept, function(cc) {
                         .manifest_levels_moved(cb[[cc]], ca[[cc]])
                     }, logical(1L))) ||
-                    !identical(fb_[sort(names(fb_))], fa_[sort(names(fa_))])) {
+                    (full && !identical(fb_[sort(names(fb_))],
+                        fa_[sort(names(fa_))]))) {
                     fields <- c(fields, f)
                 }
                 next
@@ -233,9 +248,10 @@ manifestDiff <- function(before, after) {
 
     # Records with no fingerprint on either side could have changed without
     # the diff seeing it, so "no state change" must not be claimed for them.
-    unfingerprinted <- shared[vapply(shared, function(p) {
-        is.null(fb[[p]]$fingerprint) && is.null(fa[[p]]$fingerprint)
-    }, logical(1L))]
+    unfingerprinted <- if (!full) character() else shared[vapply(shared,
+        function(p) {
+            is.null(fb[[p]]$fingerprint) && is.null(fa[[p]]$fingerprint)
+        }, logical(1L))]
 
     phrases <- .manifest_diff_phrases(
         fb, fa, added, removed, modified,

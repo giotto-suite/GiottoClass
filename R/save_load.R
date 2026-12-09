@@ -123,7 +123,7 @@ saveGiotto <- function(
 
     ## save spatVector objects related to feature information
     vmsg(.v = verbose, "1. Start writing feature information")
-    feat_info_names <- list_feature_info_names(gobject)
+    feat_info_names <- .list_feature_info_names(gobject)
 
     if (!is.null(feat_info_names)) {
         for (feat in feat_info_names) {
@@ -136,7 +136,7 @@ saveGiotto <- function(
 
     ## save spatVector objects related to spatial information
     if (verbose) wrap_msg("2. Start writing spatial information \n")
-    spat_info_names <- list_spatial_info_names(gobject)
+    spat_info_names <- .list_spatial_info_names(gobject)
 
     if (!is.null(spat_info_names)) {
         for (spatinfo in spat_info_names) {
@@ -150,7 +150,7 @@ saveGiotto <- function(
     ## save images
     vmsg(.v = verbose, "3. Start writing image information")
     # only `giottoLargeImages` need to be saved separately
-    image_names <- list_images_names(gobject, img_type = "largeImage")
+    image_names <- .list_images_names(gobject, img_type = "largeImage")
 
     if (!is.null(image_names) && export_image) {
         image_dir <- paste0(use_dir, "/", "Images")

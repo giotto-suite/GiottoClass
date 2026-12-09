@@ -70,7 +70,8 @@ test_that("the giotto method writes smoothed values for the chosen features", {
     g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
     feats <- head(featIDs(g), 5)
     g <- processData(g, spatialSmoothParam(smoothing = 0.5),
-        spatial_network_name = "spatial_network", feats = feats)
+        network = gkey(slot = "spatial_network", name = "spatial_network"),
+        feats = feats)
     sm <- getExpression(g, values = "smoothed", output = "matrix")
     expect_identical(rownames(sm), feats)
     raw <- getExpression(g, values = "normalized", output = "matrix")[feats, ]
@@ -78,4 +79,22 @@ test_that("the giotto method writes smoothed values for the chosen features", {
     expect_equal(as.matrix(sm),
         as.matrix(processData(raw, spatialSmoothParam(smoothing = 0.5),
             network = net)))
+})
+
+test_that("the giotto method takes its inputs as keys; the old names alias them", {
+    g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+    feats <- head(featIDs(g), 5)
+    p <- spatialSmoothParam(smoothing = 0.5)
+    by_key <- processData(g, p, key = "@expression/rna/raw/",
+        network = "@spatial_network//spatial_network/", feats = feats)
+    by_old <- processData(g, p, expression_values = "raw",
+        spatial_network_name = "spatial_network", feats = feats)
+    expect_identical(getExpression(by_key, values = "smoothed")[],
+        getExpression(by_old, values = "smoothed")[])
+    # the call's selector wins over a key
+    by_both <- processData(g, p, key = "@expression/rna/normalized/",
+        expression_values = "raw",
+        network = "@spatial_network//spatial_network/", feats = feats)
+    expect_identical(getExpression(by_both, values = "smoothed")[],
+        getExpression(by_key, values = "smoothed")[])
 })

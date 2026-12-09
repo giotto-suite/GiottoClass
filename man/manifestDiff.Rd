@@ -26,6 +26,10 @@ never a \code{giotto} object.
 This is what an execution tool attaches to each result so a model, a critic
 or a scorer knows what an operation actually did, rather than inferring it
 from printed console output.
+
+Fingerprints are compared only when both manifests are \code{"full"}
+(\code{objManifest(detail = )}): a \code{"keys"} or \code{"contents"} manifest carries
+none, and its records are compared by what they do carry.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

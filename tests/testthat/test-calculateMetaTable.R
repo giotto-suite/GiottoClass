@@ -138,7 +138,7 @@ test_that("slot refuses a name param that points elsewhere, and bad values", {
     expect_error(
         spatValues(g, feats = "leiden_clus", slot = "cell_metadata",
             expression_values = "raw"),
-        "conflicts with `expression_values`"
+        "`expression_values` searches \"expression\", which conflicts"
     )
     expect_error(spatValues(g, feats = "leiden_clus", slot = "metadata"))
     # agreeing params are fine

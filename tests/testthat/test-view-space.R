@@ -919,15 +919,69 @@ test_that("spatValues view re-entry guard prevents recursion", {
     expect_equal(nrow(sv_v), nrow(sv_raw))
 })
 
-test_that("spatValues space = NULL is no-op (currently accepted but not value-transforming)", {
+test_that("spatValues space = reads spatial locations in that frame", {
     g <- .fixture_giotto()
-    g <- spin(g, 30, space = "tilted")
-    sv_native <- spatValues(g, feats = "leiden_clus")
-    sv_space <- spatValues(g, feats = "leiden_clus", space = "tilted")
-    # space does NOT transform value columns (leiden_clus is a label);
-    # rows and values are unchanged
-    expect_equal(nrow(sv_native), nrow(sv_space))
-    expect_setequal(sv_native$leiden_clus, sv_space$leiden_clus)
+    g <- rescale(g, fx = 2, fy = 2, x0 = 0, y0 = 0, space = "scaled2x")
+    sl <- getSpatialLocations(g, space = "scaled2x", output = "data.table")
+    native <- spatValues(g, feats = c("sdimx", "sdimy"))
+    direct <- spatValues(g, feats = c("sdimx", "sdimy"), space = "scaled2x")
+    expect_equal(direct$sdimx, sl$sdimx)
+    expect_equal(direct$sdimx, 2 * native$sdimx)
+    key <- svkey(feats = c("sdimx", "sdimy"), slot = "spatial_locs")
+    expect_equal(spatValues(g, svkey = key, space = "scaled2x"), direct)
+    listed <- spatValues(g, svkey = list(key,
+        svkey(feats = "leiden_clus")), space = "scaled2x")
+    expect_equal(listed$sdimy, sl$sdimy)
+    # a label is not a coordinate
+    expect_identical(spatValues(g, feats = "leiden_clus", space = "scaled2x"),
+        spatValues(g, feats = "leiden_clus"))
+})
+
+test_that("spatValues space = on a giottoMulti applies each sample's frame", {
+    mg <- .fixture_gmulti()
+    mg <- spin(mg, 30, space = "atlas", samples = "a")
+    mg <- spin(mg, 45, space = "atlas", samples = "b")
+    sl <- .gm_fold_spatlocs(getSpatialLocations(mg, space = "atlas"))[]
+    sv <- spatValues(mg, feats = c("sdimx", "sdimy"), space = "atlas")
+    expect_equal(sv$sdimx[match(sl$cell_ID, sv$cell_ID)], sl$sdimx)
+})
+
+test_that("spatValues view and space together narrow and transform", {
+    g <- .fixture_giotto()
+    g <- subset(g, leiden_clus == "1", view = "c1")
+    g <- rescale(g, fx = 2, fy = 2, x0 = 0, y0 = 0, space = "scaled2x")
+    sl <- getSpatialLocations(g, view = "c1", space = "scaled2x",
+        output = "data.table")
+    sv <- spatValues(g, feats = "sdimx", view = "c1", space = "scaled2x")
+    expect_equal(sv$cell_ID, sl$cell_ID)
+    expect_equal(sv$sdimx, sl$sdimx)
+})
+
+test_that("a read of several items resolves its view once per scope", {
+    g <- .fixture_giotto()
+    g <- subset(g, leiden_clus == "1", view = "c1")
+    n <- 0L
+    orig <- .surviving_cell_ids
+    local_mocked_bindings(.surviving_cell_ids = function(...) {
+        n <<- n + 1L
+        orig(...)
+    })
+    keys <- list(svkey(feats = "Gfap", expression_values = "raw"),
+        svkey(feats = "Gfap", expression_values = "normalized"),
+        svkey(feats = "nr_feats", slot = "cell_metadata"))
+    sv <- spatValues(g, svkey = keys, view = "c1")
+    expect_identical(n, 1L)
+    expect_true(all(sv$cell_ID %in% pDataDT(g)[leiden_clus == "1", cell_ID]))
+
+    n <- 0L
+    got <- getGiotto(g, key = list(
+        gkey(slot = "expression", name = "raw"),
+        gkey(slot = "expression", name = "normalized"),
+        gkey(slot = "cell_metadata")), view = "c1")
+    expect_identical(n, 1L)
+    expect_identical(got[[2L]][],
+        getExpression(g, values = "normalized", view = "c1",
+            output = "exprObj")[])
 })
 
 

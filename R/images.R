@@ -336,7 +336,7 @@ addGiottoImageMG <- function(gobject,
 
     if (is.null(spat_loc_name)) {
         if (!is.null(slot(gobject, "spatial_locs"))) {
-            spat_loc_name <- list_spatial_locations(
+            spat_loc_name <- .list_spatial_locations(
                 gobject = gobject, spat_unit = spat_unit
             )[1, ]
         } else {
@@ -1937,7 +1937,7 @@ addGiottoLargeImage <- function(gobject = NULL,
 
         im_name <- im@name
 
-        all_im_names <- list_images_names(gobject)
+        all_im_names <- .list_images_names(gobject)
 
         if (im_name %in% all_im_names) {
             wrap_msg(
@@ -2355,12 +2355,12 @@ reconnectGiottoImage <- function(gobject,
 
     # 1. Find names and locations of image objects in gobject: ----------------#
     if (reconnect_type %in% c("image", "largeImage")) {
-        availableImgs <- list_images(
+        availableImgs <- .list_images(
             gobject = gobject,
             img_type = reconnect_type
         )
     } else if (reconnect_type == "all") {
-        availableImgs <- list_images(gobject = gobject)
+        availableImgs <- .list_images(gobject = gobject)
     } else {
         default <- stop("reconnect_type input unrecognized")
     }
@@ -2392,7 +2392,7 @@ reconnectGiottoImage <- function(gobject,
         for (image_type in image_type_list) {
             # Images to update will be ANY available images
             # Get list of image object names
-            name_list[[image_type]] <- list_images_names(
+            name_list[[image_type]] <- .list_images_names(
                 gobject = gobject,
                 img_type = image_type
             )
@@ -2492,7 +2492,7 @@ reconnectGiottoImage <- function(gobject,
                     must be the same as in ", image_type, "_path arg. \n"
                 )
             }
-            if (!all(name_list[[image_type]] %in% list_images_names(
+            if (!all(name_list[[image_type]] %in% .list_images_names(
                 gobject = gobject, img_type = image_type
             ))) {
                 stop(

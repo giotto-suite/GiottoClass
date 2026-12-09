@@ -22,6 +22,7 @@ live elsewhere:
 | `vignettes/articles/design.Rmd` | Architectural rationale: two-tier object model, the schema, subobject hierarchy, `initialize()`, versioning, the five analysis verbs, the disk-backed arc. Summarises the two subsystem articles below. |
 | `vignettes/articles/design_gmulti.Rmd` | Multi-sample federation: `gAny`, `giottoMulti`, `@mapping` / `@groups`, joint slots, the narrowing contract, carry-keys. |
 | `vignettes/articles/design_view_space.Rmd` | The `giottoView` / `giottoSpace` recipe subsystem: recording, step shape, frames, the crop invariant, the `resolveRecipe()` generic. |
+| `vignettes/articles/design_introspection.Rmd` | How code enumerates and fetches an object's content: the `objManifest()` keys walk and its levels, the `giottoMulti` records. |
 | `vignettes/overview.Rmd` | User-facing walkthrough of the object model — nesting, accessors, subobjects. |
 | `vignettes/view_and_space.Rmd` | User-facing walkthrough of views and spaces. |
 | `adr/` | Architecture Decision Records: why a choice was made, what was rejected, what it costs. Dated and immutable — read when you are about to change a decision, not to learn current behaviour. |
@@ -296,6 +297,21 @@ Do not use non-UTF-8 characters; use Unicode escapes instead (e.g. `\u00F6`).
 - **Data tables:** prefer `data.table` idioms over base R for tabular work.
 - **Never edit `NAMESPACE` or `man/` directly.** Run `devtools::document()`
   after changing any `@export`, `@importFrom`, or `@param` tag.
+- **Finding what an object holds:** `objManifest(x, ..., output =
+  "data.table")` lists it from tags alone (the table output reads at
+  `detail = "keys"`; plain `objManifest(x)` fingerprints every payload).
+  `getGiotto(key = )` fetches one record through its typed getter;
+  `spatValues()` reads values. The exported `list_*()` are deprecated
+  (adr/0011): inside GiottoClass use the internal `.list_*()` twins or
+  `.key_lookup()`, and never walk a slot's nesting by hand.
+- **A `key` argument defaults to `NULL`** and is a `gkey()` or its string
+  form. R forces an argument's promise when it looks a function up, so a
+  missing `key` errors in any body that calls `data.table::key()`. The
+  constructor is `gkey()`, never `key()` (adr/0012).
+- **`::` is reserved in names on a `giottoMulti`.** It separates a sample from
+  a name in a read (`getExpression(mg, name = "a::raw")` is `samples = "a"`),
+  so the multi's setters, mapping handles and group names refuse it
+  (adr/0008).
 
 ---
 
