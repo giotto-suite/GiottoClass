@@ -152,3 +152,56 @@ test_that("params beside a list of svkeys refine every key", {
     out <- spatValues(g, svkey = keys, spat_unit = "cell", verbose = FALSE)
     expect_named(out, c("cell_ID", "Gfap", "leiden_clus"))
 })
+
+# keys sharing a target are read together ####
+
+.count_reads <- function(env = parent.frame()) {
+    n <- 0L
+    orig <- .sv_read
+    local_mocked_bindings(.sv_read = function(...) {
+        n <<- n + 1L
+        orig(...)
+    }, .env = env)
+    function() n
+}
+
+test_that("keys that read one subobject share one read", {
+    fs <- featIDs(g)[1:2]
+    keys <- list(svkey(fs[[1]], expression_values = "normalized"),
+        svkey(fs[[2]], expression_values = "normalized"),
+        svkey("leiden_clus", slot = "cell_metadata"))
+    reads <- .count_reads()
+    got <- spatValues(g, svkey = keys)
+    expect_identical(reads(), 2L)
+    each <- lapply(keys, function(k) spatValues(g, svkey = k))
+    expect_identical(got, .sv_join_keyed(each, .sv_key_labels(keys)))
+})
+
+test_that("unscoped keys landing in one slot share its read", {
+    reads <- .count_reads()
+    got <- spatValues(g, svkey = list(svkey("sdimx"), svkey("sdimy")))
+    expect_identical(reads(), 1L)
+    expect_identical(got, spatValues(g, feats = c("sdimx", "sdimy")))
+})
+
+test_that("a grouped key keeps its own match rule", {
+    # scoped: a key holding none of its feats still errors beside one that
+    # holds them
+    expect_error(spatValues(g, svkey = list(
+        svkey(f, expression_values = "normalized"),
+        svkey("not_a_feat", expression_values = "normalized"))),
+        "not found")
+    # scoped: a partial key returns what is present, the other key in full
+    fs <- featIDs(g)[1:2]
+    got <- spatValues(g, svkey = list(
+        a = svkey(c(fs[[1]], "not_a_feat"), expression_values = "normalized"),
+        b = svkey(fs[[2]], expression_values = "normalized")))
+    expect_named(got, c("cell_ID", fs[[1]], fs[[2]]))
+})
+
+test_that("a key naming several spat_units reads each and stacks them", {
+    reads <- .count_reads()
+    got <- spatValues(g, feats = "nr_feats", spat_unit = c("cell", "cell"))
+    expect_identical(reads(), 1L)
+    expect_identical(nrow(got), 2L * nrow(pDataDT(g)))
+})

@@ -52,6 +52,8 @@
   joint expression to look for a metadata column.
 - `spatValues()` and `getGiotto()` resolve a view once per call for all the
   values or keys they read, instead of once per key.
+- `spatValues(svkey = list(...))` reads keys that point at the same
+  subobject in one read, instead of once per key.
 
 ## fixes
 - `spatValues(space = )` returns spatial locations in that space; it returned

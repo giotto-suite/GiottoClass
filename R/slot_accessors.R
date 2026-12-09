@@ -3643,74 +3643,22 @@ spatValues <- function(gobject,
     .sv_key_list(gobject, keys, read, verbose = verbose, debug = debug)
 }
 
-# The values one svkey points at. The key's lookup (getGiotto()'s) names the
-# subobjects in each slot spatValues() searches, in its order; the first
-# whose names hold the feats is read. A key scoped to a slot returns the
-# feats it finds there; an unscoped one needs them all from one slot, so a
-# partial match never comes from the wrong slot. `read` holds the call's
-# view, space and samples.
+# The values one svkey points at, read by .sv_collect(). A key naming several
+# spat_units searches each in turn; their values are stacked. `read` holds
+# the call's view, space and samples.
 .sv_values <- function(gobject, k, read, debug = FALSE) {
-    # dedupe -- duplicate feats would produce duplicate columns downstream
-    feats <- unique(k@feats)
-    checkmate::assert_character(feats, min.len = 1L, .var.name = "feats")
-    slots <- if (is.null(k@slot)) unname(.SV_SLOTS) else {
-        .sv_resolve_slot(k@slot)
+    units <- k@spat_unit
+    if (length(units) <= 1L) {
+        return(.sv_collect(gobject, list(k), read, debug = debug)[[1L]])
     }
-    scoped <- !is.null(k@slot)
-    verbose <- k@verbose
-
-    # several spat_units: each unit is its own search
-    if (length(k@spat_unit) > 1L) {
-        dt_list <- lapply(k@spat_unit, function(su) {
-            k@spat_unit <- su
-            res <- .sv_values(gobject, k, read, debug = debug)
-            res[, spat_unit := su]
-        })
-        combtable <- Reduce(rbind, dt_list)
-        data.table::setcolorder(combtable, c("cell_ID", "spat_unit"))
-        return(combtable)
-    }
-
-    vals <- NULL
-    for (sn in slots) {
-        # a walk that fails never rules the slot out: the read goes ahead
-        # on the key alone, as a getter would
-        hits <- tryCatch(.key_lookup(gobject, k, slots = sn,
-            detail = "contents", site = "spatValues"), error = function(e) {
-            keys <- .gkey_keys(k)
-            keys$slot <- NULL
-            list(list(slot = sn, keys = keys, unread = "walk"))
-        })
-        # the contents level ranks the slot's matches, or rules the slot out,
-        # without fetching anything -- on a multi, without assembling a
-        # joint matrix (adr/0011)
-        cands <- .sv_rank(hits, sn, feats, scoped)
-        if (length(cands) == 0L) next
-        # the getters may error when the data does not exist or the slot is
-        # empty; the search goes on to the next slot
-        vals <- tryCatch(
-            .sv_read(gobject, sn, cands, k, feats, scoped, read, verbose),
-            error = function(cond) {
-                if (isTRUE(debug)) {
-                    message(sprintf("Caught an error at [%s]:\n%s\n",
-                        names(.SV_SLOTS)[match(sn, .SV_SLOTS)],
-                        conditionMessage(cond)))
-                }
-                NULL
-            })
-        if (!is.null(vals)) break
-    }
-
-    spat_unit <- k@spat_unit %||% .getgiotto_default(gobject, "spat_unit")
-    feat_type <- k@feat_type %||% .getgiotto_default(gobject, "feat_type",
-        spat_unit = spat_unit)
-    if (is.null(vals)) {
-        stop(wrap_txt(
-            "features:", paste(feats, collapse = ", "), "not found in: ",
-            paste(names(.SV_SLOTS)[match(slots, .SV_SLOTS)], collapse = ", "),
-            "for spat_unit", spat_unit, "and feat_type", feat_type
-        ))
-    }
+    ks <- lapply(units, function(su) {
+        k@spat_unit <- su
+        k
+    })
+    res <- .sv_collect(gobject, ks, read, debug = debug)
+    dt_list <- Map(function(r, su) r[, spat_unit := su], res, units)
+    combtable <- Reduce(rbind, dt_list)
+    data.table::setcolorder(combtable, c("cell_ID", "spat_unit"))
 
     # Note: previously spatValues auto-added a `list_ID` column on
     # giottoMulti outputs as a convenience for grouped plotting. Removed
@@ -3721,8 +3669,131 @@ spatValues <- function(gobject,
     # truth for the sample tag; callers who want list_ID and didn't fetch
     # metadata can derive it via
     # `tstrsplit(cell_ID, "::", fixed = TRUE)[[1L]]` themselves.
+    combtable
+}
 
-    vals
+# The tables of several svkeys of one spat_unit each, in key order. Every key
+# is searched first: the key lookup (getGiotto()'s) names the subobjects in
+# each slot spatValues() searches, in its order, and the first slot with a
+# match that can hold the key's feats is its target. A key scoped to a slot
+# returns the feats it finds there; an unscoped one needs them all from one
+# slot, so a partial match never comes from the wrong slot. Keys with the same
+# target are then read together: one fetch, one view, one table. A key the
+# read does not satisfy -- its names were not countable, or the getter erred
+# -- searches on from the next slot, as a single key always has.
+.sv_collect <- function(gobject, ks, read, debug = FALSE) {
+    entries <- lapply(ks, .sv_entry)
+    lookups <- .sv_lookups(gobject)
+    out <- vector("list", length(entries))
+    from <- rep(1L, length(entries))
+    pending <- seq_along(entries)
+    while (length(pending) > 0L) {
+        plans <- lapply(pending, function(i) {
+            .sv_plan(entries[[i]], lookups, from[[i]])
+        })
+        for (j in which(vapply(plans, is.null, logical(1L)))) {
+            .sv_not_found(gobject, entries[[pending[[j]]]])
+        }
+        ids <- vapply(plans, `[[`, character(1L), "id")
+        retry <- integer()
+        for (g in split(seq_along(pending), factor(ids, levels = unique(ids)))) {
+            idx <- pending[g]
+            p <- plans[[g[[1L]]]]
+            # the getters may error when the data does not exist or the slot
+            # is empty; the search goes on to the next slot
+            got <- tryCatch(.sv_read(gobject, p, entries[idx], read),
+                error = function(cond) {
+                    if (isTRUE(debug)) {
+                        message(sprintf("Caught an error at [%s]:\n%s\n",
+                            names(.SV_SLOTS)[match(p$slot, .SV_SLOTS)],
+                            conditionMessage(cond)))
+                    }
+                    vector("list", length(idx))
+                })
+            for (j in seq_along(idx)) {
+                if (is.null(got[[j]])) {
+                    from[[idx[[j]]]] <- p$at + 1L
+                    retry <- c(retry, idx[[j]])
+                } else {
+                    out[[idx[[j]]]] <- got[[j]]
+                }
+            }
+        }
+        pending <- retry
+    }
+    out
+}
+
+# What a key searches for: its feats, deduplicated (duplicates would produce
+# duplicate columns), and the slots it searches, in order.
+.sv_entry <- function(k) {
+    feats <- unique(k@feats)
+    checkmate::assert_character(feats, min.len = 1L, .var.name = "feats")
+    list(k = k, feats = feats, scoped = !is.null(k@slot),
+        slots = if (is.null(k@slot)) unname(.SV_SLOTS) else {
+            .sv_resolve_slot(k@slot)
+        })
+}
+
+# The key lookups of one call, each walked once: keys differing only in their
+# feats share a slot's walk. A walk that fails never rules the slot out: the
+# read goes ahead on the key alone, as a getter would.
+.sv_lookups <- function(gobject) {
+    memo <- new.env(parent = emptyenv())
+    function(sn, k) {
+        loc <- .gkey_keys(k)
+        at <- paste(c(sn, names(unlist(loc)), unlist(loc)), collapse = "\r")
+        if (is.null(memo[[at]])) {
+            memo[[at]] <- tryCatch(.key_lookup(gobject, k, slots = sn,
+                detail = "contents", site = "spatValues"),
+                error = function(e) {
+                    keys <- loc
+                    keys$slot <- NULL
+                    list(list(slot = sn, keys = keys, unread = "walk"))
+                })
+        }
+        memo[[at]]
+    }
+}
+
+# A key's target: the first slot, from its `from`th, with a match that can
+# hold its feats, and what reading it fetches. Ranked from the contents level
+# without fetching anything -- on a multi, without assembling a joint matrix
+# (adr/0011). Matches tied for the most are left to the typed getter's
+# default, so the target is the tie and the keys the getter is called with.
+# NULL when no slot has a match.
+.sv_plan <- function(e, lookups, from = 1L) {
+    for (i in seq_along(e$slots)) {
+        if (i < from) next
+        sn <- e$slots[[i]]
+        cands <- .sv_rank(lookups(sn, e$k), sn, e$feats, e$scoped)
+        if (length(cands) == 0L) next
+        n <- vapply(cands, `[[`, integer(1L), "n")
+        tied <- cands[if (is.na(n[[1L]])) is.na(n) else n %in% n[[1L]]]
+        keys <- if (length(tied) == 1L) tied[[1L]]$keys else {
+            .key_fetch_keys(tied, e$k)
+        }
+        sig <- function(x) {
+            x <- unlist(x)
+            paste(names(x), x, sep = "=", collapse = "\r")
+        }
+        return(list(slot = sn, at = i, tied = tied, keys = keys,
+            id = paste(c(sn, vapply(tied, function(t) sig(t$keys), ""),
+                sig(keys)), collapse = "\t")))
+    }
+    NULL
+}
+
+.sv_not_found <- function(gobject, e) {
+    k <- e$k
+    spat_unit <- k@spat_unit %||% .getgiotto_default(gobject, "spat_unit")
+    feat_type <- k@feat_type %||% .getgiotto_default(gobject, "feat_type",
+        spat_unit = spat_unit)
+    stop(wrap_txt(
+        "features:", paste(e$feats, collapse = ", "), "not found in: ",
+        paste(names(.SV_SLOTS)[match(e$slots, .SV_SLOTS)], collapse = ", "),
+        "for spat_unit", spat_unit, "and feat_type", feat_type
+    ))
 }
 
 # The slot's matches that can hold `feats`, most of them first, counted
@@ -3754,16 +3825,18 @@ spatValues <- function(gobject,
     items[order(is.na(n), -n)]
 }
 
-# Read the feats from the slot's best match. Matches tied for the most are
-# left to the typed getter's default where it is one of them, as a read with
-# no name always was; otherwise the first in record order is read.
+# Read one target for the keys that share it, one table per key (NULL for a
+# key it does not satisfy). Matches tied for the most are left to the typed
+# getter's default where it is one of them, as a read with no name always
+# was; otherwise the first in record order is read.
 #
 # The view and space reach the values as they reach any read, at the
 # subobject (adr/0006), but after the subobject is narrowed to the feats: a
 # view then narrows only the columns that are returned. Space changes only
 # coordinates, so only spatial locations are read in it, and their getter
 # applies it, per sample on a giottoMulti.
-.sv_read <- function(gobject, sn, cands, k, feats, scoped, read, verbose) {
+.sv_read <- function(gobject, p, entries, read) {
+    sn <- p$slot
     r <- .SV_READ[[sn]]
     settings <- c(
         if (!is.null(read$samples)) list(samples = read$samples),
@@ -3774,39 +3847,50 @@ spatValues <- function(gobject,
         r$prep(do.call(.GETGIOTTO_FETCH[[sn]], c(list(gobject, keys),
             settings, r$fetch)))
     }
-    n <- vapply(cands, `[[`, integer(1L), "n")
-    tied <- cands[if (is.na(n[[1L]])) is.na(n) else n %in% n[[1L]]]
-    if (length(tied) == 1L) {
-        obj <- fetch(tied[[1L]]$keys)
-    } else {
-        obj <- fetch(.key_fetch_keys(tied, k))
-        if (!is.null(obj) && !.sv_is_one_of(obj, tied)) {
-            obj <- fetch(tied[[1L]]$keys)
-        }
+    obj <- fetch(p$keys)
+    if (length(p$tied) > 1L && !is.null(obj) &&
+        !.sv_is_one_of(obj, p$tied)) {
+        obj <- fetch(p$tied[[1L]]$keys)
     }
-    if (is.null(obj)) return(NULL)
+    out <- vector("list", length(entries))
+    if (is.null(obj)) return(out)
 
     label <- names(.SV_SLOTS)[match(sn, .SV_SLOTS)]
-    present <- intersect(feats, r$names(obj))
-    if (length(present) == 0L) return(NULL)
-    if (!scoped && length(present) < length(feats)) return(NULL)
-    if (length(present) < length(feats)) {
-        vmsg(.v = verbose, sprintf(
-            "spatValues: %d of %d feats not found in %s, returning %d present",
-            length(feats) - length(present), length(feats), label,
-            length(present)))
-    }
+    avail <- r$names(obj)
+    present <- lapply(entries, function(e) {
+        hit <- intersect(e$feats, avail)
+        if (length(hit) == 0L) return(NULL)
+        if (!e$scoped && length(hit) < length(e$feats)) return(NULL)
+        if (length(hit) < length(e$feats)) {
+            vmsg(.v = e$k@verbose, sprintf(
+                "spatValues: %d of %d feats not found in %s, returning %d present",
+                length(e$feats) - length(hit), length(e$feats), label,
+                length(hit)))
+        }
+        hit
+    })
+    ok <- which(!vapply(present, is.null, logical(1L)))
+    if (length(ok) == 0L) return(out)
+    feats <- unique(unlist(present[ok]))
     if (!is.null(read$keeps)) {
-        obj <- .apply_view_space(r$narrow(obj, present), gobject,
+        obj <- .apply_view_space(r$narrow(obj, feats), gobject,
             view = read$view, keeps = read$keeps)
     }
-    vals <- r$values(obj, present)
+    vals <- r$values(obj, feats)
     # name the pulled values in the progress message; long lists truncate
-    n <- length(present)
-    lab <- paste(sprintf("'%s'", utils::head(present, 3L)), collapse = ", ")
+    n <- length(feats)
+    lab <- paste(sprintf("'%s'", utils::head(feats, 3L)), collapse = ", ")
     if (n > 3L) lab <- sprintf("%s (+%d more)", lab, n - 3L)
-    vmsg(.v = verbose, sprintf("Getting %s from %s", lab, r$describe(obj)))
-    vals
+    vmsg(.v = entries[[ok[[1L]]]]$k@verbose,
+        sprintf("Getting %s from %s", lab, r$describe(obj)))
+    if (length(ok) == 1L && identical(present[[ok]], feats)) {
+        out[[ok]] <- vals
+        return(out)
+    }
+    for (i in ok) {
+        out[[i]] <- vals[, c("cell_ID", present[[i]]), with = FALSE]
+    }
+    out
 }
 
 # Is a fetched subobject one of the candidates? By its name, and its method
@@ -3937,8 +4021,8 @@ svkey <- function(feats,
 
 # internals ####
 
-# spatValues() over a list of svkeys: one spatValues() per key, joined on
-# cell_ID. Each key is a full location (slot, item, spat_unit, feat_type), so
+# spatValues() over a list of svkeys: one table per key, joined on cell_ID;
+# keys reading the same subobject share its read (.sv_collect()). Each key is a full location (slot, item, spat_unit, feat_type), so
 # a repeated value name across keys is the expected case -- raw vs normalized,
 # expression vs metadata -- and is resolved by prefixing, not refused.
 .sv_key_list <- function(gobject, keys, read, verbose = NULL,
@@ -3959,10 +4043,11 @@ svkey <- function(feats,
             call. = FALSE)
     }
 
-    res <- lapply(keys, function(k) {
+    ks <- lapply(keys, function(k) {
         k@verbose <- k@verbose %null% verbose
-        .sv_values(gobject, k, read, debug = debug)
+        k
     })
+    res <- .sv_collect(gobject, ks, read, debug = debug)
 
     .sv_join_keyed(res, labels = .sv_key_labels(keys))
 }
