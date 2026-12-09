@@ -3493,6 +3493,12 @@ setMethod("setGiottoImage", signature("giotto"), function(gobject,
 #' location in another slot than the key's replaces the key's location.
 #' `view`, `space` and `samples`, which a key does not carry, apply to every
 #' key.
+#' @param view character. (optional) Name of a view registered on the object.
+#' Only its surviving cells are returned. A call resolves the view once for all
+#' the values it reads.
+#' @param space character. (optional) Name of a space. Spatial location values
+#' are returned in its frame; other values are not coordinates and are
+#' unchanged.
 #' @param samples character. (giottoMulti only) optional vector of sample
 #' names to narrow the joint output to. Joint slots (`@expression`,
 #' `@cell_metadata`) honor this directly; per-child-only slots (spatial
@@ -3606,22 +3612,6 @@ spatValues <- function(gobject,
     keys <- lapply(if (single) list(svkey) else svkey, function(k) {
         .key_over(.svkey_current(k), over)
     })
-    if (single) {
-        return(.sv_values(gobject, keys[[1L]], view = view, space = space,
-            samples = samples, debug = debug))
-    }
-    names(keys) <- names(svkey)
-    .sv_key_list(gobject, keys, view = view, space = space,
-        samples = samples, verbose = verbose, debug = debug)
-}
-
-# The values one svkey points at. The key's lookup (getGiotto()'s) names the
-# subobjects in each slot spatValues() searches, in its order; the first
-# whose names hold the feats is read. A key scoped to a slot returns the
-# feats it finds there; an unscoped one needs them all from one slot, so a
-# partial match never comes from the wrong slot.
-.sv_values <- function(gobject, k, view = NULL, space = NULL, samples = NULL,
-    debug = FALSE) {
     # `samples =` is a giottoMulti-only narrowing arg. On a single giotto
     # it has no meaning; error loudly rather than silently ignoring so
     # users don't think they're slicing when they aren't.
@@ -3629,6 +3619,37 @@ spatValues <- function(gobject,
         stop("[spatValues] `samples =` is only meaningful on giottoMulti",
             call. = FALSE)
     }
+    # A view's filter steps read their columns through spatValues(), with no
+    # view. Any spatValues() call made while this one resolves its view drops
+    # its view, so a view can never recurse through itself.
+    if (!is.null(view) && isTRUE(getOption(
+        "giotto.spatValues_view_active", FALSE))) {
+        view <- NULL
+    }
+    if (!is.null(view)) {
+        # a view is passed by name, never inline (design_view_space.Rmd)
+        checkmate::assert_string(view, .var.name = "view")
+        old_opt <- options(giotto.spatValues_view_active = TRUE)
+        on.exit(options(old_opt), add = TRUE)
+    }
+    # settings of the whole read: every key and spat_unit it pulls shares the
+    # view's surviving sets
+    read <- list(view = view, space = space, samples = samples,
+        keeps = if (!is.null(view)) .view_keeps(gobject, view))
+    if (single) {
+        return(.sv_values(gobject, keys[[1L]], read, debug = debug))
+    }
+    names(keys) <- names(svkey)
+    .sv_key_list(gobject, keys, read, verbose = verbose, debug = debug)
+}
+
+# The values one svkey points at. The key's lookup (getGiotto()'s) names the
+# subobjects in each slot spatValues() searches, in its order; the first
+# whose names hold the feats is read. A key scoped to a slot returns the
+# feats it finds there; an unscoped one needs them all from one slot, so a
+# partial match never comes from the wrong slot. `read` holds the call's
+# view, space and samples.
+.sv_values <- function(gobject, k, read, debug = FALSE) {
     # dedupe -- duplicate feats would produce duplicate columns downstream
     feats <- unique(k@feats)
     checkmate::assert_character(feats, min.len = 1L, .var.name = "feats")
@@ -3638,24 +3659,11 @@ spatValues <- function(gobject,
     scoped <- !is.null(k@slot)
     verbose <- k@verbose
 
-    # Self-reference / re-entry guard. The resolver calls spatValues
-    # internally to evaluate view-filter predicates; those calls pass
-    # NO view/space (see `.eval_view_filter`). If someone constructs a
-    # view whose machinery would round-trip view= through spatValues
-    # again, we'd recurse. While resolving a view through spatValues, drop
-    # the view arg on any re-entrant call rather than recursing.
-    if (!is.null(view) && isTRUE(getOption(
-        "giotto.spatValues_view_active", FALSE))) {
-        view <- NULL
-        space <- NULL
-    }
-
     # several spat_units: each unit is its own search
     if (length(k@spat_unit) > 1L) {
         dt_list <- lapply(k@spat_unit, function(su) {
             k@spat_unit <- su
-            res <- .sv_values(gobject, k, view = view, space = space,
-                samples = samples, debug = debug)
+            res <- .sv_values(gobject, k, read, debug = debug)
             res[, spat_unit := su]
         })
         combtable <- Reduce(rbind, dt_list)
@@ -3681,7 +3689,7 @@ spatValues <- function(gobject,
         # the getters may error when the data does not exist or the slot is
         # empty; the search goes on to the next slot
         vals <- tryCatch(
-            .sv_read(gobject, sn, cands, k, feats, scoped, samples, verbose),
+            .sv_read(gobject, sn, cands, k, feats, scoped, read, verbose),
             error = function(cond) {
                 if (isTRUE(debug)) {
                     message(sprintf("Caught an error at [%s]:\n%s\n",
@@ -3702,37 +3710,6 @@ spatValues <- function(gobject,
             paste(names(.SV_SLOTS)[match(slots, .SV_SLOTS)], collapse = ", "),
             "for spat_unit", spat_unit, "and feat_type", feat_type
         ))
-    }
-
-    # View / space application (opt-in). View narrows the returned
-    # data.table by surviving cell_IDs from the view recipe; space is
-    # accepted for API symmetry but does NOT transform value columns
-    # (only `cell_ID` survival is affected). For transformed coords use
-    # getSpatialLocations(g, view = ..., space = ...) which projects
-    # through the resolver at the subobject level.
-    if (!is.null(view) || !is.null(space)) {
-        # view contract: character(1) name of a slotted view, or NULL.
-        # Inline giottoView objects rejected — see design_view_space.Rmd.
-        if (!is.null(view)) {
-            checkmate::assert_string(view, .var.name = "view")
-        }
-        v <- if (is.null(view)) NULL else giottoView(gobject, view)
-        coord <- .default_view_coordinator(gobject)
-        # Re-entry guard: any internal spatValues call made while we're
-        # computing surviving cell_IDs sees the option set and drops its
-        # view arg, breaking any recursion path.
-        old_opt <- getOption("giotto.spatValues_view_active", FALSE)
-        options(giotto.spatValues_view_active = TRUE)
-        on.exit(options(giotto.spatValues_view_active = old_opt),
-            add = TRUE)
-        # Predicate frame is read per crop step inside .surviving_cell_ids;
-        # the explicit `space` arg here only affects coord transforms on
-        # value cols (not implemented for spatValues -- doc above).
-        keep <- resolveKeep(coord, gobject, v, spat_unit = spat_unit,
-            feat_type = feat_type)$vector
-        if (!is.null(keep)) {
-            vals <- vals[cell_ID %in% keep]
-        }
     }
 
     # Note: previously spatValues auto-added a `list_ID` column on
@@ -3780,12 +3757,22 @@ spatValues <- function(gobject,
 # Read the feats from the slot's best match. Matches tied for the most are
 # left to the typed getter's default where it is one of them, as a read with
 # no name always was; otherwise the first in record order is read.
-.sv_read <- function(gobject, sn, cands, k, feats, scoped, samples,
-    verbose) {
+#
+# The view and space reach the values as they reach any read, at the
+# subobject (adr/0006), but after the subobject is narrowed to the feats: a
+# view then narrows only the columns that are returned. Space changes only
+# coordinates, so only spatial locations are read in it, and their getter
+# applies it, per sample on a giottoMulti.
+.sv_read <- function(gobject, sn, cands, k, feats, scoped, read, verbose) {
     r <- .SV_READ[[sn]]
+    settings <- c(
+        if (!is.null(read$samples)) list(samples = read$samples),
+        if (sn == "spatial_locs" && !is.null(read$space)) {
+            list(space = read$space)
+        })
     fetch <- function(keys) {
         r$prep(do.call(.GETGIOTTO_FETCH[[sn]], c(list(gobject, keys),
-            if (!is.null(samples)) list(samples = samples), r$fetch)))
+            settings, r$fetch)))
     }
     n <- vapply(cands, `[[`, integer(1L), "n")
     tied <- cands[if (is.na(n[[1L]])) is.na(n) else n %in% n[[1L]]]
@@ -3809,6 +3796,10 @@ spatValues <- function(gobject,
             length(feats) - length(present), length(feats), label,
             length(present)))
     }
+    if (!is.null(read$keeps)) {
+        obj <- .apply_view_space(r$narrow(obj, present), gobject,
+            view = read$view, keeps = read$keeps)
+    }
     vals <- r$values(obj, present)
     # name the pulled values in the progress message; long lists truncate
     n <- length(present)
@@ -3829,9 +3820,14 @@ spatValues <- function(gobject,
 }
 
 # Per slot spatValues() reads: extra getter args, a step readying the
-# subobject, the names values are read under, the values as a table keyed
-# by cell_ID, and how the progress message names the subobject.
+# subobject, the names values are read under, the subobject narrowed to the
+# feats before a view applies, the values as a table keyed by cell_ID, and
+# how the progress message names the subobject.
 .sv_cols_dt <- function(o, f) o[][, unique(c("cell_ID", f)), with = FALSE]
+.sv_narrow_cols <- function(o, f) {
+    o[] <- .sv_cols_dt(o, f)
+    o
+}
 .sv_matrix_dt <- function(m) {
     vals <- data.table::as.data.table(as.matrix(m), keep.rownames = TRUE)
     data.table::setnames(vals, old = "rn", new = "cell_ID")
@@ -3840,6 +3836,7 @@ spatValues <- function(gobject,
 .SV_READ <- list(
     expression = list(fetch = list(), prep = identity,
         names = function(o) featIDs(o),
+        narrow = function(o, f) .narrow_subobject(o, feats = f),
         values = function(o, f) {
             .sv_matrix_dt(methods::as(t_flex(o[][f, , drop = FALSE]),
                 "dgCMatrix"))
@@ -3849,7 +3846,8 @@ spatValues <- function(gobject,
                 objName(o))
         }),
     cell_metadata = list(fetch = list(copy_obj = FALSE), prep = identity,
-        names = function(o) colnames(o), values = .sv_cols_dt,
+        names = function(o) colnames(o), narrow = .sv_narrow_cols,
+        values = .sv_cols_dt,
         describe = function(o) {
             sprintf("[%s][%s] cell metadata", spatUnit(o), featType(o))
         }),
@@ -3863,19 +3861,25 @@ spatValues <- function(gobject,
                 o
             }
         },
-        names = function(o) colnames(o[]), values = .sv_cols_dt,
+        names = function(o) colnames(o[]),
+        narrow = function(o, f) o,
+        values = .sv_cols_dt,
         describe = function(o) {
             sprintf("[%s][%s] spatial locations", spatUnit(o), objName(o))
         }),
     spatial_enrichment = list(fetch = list(copy_obj = FALSE),
         prep = identity, names = function(o) colnames(o[]),
-        values = .sv_cols_dt,
+        narrow = .sv_narrow_cols, values = .sv_cols_dt,
         describe = function(o) {
             sprintf("[%s][%s][%s] spatial enrichment", spatUnit(o),
                 featType(o), objName(o))
         }),
     dimension_reduction = list(fetch = list(), prep = identity,
         names = function(o) colnames(o[]),
+        narrow = function(o, f) {
+            o[] <- o[][, f, drop = FALSE]
+            o
+        },
         values = function(o, f) .sv_matrix_dt(o[][, f, drop = FALSE]),
         describe = function(o) {
             sprintf("[%s][%s][%s][%s] dim reduction", spatUnit(o),
@@ -3883,6 +3887,13 @@ spatValues <- function(gobject,
         }),
     spatial_info = list(fetch = list(verbose = FALSE), prep = identity,
         names = function(o) names(o[]),
+        # the values are attributes; centroids and overlaps would only be
+        # narrowed to be dropped
+        narrow = function(o, f) {
+            o@spatVectorCentroids <- NULL
+            o@overlaps <- NULL
+            o
+        },
         values = function(o, f) {
             vals <- data.table::as.data.table(o[])
             data.table::setnames(vals, old = "poly_ID", new = "cell_ID")
@@ -3930,8 +3941,8 @@ svkey <- function(feats,
 # cell_ID. Each key is a full location (slot, item, spat_unit, feat_type), so
 # a repeated value name across keys is the expected case -- raw vs normalized,
 # expression vs metadata -- and is resolved by prefixing, not refused.
-.sv_key_list <- function(gobject, keys, view = NULL, space = NULL,
-    samples = NULL, verbose = NULL, debug = FALSE) {
+.sv_key_list <- function(gobject, keys, read, verbose = NULL,
+    debug = FALSE) {
     # cell IDs are only comparable within one spat_unit
     units <- vapply(keys, function(k) {
         u <- k@spat_unit
@@ -3950,8 +3961,7 @@ svkey <- function(feats,
 
     res <- lapply(keys, function(k) {
         k@verbose <- k@verbose %null% verbose
-        .sv_values(gobject, k, view = view, space = space,
-            samples = samples, debug = debug)
+        .sv_values(gobject, k, read, debug = debug)
     })
 
     .sv_join_keyed(res, labels = .sv_key_labels(keys))

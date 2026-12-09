@@ -84,6 +84,14 @@ location in another slot than the key's replaces the key's location.
 \code{view}, \code{space} and \code{samples}, which a key does not carry, apply to every
 key.}
 
+\item{view}{character. (optional) Name of a view registered on the object.
+Only its surviving cells are returned. A call resolves the view once for all
+the values it reads.}
+
+\item{space}{character. (optional) Name of a space. Spatial location values
+are returned in its frame; other values are not coordinates and are
+unchanged.}
+
 \item{samples}{character. (giottoMulti only) optional vector of sample
 names to narrow the joint output to. Joint slots (\verb{@expression},
 \verb{@cell_metadata}) honor this directly; per-child-only slots (spatial

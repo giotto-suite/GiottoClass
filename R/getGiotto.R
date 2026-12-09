@@ -98,25 +98,33 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
     }
     given <- .key_fields(c(list(slot = slot, spat_unit = spat_unit,
         feat_type = feat_type, name = name), dots), site)
+    # On a giotto the read resolves its view once for every key it reads
+    # (.view_keeps()). A giottoMulti's getters narrow samples and frames by
+    # the view themselves, so there each getter resolves it.
+    keeps <- if (!is.null(view) && !inherits(gobject, "giottoMulti")) {
+        checkmate::assert_string(view, .var.name = "view")
+        .view_keeps(gobject, view)
+    }
     # a list of keys reads one subobject per key, as spatValues() reads one
     # table per svkey; what the call gives refines each
     if (is.list(key) && !isS4(key)) {
         checkmate::assert_list(key, min.len = 1L, .var.name = "key")
         return(lapply(key, function(k) {
             .getgiotto_one(gobject, .key_over(gkey(k), given), view = view,
-                space = space, samples = samples, site = site)
+                space = space, samples = samples, site = site,
+                keeps = keeps)
         }))
     }
     # a key is a template the call refines (adr/0012)
     k <- .key_over(if (is.null(key)) methods::new("gkey") else gkey(key),
         given)
     .getgiotto_one(gobject, k, view = view, space = space,
-        samples = samples, site = site)
+        samples = samples, site = site, keeps = keeps)
 }
 
 # The one subobject a key matches, read under the settings.
 .getgiotto_one <- function(gobject, k, view = NULL, space = NULL,
-    samples = NULL, site = "getGiotto") {
+    samples = NULL, site = "getGiotto", keeps = NULL) {
     # a search runs in one spat_unit; an svkey's several are spatValues()'s
     if (length(k@spat_unit) > 1L) {
         stop(sprintf(paste0("[%s] a key reads one spat_unit, got: %s. Pass ",
@@ -141,11 +149,27 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
         .getgiotto_many(hits, .gkey_keys(k), site)
     }
 
+    sn <- hits[[1L]]$slot
     settings <- list(view = view, space = space, samples = samples)
     settings <- settings[!vapply(settings, is.null, logical(1L))]
-    do.call(.GETGIOTTO_FETCH[[hits[[1L]]$slot]],
+    # the read's shared surviving sets, applied by the step these slots'
+    # giotto getters end with
+    if (!is.null(keeps) && sn %in% .GETGIOTTO_VIEWED) {
+        obj <- do.call(.GETGIOTTO_FETCH[[sn]],
+            c(list(gobject, .key_fetch_keys(hits, k)),
+                settings[names(settings) == "samples"]))
+        return(.apply_view_space(obj, gobject, view = view, space = space,
+            keeps = keeps))
+    }
+    do.call(.GETGIOTTO_FETCH[[sn]],
         c(list(gobject, .key_fetch_keys(hits, k)), settings))
 }
+
+# The slots whose giotto getter applies view / space by .apply_view_space()
+# as its last step.
+.GETGIOTTO_VIEWED <- c("expression", "cell_metadata", "feat_metadata",
+    "spatial_locs", "spatial_info", "feat_info", "dimension_reduction",
+    "spatial_enrichment", "images")
 
 # The keys to fetch a slot's matches by: the one match's, or, with several,
 # theirs less the fields the key leaves open, so the typed getter's default

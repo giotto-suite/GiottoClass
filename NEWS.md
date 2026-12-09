@@ -50,8 +50,12 @@
 - `spatValues()` skips a slot whose names cannot hold the requested values
   without fetching it, so a search on a `giottoMulti` no longer assembles its
   joint expression to look for a metadata column.
+- `spatValues()` and `getGiotto()` resolve a view once per call for all the
+  values or keys they read, instead of once per key.
 
 ## fixes
+- `spatValues(space = )` returns spatial locations in that space; it returned
+  them untransformed. Values that are not coordinates are unchanged.
 - `spatValues()` reads, of the subobjects in a slot, the one holding the most
   of the requested values, and the default on a tie. It read only the
   default, so values in a non-default enrichment or matrix were not found.
