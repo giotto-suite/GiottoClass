@@ -2804,8 +2804,9 @@ setMethod(
 #' Where a command that writes a new image for `gobject` (such as Giotto's
 #' `processImages()`) puts it. A disk-backed object (with a GiottoDisk
 #' project) gets the project's artifact folder, so the image is written into
-#' the project once, and registered there when it is set on the object
-#' ([setGiottoImage()]); images never saved in a snapshot are removed by
+#' the project once and registered there by the next
+#' `GiottoDisk::snapshotSave()`, with no copy; like any unsaved data of a
+#' disk-backed object, images never saved in a snapshot are removed by
 #' `GiottoDisk::sourcePrune()`. Any other object gets
 #' `getOption("giotto.image_dir", tempdir())`.
 #' `options(giotto.image_to_source = FALSE)` sends the images of

@@ -1,6 +1,6 @@
 # imageOutputDir(): where new images of an object are written. Disk-backed
-# objects write into their GiottoDisk project; setGiottoImage() registers
-# such an image in place.
+# objects write into their GiottoDisk project (registered by the next
+# snapshot, see GiottoDisk's tests).
 
 test_that("an in-memory object writes to giotto.image_dir", {
     g <- createGiottoObject()
@@ -27,9 +27,8 @@ test_that("a disk-backed object writes into its project; set registers", {
     terra::writeRaster(r, f, datatype = "INT2U", NAflag = NA)
     img <- createGiottoLargeImage(f, name = "proc", use_rast_ext = TRUE,
         verbose = FALSE)
-    expect_null(g@source["proc_1"])
     g <- setGiottoImage(g, img)
-    expect_identical(unlist(g@source["proc_1", "store"]), "IMAGE")
+    expect_true(GiottoDisk::sourceContains(g@source, img))
     expect_identical(getGiottoImage(g, name = "proc")@file_path,
         img@file_path)
 
