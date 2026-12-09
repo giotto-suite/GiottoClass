@@ -297,6 +297,13 @@ Do not use non-UTF-8 characters; use Unicode escapes instead (e.g. `\u00F6`).
 - **Data tables:** prefer `data.table` idioms over base R for tabular work.
 - **Never edit `NAMESPACE` or `man/` directly.** Run `devtools::document()`
   after changing any `@export`, `@importFrom`, or `@param` tag.
+- **Finding what an object holds:** `objManifest(x, ..., output =
+  "data.table")` lists it from tags alone (the table output reads at
+  `detail = "keys"`; plain `objManifest(x)` fingerprints every payload).
+  `getGiotto(key = )` fetches one record through its typed getter;
+  `spatValues()` reads values. The exported `list_*()` are deprecated
+  (adr/0011): inside GiottoClass use the internal `.list_*()` twins or
+  `.key_lookup()`, and never walk a slot's nesting by hand.
 - **A `key` argument defaults to `NULL`** and is a `gkey()` or its string
   form. R forces an argument's promise when it looks a function up, so a
   missing `key` errors in any body that calls `data.table::key()`. The

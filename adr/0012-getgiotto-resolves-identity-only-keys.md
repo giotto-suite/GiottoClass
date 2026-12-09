@@ -44,8 +44,8 @@ and keeps one subobject to one key.
   tags: they are the more likely to be what the caller just typed. A verb
   therefore passes on only the keys its caller supplied, never its defaults,
   which fill only what neither gives.
-- `view`, `space` and `samples` are read-time settings passed to the typed getter.
-  `name` accepts the `sample::name` shorthand, parsed into `samples =` before
+- `view`, `space` and `samples` are read-time settings, applied as the typed
+  getter applies them. `name` accepts the `sample::name` shorthand, parsed into `samples =` before
   resolution (adr/0008).
 - `gkey()` builds a subobject key: `slot` plus a manifest record's keys. It is a
   small S4 class like `svkey`, with `as.list()` for JSON. A key is **identity
@@ -82,7 +82,11 @@ and keeps one subobject to one key.
 
 - Narrowing, `sample::` namespacing, assembly and store handling stay in the
   typed getters, so `getGiotto()` cannot drift from them. Its test is a round
-  trip of every manifest record through both.
+  trip of every manifest record through both. One exception: on a `giotto`,
+  the slots in `.GETGIOTTO_VIEWED` are fetched as stored and `getGiotto()`
+  applies `view` and `space` with `.apply_view_space()`, the step those getters
+  end with, so the keys of one call resolve the view once. A getter that
+  changes how it applies them comes off that list.
 - `spatValues()` has no slot checks of its own, so its narrowing cannot drift
   from `getGiotto()`'s. Several subobjects matching in one slot, such as raw
   and normalized expression under a key naming neither, are `getGiotto()`'s

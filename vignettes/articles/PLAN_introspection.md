@@ -11,7 +11,7 @@ pushed:
 | package | branch | what |
 |---|---|---|
 | GiottoClass | `docs/adr-0010-multi-mapping-rules` (0.8.6) | mapping, reads, writes (adr/0008-0010) |
-| GiottoClass | `docs/introspection-design` (0.8.7) | the walk, `getGiotto()` / `gkey`, `key =` on `createNetwork()` and smoothing, `spatValues()` pre-check, `list_*()` deprecated |
+| GiottoClass | `docs/introspection-design` (0.8.7) | the walk, `getGiotto()` / `gkey`, `key =` on `createNetwork()` and smoothing, `spatValues()` pre-check, view / space on `spatValues()` and key-list grouping (#475), `list_*()` deprecated |
 | Giotto | `feat/verbs-take-key` | `processData()` / `clusterData()` take `key =`; `processExpression()` deprecated; `list_*()` calls moved |
 | GiottoLens | `feat/item-keys-from-gkey` | item keys pinned to `gkey`; Process step on `processData()`; catalog on the contents level; `list_*()` calls moved |
 | GiottoConnect | `refactor/objmanifest-not-list` | `list_*()` calls moved |
