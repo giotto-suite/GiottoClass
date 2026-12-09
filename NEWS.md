@@ -7,11 +7,18 @@
   rewritten. An in-memory polygon set is copied to do so; a disk-backed one
   applies the prefix as it is read. A sample's own polygons keep their local
   IDs: `getPolygonInfo(mg[["a"]])`.
+- `calculateLabelProportions(group_method = "spatialnetwork")` sums the
+  labels in a sparse cell x label matrix instead of joining edge tables: the
+  same shares, rows and columns, about 7 times faster with half the memory
+  (1 M cells, 12.5 M edges: 15.1 s -> 2.1 s, R heap +3.9 -> +1.9 GB).
 
 ## bug fixes
 - `loadGiotto()` loads a saved `giottoMulti` from its project again; it
   failed on the image step, which now runs for each sample, reconnecting its
   images.
+- `calculateLabelProportions(group_method = "spatialnetwork")` warns that the
+  network has no weights only when `weights = TRUE` and it has none; it also
+  warned with `weights = FALSE` and `alpha` other than 1.
 
 # GiottoClass 0.8.3
 
