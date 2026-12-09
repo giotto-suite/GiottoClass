@@ -119,3 +119,23 @@ test_that("polygons outside the image get NA and one warning", {
     expect_true(any(grepl("1 of 3 polygons", ws)))
     expect_true(all(is.na(.agg_mat(g, "m")[, "out"])))
 })
+
+test_that("fun = 'mean' is exact on integer images", {
+    # exactextractr's built-in mean is single precision (off by ~1e-3
+    # here); sum / count of integer values is exact
+    r <- terra::rast(nrows = 40, ncols = 40, nlyrs = 1,
+        xmin = 0, xmax = 40, ymin = 0, ymax = 40)
+    set.seed(1)
+    terra::values(r) <- 60000L + sample(0:5535, 1600, TRUE)
+    names(r) <- "DAPI"
+    terra::crs(r) <- ""
+    p <- terra::as.polygons(terra::ext(1, 39, 2, 37))
+    p$poly_ID <- "a"
+    res <- suppressWarnings(calculateOverlap(p, r, fun = c("mean", "sum"),
+        verbose = FALSE))
+    dt <- data.table::as.data.table(res@data)
+    v <- terra::values(terra::crop(r, terra::ext(1, 39, 2, 37)))
+    expect_equal(dt$DAPI_mean, mean(v), tolerance = 1e-14)
+    expect_equal(dt$DAPI_sum, sum(v), tolerance = 1e-14)
+    expect_identical(names(dt), c("poly_ID", "DAPI_mean", "DAPI_sum"))
+})
