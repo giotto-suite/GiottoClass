@@ -34,6 +34,12 @@
   without the item.
 
 ## changes
+- `imageOutputDir()` tells commands that write new images (Giotto's
+  `processImages()`) where to put them: the project's artifact folder for a
+  disk-backed object (GiottoDisk), else `getOption("giotto.image_dir",
+  tempdir())`. `setGiottoImage()` registers an image already written into
+  the object's project, with no copy. `options(giotto.image_to_source =
+  FALSE)` keeps images of disk-backed objects out of the project.
 - `createNetwork()` on a `giotto` and `processData()` with
   `spatialSmoothParam()` take `key =` naming their input, the same key
   `getGiotto()` takes, defaulting to what they read before. The smoothing's

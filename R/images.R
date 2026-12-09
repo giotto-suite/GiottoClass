@@ -2794,3 +2794,34 @@ setMethod(
     if (!is.null(ymax)) terra::ymax(extent) <- ymax
     extent
 }
+
+
+# image output location ####
+
+#' @title Folder for new images of a giotto object
+#' @name imageOutputDir
+#' @description
+#' Where a command that writes a new image for `gobject` (such as Giotto's
+#' `processImages()`) puts it. A disk-backed object (with a GiottoDisk
+#' project) gets the project's artifact folder, so the image is written into
+#' the project once, and registered there when it is set on the object
+#' ([setGiottoImage()]); images never saved in a snapshot are removed by
+#' `GiottoDisk::sourcePrune()`. Any other object gets
+#' `getOption("giotto.image_dir", tempdir())`.
+#' `options(giotto.image_to_source = FALSE)` sends the images of
+#' disk-backed objects there too.
+#' @param gobject `giotto` object
+#' @returns character. A directory; a writer puts each image in a new
+#'   subdirectory of it.
+#' @examples
+#' g <- createGiottoObject()
+#' imageOutputDir(g)
+#' @export
+imageOutputDir <- function(gobject) {
+    checkmate::assert_class(gobject, "giotto")
+    if (!is.null(gobject@source) &&
+            isTRUE(getOption("giotto.image_to_source", TRUE))) {
+        return(GiottoDisk::getArtifactDumpDir(.gsource(gobject)))
+    }
+    getOption("giotto.image_dir", tempdir())
+}

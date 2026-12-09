@@ -3445,6 +3445,16 @@ setMethod("setGiottoImage", signature("giotto"), function(gobject,
         )
     }
 
+    # A disk-backed object registers an image already written into its
+    # project (see imageOutputDir()): registration only, nothing is copied.
+    # Images elsewhere stay where they are until snapshotSave().
+    if (inherits(x, "giottoLargeImage") && !is.null(gobject@source)) {
+        gsrc <- .gsource(gobject)
+        if (GiottoDisk::sourceContains(gsrc, x)) {
+            x <- GiottoDisk::sourceAdopt(gsrc, x)
+        }
+    }
+
     gobject@images[[name]] <- x
     return(gobject)
 })
