@@ -123,6 +123,20 @@ test_that("pyramid levels are listed and read", {
     img2 <- reconnect(img)
     expect_equal(dim(img2@raster_object)[1:2], c(256L, 512L))
     expect_equal(names(img2), c("x", "y"))
+
+    # an overview gets the level-0 extent: its pixels are larger
+    expect_equal(as.vector(ext(img)), as.vector(ext(full)))
+    expect_equal(as.vector(ext(img)), c(0, 2048, -1024, 0),
+        ignore_attr = TRUE)
+
+    # affine images reconnect at the same level and names, too
+    aimg <- spin(img, 30)
+    expect_s4_class(aimg, "giottoAffineImage")
+    aext <- as.vector(ext(aimg))
+    aimg2 <- reconnect(aimg)
+    expect_equal(dim(aimg2@raster_object)[1:2], c(256L, 512L))
+    expect_equal(names(aimg2), c("x", "y"))
+    expect_equal(as.vector(ext(aimg2)), aext)
 })
 
 test_that("old images without the slot are updated", {

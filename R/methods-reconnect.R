@@ -32,8 +32,7 @@ setMethod("reconnect", signature("giottoAffineImage"), function(x, path = NULL, 
     .image_path_checks(path)
 
     # replace old raster objects
-    raster_object <- .create_terra_spatraster(image_path = path)
-    slot(x, "raster_object") <- raster_object
+    slot(x, "raster_object") <- .reconnect_raster(x, path, same_file)
 
     # inherit tracked extents (image extent and user-facing extent)
     img_ext <- x@affine@anchor
@@ -55,8 +54,16 @@ setMethod("reconnect", signature("giottoLargeImage"), function(x, path = NULL, .
     path <- path %null% slot(x, "file_path")
     .image_path_checks(path)
 
-    # replace old raster objects and inherit tracked extents. The same file
-    # is reopened at the level it was read from, with its layer names.
+    # replace old raster objects and inherit tracked extents
+    slot(x, "raster_object") <- .reconnect_raster(x, path, same_file)
+    ext(slot(x, "raster_object")) <- slot(x, "extent")
+
+    return(initialize(x, .keep_stats = same_file))
+})
+
+# Open `path` for reconnecting image `x`. The file the image was made from is
+# reopened at the pyramid level it was read from, with its layer names.
+.reconnect_raster <- function(x, path, same_file) {
     md <- .image_metadata_slot(x)
     level <- if (same_file) md$level else NULL
     raster_object <- .create_terra_spatraster(image_path = path,
@@ -65,11 +72,8 @@ setMethod("reconnect", signature("giottoLargeImage"), function(x, path = NULL, .
     if (same_file && length(nm) == terra::nlyr(raster_object)) {
         names(raster_object) <- nm
     }
-    slot(x, "raster_object") <- raster_object
-    ext(slot(x, "raster_object")) <- slot(x, "extent")
-
-    return(initialize(x, .keep_stats = same_file))
-})
+    raster_object
+}
 
 # Whether reconnecting opens the file the image was made from: no `path`, or
 # the same one. Its stored intensity range and integer flag still hold then,

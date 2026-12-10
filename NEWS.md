@@ -7,6 +7,16 @@
   rewritten. An in-memory polygon set is copied to do so; a disk-backed one
   applies the prefix as it is read. A sample's own polygons keep their local
   IDs: `getPolygonInfo(mg[["a"]])`.
+
+## bug fixes
+- `createGiottoLargeImage(level = k)` gives an overview the extent of level
+  0 by default (its pixels are larger), so it overlays the same cells as the
+  full-resolution image. Before, the extent followed the overview's own
+  pixel dimensions unless `extent` was passed.
+- `reconnect()` on a `giottoAffineImage` reopens the image at the pyramid
+  level it was read from and with its layer names, as for a
+  `giottoLargeImage`.
+
 # GiottoClass 0.8.3
 
 ## bug fixes

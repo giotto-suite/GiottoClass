@@ -55,7 +55,8 @@ coordinates}
 \item{level}{integer. Pyramid level to read from an image file with
 overviews: 0 (default) is full resolution. See \code{\link[=imageLevels]{imageLevels()}}. A coarser
 level reads fewer pixels, for example for a model trained at lower
-resolution.}
+resolution. The default extent is that of level 0, so the coarser pixels
+still overlay data placed on the full-resolution image.}
 
 \item{metadata}{list of image metadata, see \code{\link[=imageMetadata]{imageMetadata()}}. Fields
 given here take priority over what is read from the file's OME-XML
