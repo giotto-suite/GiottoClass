@@ -54,7 +54,9 @@ NULL
 #' @param fun character (default = "sum"). Function(s) usable by
 #' [exactextractr::exact_extract()] to aggregate image intensity values, e.g.
 #' `"mean"` for mean intensity per polygon. With more than one, features are
-#' named `<channel>_<fun>`.
+#' named `<channel>_<fun>`. Statistics with several values per channel are
+#' named per value: `<channel>_q25` for `fun = "quantile", quantiles = 0.25`,
+#' `<channel>_frac_<class>` for `"frac"` / `"weighted_frac"`.
 #' @param return_gobject logical (default = TRUE). Whether to return the
 #' `giotto` object or just the aggregated expression values as `exprObj` class.
 #' @param verbose logical. Whether to be verbose.
@@ -66,7 +68,8 @@ NULL
 #' Each image is overlapped through its own [calculateOverlap()] method, so
 #' affine images are handled. Features are named after the image layers
 #' (channel names) for multi-layer images and after the image for single-layer
-#' images. Polygons that cover no pixels get `NA` and a warning.
+#' images. Polygons that cover no pixels get `NA` for every statistic, with
+#' one warning per call.
 #' @returns `giotto` when `return_gobject=TRUE`, `exprObj` when
 #' `return_gobject=FALSE`
 #' @details `feat_subset_column`, `feat_subset_values`, and `feat_count_column`
@@ -750,59 +753,77 @@ setMethod(
 }
 
 # exact_extract() per polygon, with poly_ID. Columns: the layer names for one
-# statistic, `<layer>_<fun>` for several (fun-major order).
+# single-valued statistic, otherwise `<layer>_<fun>` (fun-major order), with
+# multi-valued statistics named per value: `<layer>_q25` for
+# `quantiles = 0.25`, `<layer>_frac_<class>` for "frac" / "weighted_frac".
 # exactextractr's built-in "mean" is single precision (relative error ~6e-8);
 # "sum" and "count" accumulate in double, so "mean" is taken as sum / count:
 # the same coverage-weighted mean, exact for integer images. (Values of float
 # images still pass through single precision inside exactextractr.)
+# Polygons that cover no (non-NA) pixels of a layer get NA for every statistic
+# of that layer (exactextractr gives 0 for "sum" and "count", NaN for others);
+# their poly_IDs are returned as attribute "no_pixels".
 .overlap_exact_extract <- function(y, sf_x, fun, ...) {
-    exact_mean <- is.character(fun) && "mean" %in% fun
-    ee_fun <- if (exact_mean) unique(c(setdiff(fun, "mean"), "sum", "count"))
-        else fun
+    lyr <- names(y)
+    # "count" also finds the polygons over no pixels
+    ee_fun <- unique(c(setdiff(fun, "mean"), "sum", "count"))
+    cols <- list() # per statistic: data.frame of layer and column name
+    colname_fun <- function(values, fun_name, fun_value, ...) {
+        nm <- if (fun_name == "quantile") {
+            paste0(values, "_q", 100 * fun_value)
+        } else if (fun_name %in% c("frac", "weighted_frac")) {
+            paste(values, fun_name, fun_value, sep = "_")
+        } else {
+            paste(values, fun_name, sep = "_")
+        }
+        cols[[fun_name]] <<- rbind(cols[[fun_name]],
+            data.frame(layer = values, col = nm))
+        nm
+    }
     res <- exactextractr::exact_extract(
         x = y,
         y = sf_x,
         append_cols = "poly_ID",
         fun = ee_fun,
-        colname_fun = function(values, fun_name, ...) {
-            paste(values, fun_name, sep = "_")
-        },
+        colname_fun = colname_fun,
         ...
     )
     data.table::setDT(res)
-    lyr <- names(y)
-    if (exact_mean) {
+    if ("mean" %in% fun) {
+        cols$mean <- data.frame(layer = lyr, col = paste0(lyr, "_mean"))
         for (v in lyr) {
             data.table::set(res, j = paste0(v, "_mean"),
                 value = res[[paste0(v, "_sum")]] / res[[paste0(v, "_count")]])
         }
     }
-    if (!is.character(fun)) return(res) # a function: one column per layer
-    src <- as.vector(outer(lyr, fun, paste, sep = "_"))
-    dst <- if (length(fun) == 1L) lyr else src
-    res <- res[, c("poly_ID", src), with = FALSE]
-    data.table::setnames(res, src, dst)
+    out <- do.call(rbind, cols[fun])
+    # statistics over no pixels are NA
+    no_px <- rep(FALSE, nrow(res))
+    for (v in lyr) {
+        empty <- res[[paste0(v, "_count")]] == 0
+        no_px <- no_px | empty
+        for (cn in out$col[out$layer == v]) {
+            data.table::set(res, which(empty | is.nan(res[[cn]])), cn,
+                NA_real_)
+        }
+    }
+    res <- res[, c("poly_ID", out$col), with = FALSE]
+    # one single-valued statistic: columns are the layer names
+    if (length(fun) == 1L && nrow(out) == length(lyr)) {
+        data.table::setnames(res, out$col, out$layer)
+    }
+    data.table::setattr(res, "no_pixels", res$poly_ID[no_px])
     res
 }
 
-# exact_extract gives NaN for statistics over no pixels (polygons outside the
-# image); report them as NA, with one warning
-.overlap_intensity_nan_to_na <- function(dt) {
-    cols <- setdiff(names(dt), "poly_ID")
-    n_out <- 0L
-    if (length(cols) > 0L) {
-        bad <- Reduce(`|`, lapply(cols, function(cn) is.nan(dt[[cn]])))
-        n_out <- sum(bad)
-        for (cn in cols) {
-            data.table::set(dt, which(is.nan(dt[[cn]])), cn, NA_real_)
-        }
-    }
-    if (n_out > 0L) {
-        warning(sprintf(paste(
-            "[calculateOverlap] %d of %d polygons cover no image pixels;",
-            "their values are NA."), n_out, nrow(dt)), call. = FALSE)
-    }
-    dt
+# warn that `ids` of `n` polygons cover no image pixels. Classed, so that
+# .overlap_images() can gather the warnings of several images into one.
+.overlap_warn_no_pixels <- function(ids, n) {
+    if (length(ids) == 0L) return(invisible())
+    warning(warningCondition(sprintf(paste(
+        "[calculateOverlap] %d of %d polygons cover no image pixels;",
+        "their values are NA."), length(ids), n),
+        poly_ID = ids, class = "giotto_overlap_no_pixels", call = NULL))
 }
 
 # attach an intensity overlap to a giottoPolygon
@@ -825,18 +846,24 @@ setMethod(
 .overlap_images <- function(x, images, name_overlap, poly_subset_ids = NULL,
     return_gpolygon = TRUE, verbose = TRUE, ...) {
     fun <- list(...)$fun %null% "sum"
+    no_px <- character()
     dts <- lapply(names(images), function(nm) {
-        res <- calculateOverlap(x, images[[nm]],
+        # one no-pixels warning for all images, below
+        res <- withCallingHandlers(calculateOverlap(x, images[[nm]],
             name_overlap = nm,
             poly_subset_ids = poly_subset_ids,
             return_gpolygon = FALSE,
             verbose = verbose,
             ...
-        )
+        ), giotto_overlap_no_pixels = function(w) {
+            no_px <<- union(no_px, w$poly_ID)
+            tryInvokeRestart("muffleWarning")
+        })
         dt <- data.table::copy(res[])
         cols <- setdiff(names(dt), "poly_ID")
-        if (terra::nlyr(images[[nm]]@raster_object) == 1L) { # single layer
-            new <- if (length(fun) == 1L) nm else paste(nm, fun, sep = "_")
+        lyr <- names(images[[nm]]@raster_object)
+        if (length(lyr) == 1L) { # single layer: image name for layer name
+            new <- paste0(nm, substring(cols, nchar(lyr) + 1L))
             data.table::setnames(dt, cols, new)
         }
         dt
@@ -852,6 +879,7 @@ setMethod(
     }
     dt <- Reduce(function(a, b) merge(a, b, by = "poly_ID", all = TRUE,
         sort = FALSE), dts)
+    .overlap_warn_no_pixels(no_px, nrow(dt))
     odt <- .create_overlap_intensity_dt(dt, fun = fun)
     if (!isTRUE(return_gpolygon)) return(odt)
     .overlap_attach_intensity(x, odt, name_overlap)
@@ -870,7 +898,11 @@ setMethod(
 #' @param fun character (default = "sum"). Image overlaps only: function(s)
 #'   usable by [exactextractr::exact_extract()], computed per polygon and
 #'   channel. With more than one, columns are named `<channel>_<fun>`.
-#'   Polygons that cover no pixels get `NA` (with one warning).
+#'   Statistics with several values per channel are named per value:
+#'   `<channel>_q25` for `fun = "quantile", quantiles = 0.25`,
+#'   `<channel>_frac_<class>` for `"frac"` / `"weighted_frac"`. Polygons that
+#'   cover no (non-NA) pixels of a channel get `NA` for every statistic of it
+#'   (with one warning).
 #' @param channels character or integer (optional). Image overlaps only: the
 #'   image layers to use, by name or index. Default all.
 #' @export
@@ -909,7 +941,9 @@ setMethod(
         vmsg(.v = verbose, "Start image extract")
 
         extract_res <- .overlap_exact_extract(y, sf_x, fun, ...)
-        extract_res <- .overlap_intensity_nan_to_na(extract_res)
+        .overlap_warn_no_pixels(attr(extract_res, "no_pixels"),
+            nrow(extract_res))
+        data.table::setattr(extract_res, "no_pixels", NULL)
         extract_res <- .create_overlap_intensity_dt(extract_res, fun = fun)
 
         vmsg(.v = verbose, "End image extract")

@@ -60,7 +60,9 @@ point.}
 \item{fun}{character (default = "sum"). Function(s) usable by
 \code{\link[exactextractr:exact_extract]{exactextractr::exact_extract()}} to aggregate image intensity values, e.g.
 \code{"mean"} for mean intensity per polygon. With more than one, features are
-named \verb{<channel>_<fun>}.}
+named \verb{<channel>_<fun>}. Statistics with several values per channel are
+named per value: \verb{<channel>_q25} for \verb{fun = "quantile", quantiles = 0.25},
+\verb{<channel>_frac_<class>} for \code{"frac"} / \code{"weighted_frac"}.}
 
 \item{return_gobject}{logical (default = TRUE). Whether to return the
 \code{giotto} object or just the aggregated expression values as \code{exprObj} class.}
@@ -95,6 +97,7 @@ when overlapping image data.
 Each image is overlapped through its own \code{\link[=calculateOverlap]{calculateOverlap()}} method, so
 affine images are handled. Features are named after the image layers
 (channel names) for multi-layer images and after the image for single-layer
-images. Polygons that cover no pixels get \code{NA} and a warning.
+images. Polygons that cover no pixels get \code{NA} for every statistic, with
+one warning per call.
 }
 

@@ -154,7 +154,11 @@ as a bare terra \code{SpatVector}}
 \item{fun}{character (default = "sum"). Image overlaps only: function(s)
 usable by \code{\link[exactextractr:exact_extract]{exactextractr::exact_extract()}}, computed per polygon and
 channel. With more than one, columns are named \verb{<channel>_<fun>}.
-Polygons that cover no pixels get \code{NA} (with one warning).}
+Statistics with several values per channel are named per value:
+\verb{<channel>_q25} for \verb{fun = "quantile", quantiles = 0.25},
+\verb{<channel>_frac_<class>} for \code{"frac"} / \code{"weighted_frac"}. Polygons that
+cover no (non-NA) pixels of a channel get \code{NA} for every statistic of it
+(with one warning).}
 
 \item{channels}{character or integer (optional). Image overlaps only: the
 image layers to use, by name or index. Default all.}

@@ -139,3 +139,67 @@ test_that("fun = 'mean' is exact on integer images", {
     expect_equal(dt$DAPI_sum, sum(v), tolerance = 1e-14)
     expect_identical(names(dt), c("poly_ID", "DAPI_mean", "DAPI_sum"))
 })
+
+test_that("multi-valued statistics keep every value, named per value", {
+    t <- .img_agg_toy()
+    res <- calculateOverlap(t$p, t$img@raster_object, fun = "quantile",
+        quantiles = c(0.25, 0.75), verbose = FALSE)
+    dt <- data.table::as.data.table(res@data)
+    expect_identical(names(dt), c("poly_ID", "DAPI_q25", "CD45_q25",
+        "DAPI_q75", "CD45_q75"))
+    expect_equal(dt$DAPI_q25, c(1, 1))
+    expect_true(all(dt$CD45_q25 < dt$CD45_q75))
+
+    # one quantile: one value per channel, named after the channel
+    res <- calculateOverlap(t$p, t$img@raster_object, fun = "quantile",
+        quantiles = 0.5, verbose = FALSE)
+    expect_identical(names(res@data), c("poly_ID", "DAPI", "CD45"))
+
+    # frac: a column per class
+    res <- calculateOverlap(t$p, t$img[["DAPI"]]@raster_object,
+        fun = c("frac", "mean"), verbose = FALSE)
+    expect_identical(names(res@data), c("poly_ID", "DAPI_frac_1",
+        "DAPI_mean"))
+    expect_equal(res@data$DAPI_frac_1, c(1, 1))
+
+    # through aggregateFeatures, single-layer images use the image name
+    g <- suppressWarnings(aggregateFeatures(t$g, spat_info = "cell",
+        image_names = c("comet", "dapi_only"), fun = "quantile",
+        quantiles = c(0.25, 0.75), new_feat_type = "q", verbose = FALSE))
+    expect_setequal(rownames(.agg_mat(g, "q")), c("DAPI_q25", "DAPI_q75",
+        "CD45_q25", "CD45_q75", "dapi_only_q25", "dapi_only_q75"))
+})
+
+test_that("polygons over no pixels are NA for every statistic", {
+    t <- .img_agg_toy()
+    far <- terra::as.polygons(terra::ext(100, 104, 100, 104))
+    far$poly_ID <- "out"
+    p <- rbind(t$p, far)
+    for (f in list("sum", c("mean", "sum"), "count")) {
+        ws <- character()
+        res <- withCallingHandlers(calculateOverlap(p, t$img@raster_object,
+            fun = f, verbose = FALSE), warning = function(w) {
+                ws <<- c(ws, conditionMessage(w))
+                invokeRestart("muffleWarning")
+            })
+        dt <- data.table::as.data.table(res@data)
+        expect_true(all(is.na(unlist(dt[poly_ID == "out", -1L]))))
+        expect_false(anyNA(unlist(dt[poly_ID != "out", -1L])))
+        expect_identical(sum(grepl("1 of 3 polygons", ws)), 1L)
+    }
+
+    # several images: still one warning per call; the default sum is NA
+    g <- setGiotto(t$g, createGiottoPolygon(p, name = "cell",
+        verbose = FALSE), verbose = FALSE)
+    ws <- character()
+    g <- withCallingHandlers(aggregateFeatures(g, spat_info = "cell",
+        image_names = c("comet", "dapi_only"), new_feat_type = "s",
+        verbose = FALSE), warning = function(w) {
+            ws <<- c(ws, conditionMessage(w))
+            invokeRestart("muffleWarning")
+        })
+    expect_identical(sum(grepl("cover no image pixels", ws)), 1L)
+    m <- .agg_mat(g, "s")
+    expect_true(all(is.na(m[, "out"])))
+    expect_equal(m["DAPI", "a"], 16)
+})
