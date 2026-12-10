@@ -3262,7 +3262,8 @@ createGiottoImage <- function(gobject = NULL,
 #' @param level integer. Pyramid level to read from an image file with
 #' overviews: 0 (default) is full resolution. See [imageLevels()]. A coarser
 #' level reads fewer pixels, for example for a model trained at lower
-#' resolution.
+#' resolution. The default extent is that of level 0, so the coarser pixels
+#' still overlay data placed on the full-resolution image.
 #' @param metadata list of image metadata, see [imageMetadata()]. Fields
 #' given here take priority over what is read from the file's OME-XML
 #' (physical pixel size and channel table).
@@ -3295,6 +3296,7 @@ createGiottoLargeImage <- function(raster_object,
     # create minimum giotto
     g_imageL <- new("giottoLargeImage", name = name)
     file_md <- NULL
+    full_dim <- NULL # level-0 ncol, nrow when reading an overview
 
     ## 1. check raster object and load as SpatRaster if necessary
     if (inherits(raster_object, "SpatRaster")) {
@@ -3314,6 +3316,7 @@ createGiottoLargeImage <- function(raster_object,
                     "is not in", raster_object, "(levels 0 to",
                     max(lv$level), ")"), call. = FALSE)
             }
+            full_dim <- c(lv$ncol[lv$level == 0L], lv$nrow[lv$level == 0L])
         }
         raster_object <- .create_terra_spatraster(raster_object,
             level = level)
@@ -3359,7 +3362,8 @@ createGiottoLargeImage <- function(raster_object,
             is.null(ymax_bound),
             is.null(ymin_bound)
         )) {
-            im_dim <- dim(raster_object)[2:1]
+            # an overview spans the full-resolution extent
+            im_dim <- full_dim %null% dim(raster_object)[2:1]
 
             # Apply scale_factor
             im_dim <- im_dim * scale_factor

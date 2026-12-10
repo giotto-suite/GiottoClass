@@ -1,6 +1,13 @@
 # GiottoClass 0.8.8
 
 ## bug fixes
+- `createGiottoLargeImage(level = k)` gives an overview the extent of level
+  0 by default (its pixels are larger), so it overlays the same cells as the
+  full-resolution image. Before, the extent followed the overview's own
+  pixel dimensions unless `extent` was passed.
+- `reconnect()` on a `giottoAffineImage` reopens the image at the pyramid
+  level it was read from and with its layer names, as for a
+  `giottoLargeImage`.
 - `saveGiotto()` no longer fails on large images with more than 4 layers, and
   no longer writes float images as 8-bit. The new default
   `image_filetype = "auto"` keeps PNG only for 1-4 layers of 8- or 16-bit
