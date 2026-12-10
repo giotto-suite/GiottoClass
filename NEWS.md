@@ -12,6 +12,12 @@
   no longer writes float images as 8-bit. The new default
   `image_filetype = "auto"` keeps PNG only for 1-4 layers of 8- or 16-bit
   unsigned integers and writes COG otherwise.
+- `saveGiotto()` writes integer images as integers. Images in memory or
+  after a terra operation have no terra data type and were written to COG
+  as float32 (much larger files, and PNG was never chosen for them); the type
+  now comes from the image's integer flag, checked against its pixels, and
+  its value range. Integer images with `NA` get a free NA flag value and
+  go to COG instead of PNG; before, their `NA` were written as 0.
 
 ## new
 - Nearest-neighbour networks can carry neighbourhood-scaled weights as extra

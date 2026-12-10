@@ -18,10 +18,13 @@
 #' @param image_filetype the image filetype to use, see
 #' \code{\link[terra]{writeRaster}}. The default `"auto"` writes PNG when PNG
 #' holds the image exactly (at most 4 layers of 8- or 16-bit unsigned
-#' integers), else `"COG"`, which keeps any number of layers, the data type
-#' and `NA`. PNG is lossy outside that range: it writes float values as
-#' 8-bit, and it never keeps `NA`, so pass `"COG"` for integer images with
-#' missing values.
+#' integers, no `NA`), else `"COG"`, which keeps any number of layers and
+#' `NA`. For `"COG"` and `"GTiff"`, integer images keep an integer data type:
+#' the image's own when terra knows it, else the smallest that holds the
+#' values (also after terra operations or for images in memory, where terra
+#' would write float32), with a free NA flag value when there is `NA`. This
+#' reads the pixels of integer images once. PNG is lossy outside that range:
+#' it writes float values as 8-bit, and it never keeps `NA`.
 #' @param include_feat_coord logical. Whether to keep the feature coordinates
 #' when saving. Dropping them can improve performance for large datasets.
 #' @param verbose be verbose
@@ -179,13 +182,10 @@ saveGiotto <- function(
                 }
 
                 # save raster
-                terra::writeRaster(
-                    x = r,
-                    filename = filename,
-                    filetype = .save_image_filetype(r, image_filetype),
-                    NAflag = NA,
-                    overwrite = TRUE
-                )
+                do.call(terra::writeRaster, c(
+                    list(x = r, filename = filename, overwrite = TRUE),
+                    .save_image_write_args(img, image_filetype)
+                ))
 
                 # update image in gobject
                 gobject <- setGiotto(
@@ -700,15 +700,85 @@ setMethod(".load_external", signature("SpatVector"), function(x, name_fmt, dir,
     return(gobject)
 }
 
-# File type for one saved image. "auto" keeps PNG, the long-standing format,
-# only where it is lossless: GDAL's PNG driver takes 1-4 bands of Byte or
-# UInt16 and refuses more bands. Anything else goes to COG.
-.save_image_filetype <- function(r, image_filetype = "auto") {
-    if (!identical(image_filetype, "auto")) return(image_filetype)
+# writeRaster() arguments for one saved image: `filetype`, `datatype` and
+# `NAflag`. "auto" keeps PNG, the long-standing format, only where it is
+# lossless: GDAL's PNG driver takes 1-4 bands of Byte or UInt16, refuses more
+# bands and keeps no NA. Anything else goes to COG.
+# COG and GTiff outputs of integer images get an integer data type that holds
+# the values. terra::datatype() is "" for in-memory rasters and after any terra
+# operation (terra then writes float32), so the image's own `is_int` flag is
+# used there, checked against the pixels. With NA, the type also needs a free
+# NA flag value (`NAflag = NA` writes NA as 0 in integer types; terra's
+# default flag, the type's maximum, would make such pixels NA).
+# Other explicit file types are passed to terra as given.
+.save_image_write_args <- function(img, image_filetype = "auto") {
+    auto <- identical(image_filetype, "auto")
+    if (!auto && !image_filetype %in% c("COG", "GTiff")) {
+        return(list(filetype = image_filetype, NAflag = NA))
+    }
+    r <- img@raster_object
     dt <- unique(terra::datatype(r))
-    png_ok <- terra::nlyr(r) <= 4L && length(dt) == 1L &&
-        dt %in% c("INT1U", "INT2U")
-    if (png_ok) "PNG" else "COG"
+    dt <- if (length(dt) == 1L && nzchar(dt)) dt # NULL when unknown
+    is_int <- if (is.null(dt)) isTRUE(img@is_int) else startsWith(dt, "INT")
+    s <- if (is_int) .save_image_scan(r)
+    if (is.null(s) || !s$is_int) { # float
+        return(list(filetype = if (auto) "COG" else image_filetype,
+            datatype = dt %null% "FLT4S", NAflag = NA))
+    }
+    out <- .save_image_int_type(s, prefer = dt)
+    out$filetype <- image_filetype
+    if (auto) {
+        png_ok <- terra::nlyr(r) <= 4L && !s$has_na &&
+            out$datatype %in% c("INT1U", "INT2U")
+        out$filetype <- if (png_ok) "PNG" else "COG"
+    }
+    out
+}
+
+# One pass over the pixels in blocks: range, any NA, and whether all values
+# are whole numbers (stops at the first that is not).
+.save_image_scan <- function(r) {
+    out <- list(min = Inf, max = -Inf, has_na = FALSE, is_int = TRUE)
+    terra::readStart(r)
+    on.exit(terra::readStop(r), add = TRUE)
+    b <- terra::blocks(r)
+    for (i in seq_len(b$n)) {
+        v <- terra::readValues(r, row = b$row[[i]], nrows = b$nrows[[i]])
+        na <- is.na(v)
+        if (any(na)) {
+            out$has_na <- TRUE
+            v <- v[!na]
+        }
+        if (length(v) == 0L) next
+        if (any(v != round(v))) {
+            out$is_int <- FALSE
+            return(out)
+        }
+        rng <- range(v)
+        out$min <- min(out$min, rng[[1L]])
+        out$max <- max(out$max, rng[[2L]])
+    }
+    out
+}
+
+# Smallest integer data type holding the scanned values (`prefer`, the
+# image's own type, when it does), with a free NA flag when there is NA: the
+# type's maximum if unsigned, minimum if signed. Float64 if none does.
+.save_image_int_type <- function(s, prefer = NULL) {
+    types <- data.frame(
+        datatype = c("INT1U", "INT2U", "INT2S", "INT4U", "INT4S"),
+        lo = c(0, 0, -32768, 0, -2147483648),
+        hi = c(255, 65535, 32767, 4294967295, 2147483647)
+    )
+    signed <- endsWith(types$datatype, "S")
+    flag <- ifelse(signed, types$lo, types$hi)
+    fits <- s$min >= types$lo & s$max <= types$hi &
+        (!s$has_na | (signed & s$min > types$lo) | (!signed & s$max < types$hi))
+    if (!any(fits)) return(list(datatype = "FLT8S", NAflag = NA))
+    i <- which(fits & types$datatype %in% prefer)
+    if (length(i) == 0L) i <- which(fits)[[1L]]
+    list(datatype = types$datatype[[i]],
+        NAflag = if (s$has_na) flag[[i]] else NA)
 }
 
 # Reader for a saved gobject file, by its extension
