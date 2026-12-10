@@ -20,6 +20,13 @@
   "stdev")`) get `<channel>_<fun>` columns instead of duplicate names, and
   `return_gpolygon = FALSE` is honoured for `giottoLargeImage` and
   `giottoAffineImage`. Polygons covering no pixels get `NA` and one warning.
+- `calculateOverlap()` / `aggregateFeatures()` on images keep every value
+  of a statistic with several per channel: `fun = "quantile", quantiles =
+  c(0.25, 0.75)` gives `<channel>_q25` and `<channel>_q75`, `fun = "frac"`
+  a `<channel>_frac_<class>` column per class. Before, only the first was
+  kept. Polygons that cover no pixels get `NA` for every statistic, also
+  `"sum"` and `"count"` (which were 0), with one warning per call rather
+  than one per image. Point (transcript) aggregation is unchanged.
 - `loadGiotto()` loads a saved `giottoMulti` from its project again; it
   failed on the image step, which now runs for each sample, reconnecting its
   images.
