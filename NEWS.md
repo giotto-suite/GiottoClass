@@ -1,5 +1,11 @@
 # GiottoClass 0.8.8
 
+## bug fixes
+- `saveGiotto()` no longer fails on large images with more than 4 layers, and
+  no longer writes float images as 8-bit. The new default
+  `image_filetype = "auto"` keeps PNG only for 1-4 layers of 8- or 16-bit
+  unsigned integers and writes COG otherwise.
+
 ## new
 - Nearest-neighbour networks can carry neighbourhood-scaled weights as extra
   columns next to the distance `weight`: `include_connectivity = TRUE` adds
