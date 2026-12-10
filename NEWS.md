@@ -1,21 +1,147 @@
-# GiottoClass 0.8.6
+# GiottoClass 0.8.9
 
 ## new
-- The virtual `markersParam` (marker features) and `cccParam` (cell-cell
-  communication) family classes move here from Giotto, with no methods, so
-  any package can add an engine to them.
+- The virtual Param family classes move here from Giotto, with no methods, so
+  any package can add an engine to them: `spatAutoCorParam` (spatially
+  variable features), `markersParam` (marker features) and `cccParam`
+  (cell-cell communication). Giotto's engines extend them as before.
 - New virtual `spatialDomainParam` family for spatial domain methods
   (`clusterData()` engines that use the spatial network, such as HMRF), with
   `$` accessors. Unlike `bluster::BlusterParam`, which clusters the rows of a
   matrix, its engines read the spatial context.
 
-# GiottoClass 0.8.5
+# GiottoClass 0.8.8
 
 ## new
-- The virtual `spatAutoCorParam` family class (spatially variable features)
-  moves here from Giotto, with no methods, so any package can add an engine
-  to it. Giotto's `moranParam`, `gearyParam` and `binSpectParam` extend it as
-  before.
+- Nearest-neighbour networks can carry neighbourhood-scaled weights as extra
+  columns next to the distance `weight`: `include_connectivity = TRUE` adds
+  UMAP's fuzzy-graph `connectivity`, and `include_jaccard = TRUE` adds the
+  neighbour-set overlap `jaccard`. `sNNNetworkParam(method = "jaccard")`
+  links every pair whose neighbour sets overlap, pruned below `prune`.
+  Cluster on one by naming it as the clustering weight column.
+  `createNearestNetwork()` takes the same options (`snn_method`,
+  `snn_prune`).
+
+# GiottoClass 0.8.7
+
+## new
+- `objManifest()` takes `slots =`, `detail =` and `output = "data.table"`.
+  `detail = "keys"` reads keys and classes only, at the cost of listing a
+  slot; `"contents"` adds cached cell and feature IDs, column names and
+  dimensions; `"full"` is the fingerprinted manifest as before. The table
+  output has one row per subobject, and records can be filtered by their
+  keys, such as `spat_unit =`.
+- `objManifest()` works on a `giottoMulti`. Its records describe what the
+  multi's getters return: joint content stored on the multi, joint expression
+  and metadata assembled through the mapping, and each sample's spatial
+  content.
+- `getGiotto()` fetches one subobject by its keys from whichever slot holds
+  it, through that slot's getter. Several matches in one slot are left to the
+  getter's default; matches in several slots are an error naming the key that
+  tells them apart, such as `slot =` for a `raw` that is both an expression
+  matrix and spatial locations.
+- `gkey()` makes a subobject key to pass as `getGiotto(key = )`. A key is
+  identity only: views, spaces and samples are settings of the read. Its
+  string form, `@slot/feat_type/name/method`, is the GiottoLens item key
+  without the item.
+
+## changes
+- `createNetwork()` on a `giotto` and `processData()` with
+  `spatialSmoothParam()` take `key =` naming their input, the same key
+  `getGiotto()` takes, defaulting to what they read before. The smoothing's
+  network is `network =`. Their name params, such as `dim_reduction_name`,
+  refine the key. `createNetwork()`'s `space` is deprecated, so `space` always
+  means a coordinate frame.
+- `svkey` extends `gkey`, so both are built from the same params and found
+  by the same lookup: `spatValues()` reads from the subobjects
+  `getGiotto()` would match. `gkey()` and `getGiotto()` take `spatValues()`'s
+  name params, such as `expression_values =`, which imply their slot. A
+  `gkey` may leave its slot out, to be searched for in every slot.
+- `getGiotto(key = )` takes a list of keys and returns a list of subobjects,
+  one per key, as `spatValues()` reads a list of `svkey`s.
+- Manifest records are keyed by where their subobject sits, which is what a
+  getter fetches by. A record whose subobject's own tags disagree is flagged.
+- The 25 `list_*()` functions are deprecated in favour of
+  `objManifest(output = "data.table")`, one table of every slot's subobjects
+  and their keys. They read it now, so on a `giottoMulti` they report what its
+  getters return, and `list_spatial_networks()` lists its joint and
+  per-sample networks instead of refusing.
+- `manifestDiff()` compares fingerprints only between two full manifests.
+- `spatValues(svkey = )` treats a key as a template the call refines: params
+  given beside it take precedence over the key's own, where before they were
+  ignored. `view`, `space` and `samples` now apply to a single key as they do
+  to a list.
+- `spatValues()` skips a slot whose names cannot hold the requested values
+  without fetching it, so a search on a `giottoMulti` no longer assembles its
+  joint expression to look for a metadata column.
+- `spatValues()` and `getGiotto()` resolve a view once per call for all the
+  values or keys they read, instead of once per key.
+- `spatValues(svkey = list(...))` reads keys that point at the same
+  subobject in one read, instead of once per key.
+- A printed manifest lists records whose tags disagree with their position
+  under "tags disagree" rather than "unreadable". `objManifest(output =
+  "data.table")` no longer checks tags, which it could not report.
+
+## fixes
+- `spatValues(space = )` returns spatial locations in that space; it returned
+  them untransformed. Values that are not coordinates are unchanged.
+- `spatValues()` reads, of the subobjects in a slot, the one holding the most
+  of the requested values, and the default on a tie. It read only the
+  default, so values in a non-default enrichment or matrix were not found.
+- `spatValues()` reads several spatial units again, from `spat_unit = c(...)`
+  or an `svkey`; it errored with "unused arguments".
+- `spatValues(poly_info = )` reads the polygon set it names; it read the
+  default spatial unit's instead. On a `giottoMulti`, `samples =` now narrows
+  spatial locations, enrichments and reductions too.
+
+# GiottoClass 0.8.6
+
+## breaking changes
+- On a `giottoMulti`, `@mapping` is the only way sample content becomes joint
+  content. Asking for a spatial unit, feature type or matrix the mapping does
+  not declare is an error, instead of quietly reading whichever samples happen
+  to carry that name. Joint content stored on the multi is still read by any
+  name.
+- `on_missing` is removed from `getExpression()`, `getCellMetadata()` and
+  `getFeatureMetadata()` on a `giottoMulti`. A mapped sample that cannot
+  produce the item is always an error, and the mapping says how panels and
+  columns join.
+- `::` is reserved in names on a `giottoMulti`: its setters, mapping handles
+  and group names refuse a name containing it, since `"a::raw"` reads as
+  sample `a`, name `raw`.
+- `getSpatialNetwork()` on a `giottoMulti` reads a network stored on the
+  multi only by name; with no name it reads each sample's own. `samples =`
+  narrows a stored network to those samples' cells, rather than reading the
+  samples' own networks in its place.
+
+## new
+- `gmultiMapping()` records a join per feature type, `"inner"` by default:
+  `gmultiMapping(mg, "join", "rna") <- "outer"` keeps every sample's
+  features, with a 0 where a sample did not measure one and a logical
+  `measured_<sample>` column per sample in the joint feature metadata.
+- Building a `giottoMulti` and editing its mapping report feature panels that
+  differ across samples, and warn when under half the features are shared.
+- `setSpatialLocations()`, `setPolygonInfo()`, `setFeatureInfo()` and
+  `setGiottoImage()` on a `giottoMulti` take `sample =`, writing into that
+  sample, also after joint results or a subset exist. IDs read through the
+  multi can be written back as they are. A write may add content, including a
+  new spatial unit or feature type, which joins the mapping, but not change
+  an existing spatial unit's cells.
+- `getDimReduction()`, `getNearestNetwork()` and `getSpatialEnrichment()` on a
+  `giottoMulti` take `samples =`, narrowing the joint result to those samples'
+  cells.
+- `"sample::name"` works on every `giottoMulti` getter with a `name` or
+  `values` argument, as shorthand for `samples = "sample", name = "name"`. The
+  prefix may be a group, and several prefixed entries must share one name.
+
+## changes
+- Joint cell metadata on a `giottoMulti` takes the union of the samples'
+  columns, `NA` where a sample lacks one.
+- `gmultiMapping<-` says directly when an entry is not character.
+- The per-sample spatial getters on a `giottoMulti`, and
+  `createSpatialNetwork()` building in each sample, use only the samples the
+  mapping keys to the requested spatial unit or feature type, under each
+  sample's own name for it.
 
 # GiottoClass 0.8.4
 
@@ -26,6 +152,12 @@
   rewritten. An in-memory polygon set is copied to do so; a disk-backed one
   applies the prefix as it is read. A sample's own polygons keep their local
   IDs: `getPolygonInfo(mg[["a"]])`.
+
+## bug fixes
+- `loadGiotto()` loads a saved `giottoMulti` from its project again; it
+  failed on the image step, which now runs for each sample, reconnecting its
+  images.
+
 # GiottoClass 0.8.3
 
 ## bug fixes

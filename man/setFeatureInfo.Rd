@@ -17,7 +17,7 @@ setFeatureInfo(gobject, x, feat_type = NULL, ...)
   ...
 )
 
-\S4method{setFeatureInfo}{giottoMulti}(gobject, x, feat_type = NULL, ...)
+\S4method{setFeatureInfo}{giottoMulti}(gobject, x, feat_type = NULL, ..., sample = NULL)
 }
 \arguments{
 \item{gobject}{giotto object}
@@ -33,6 +33,9 @@ will remove the specified giottoPoints object from the giotto object}
 
 \item{initialize}{(default = FALSE) whether to initialize the gobject before
 returning}
+
+\item{sample}{(giottoMulti) the one sample the points belong to. Points
+of a new feature type enter the multi's mapping}
 }
 \value{
 giotto object

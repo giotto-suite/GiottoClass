@@ -79,8 +79,7 @@ sample's native frame, or a \code{perSampleSpace}, each sample has its own
 frame, so the result is a named list with one entry per sample. A
 \code{combinedSpace} puts its members in one shared frame, so the result is a
 single object across them; \verb{samples =} then narrows the members, and
-naming a non-member is an error. A sample's own locations, with local IDs,
-are \code{getSpatialLocations(mg[["a"]])}.
+naming a non-member is an error.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("vizgen")

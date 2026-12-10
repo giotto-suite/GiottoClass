@@ -1,8 +1,8 @@
 #' @title Set giotto subobjects into giotto object
 #' @name setGiotto
 #' @param gobject `giotto` or `giottoMulti` object. On a `giottoMulti`,
-#'   locations, polygons, points and images are refused, since each belongs
-#'   to one sample; set them on that sample instead
+#'   locations, polygons, points and images belong to one sample each; pass
+#'   `sample =` naming it
 #' @param x giottoSubobject to set
 #' @param verbose be verbose
 #' @param \dots additional params to pass to specific Giotto setter functions

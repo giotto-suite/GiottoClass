@@ -29,6 +29,8 @@ cited inline below rather than restated.
 Two subsystems are large enough to have their own articles, summarised here and
 recorded in full there: `design_gmulti.Rmd` for multi-sample federation, and
 `design_view_space.Rmd` for the view / space recipe layers.
+`design_introspection.Rmd` records how code finds out what an object holds and
+fetches it without a branch per slot: the keys walk of `objManifest()`.
 
 ## What GiottoClass is for
 
@@ -563,7 +565,7 @@ on a base generic for a class the package does not own.
 | `R/package_imports.R` | all `@importFrom` declarations, centralized |
 | `adr/` | decision records — why, and what was rejected |
 | `vignettes/` | user-facing walkthroughs |
-| `vignettes/articles/` | contributor-facing design docs (this file, `design_gmulti.Rmd`, `design_view_space.Rmd`); not built as vignettes |
+| `vignettes/articles/` | contributor-facing design docs (this file, `design_gmulti.Rmd`, `design_view_space.Rmd`, `design_introspection.Rmd`); not built as vignettes |
 
 The generic/method file split is not cosmetic: a generic defined next to one of
 its methods reads as belonging to that method, and the next person adds a

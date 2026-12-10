@@ -17,6 +17,9 @@ list_spatial_enrichments(gobject, spat_unit = NULL, feat_type = NULL)
 names and locations of available data as data.table
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Use \code{\link[=objManifest]{objManifest()}} with
+\code{output = "data.table"} instead, which lists every slot.
+
 return the available spatial enrichment results
 }
 \examples{

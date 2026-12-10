@@ -375,7 +375,7 @@ setMethod(
             feat_info <- names(x@feat_info)[[1L]]
 
             if (is.null(feat_info)) {
-                if (length(list_images_names(x, img_type = "largeImage")) == 0) {
+                if (length(.list_images_names(x, img_type = "largeImage")) == 0) {
                     stop(wrap_txt(
                         "No vector or intensity feature data discovered in
                         giotto object. Please first attach a set of feature
@@ -427,7 +427,7 @@ setMethod(
             )
         } else if (!is.null(image_names)) {
             # check for wrong input names
-            potential_large_image_names <- list_images_names(x,
+            potential_large_image_names <- .list_images_names(x,
                 img_type = "largeImage"
             )
             for (img_name in image_names) {
@@ -1165,7 +1165,7 @@ calculateOverlapPolygonImages <- function(gobject,
     }
 
 
-    potential_large_image_names <- list_images_names(gobject,
+    potential_large_image_names <- .list_images_names(gobject,
         img_type = "largeImage"
     )
 
@@ -2000,7 +2000,7 @@ overlapToMatrixMultiPoly <- function(gobject,
     for (poly_info_i in seq_len(length(poly_info))) {
         poly_info_set <- poly_info[[poly_info_i]]
 
-        expr_names <- list_expression_names(
+        expr_names <- .list_expression_names(
             gobject = gobject,
             spat_unit = poly_info_set,
             feat_type = feat_info

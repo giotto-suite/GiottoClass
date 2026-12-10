@@ -20,12 +20,13 @@ gmultiMapping(x, ...) <- value
 
 \item{...}{see \code{which} and \code{handle}}
 
-\item{which}{one of \code{"spat_unit"}, \code{"feat_type"} or \code{"values"} to
-narrow the return / target axis; default \code{NULL} returns or replaces
-the full mapping list}
+\item{which}{one of \code{"spat_unit"}, \code{"feat_type"}, \code{"values"} or \code{"join"}
+to narrow the return / target; default \code{NULL} returns or replaces the
+full mapping list}
 
 \item{value}{depends on the setter form: full mapping list,
-axis-shaped list, single per-sample-named char vector, or \code{NULL}}
+axis-shaped list (a named character vector for \code{"join"}), single
+per-sample-named char vector (one string for \code{"join"}), or \code{NULL}}
 
 \item{handle}{a single gmulti-level handle name (e.g. \code{"cell"}) under
 the chosen axis; used only by the single-entry setter}
@@ -36,31 +37,58 @@ the requested mapping (full list or one axis)
 \description{
 Get or set the \verb{@mapping} slot: declares which child-level spat_units,
 feat_types and expression names (\code{values}) federate up to gmulti-level
-handles, with per-child name reconciliation.
+handles, with per-child name reconciliation, and how each feature type
+joins differing feature panels (\code{join}).
+
+The mapping is the only way sample content becomes joint content. A
+handle it does not declare is an error on read, unless the multi already
+stores joint content under it.
 
 Auto-discovered at construction: \code{spat_unit} / \code{feat_type} get the
-symmetric trivial mapping (handle == child-level name), and \code{values} is
-seeded to the ingest convention \code{"raw"}. Every entry keys \strong{every}
-sample; \code{NA_character_} is the deliberate-skip sentinel ("this sample
-does not contribute to this handle"). A keyed sample whose child cannot
-satisfy the entry is a loud error at read time, naming the sample.
+symmetric trivial mapping (handle == child-level name), \code{values} is
+seeded to the ingest convention \code{"raw"}, and every feature type's join
+to \code{"inner"}. Every \code{spat_unit}, \code{feat_type} and \code{values} entry keys
+\strong{every} sample; \code{NA_character_} is the deliberate-skip sentinel ("this
+sample does not contribute to this handle"). A keyed sample whose child
+cannot satisfy the entry is an error at read time, naming the sample.
+
+Several values handles may be mapped. Child-level normalized or scaled
+matrices are not seeded and are not meant to be federated: each was
+normalized in its own sample's expression space. Normalize on the multi
+from the joint \code{raw} instead; the result is stored on the multi.
+}
+\section{Joins}{
+
+\code{join} is a named character vector, one entry per feature-type handle:
+\code{"inner"} keeps the features every contributing sample measured, and
+\code{"outer"} keeps all of them, with a sparse 0 where a sample did not
+measure a feature and a logical \verb{measured_<sample>} column per sample in
+joint feature metadata so that absence can be told from zero expression.
+Identical panels give the same result under either join. Construction
+and every mapping edit report differing panels with a message, and warn
+when under half the features are shared. Joint cell metadata always
+takes the union of the samples' columns, filled with \code{NA}.
 
 The setter has three forms:
 \itemize{
 \item Full replacement: \code{gmultiMapping(mg) <- list(spat_unit = ..., feat_type = ..., values = ...)}
 \item Whole-axis replacement: \code{gmultiMapping(mg, "spat_unit") <- list(cell = ..., nucleus = ...)}
-\item Single-entry replacement: \code{gmultiMapping(mg, "values", "raw") <- c(B191 = "raw", B215 = "counts")}
+\item Single-entry replacement: \code{gmultiMapping(mg, "values", "raw") <- c(B191 = "raw", B215 = "counts")},
+or for a join, \code{gmultiMapping(mg, "join", "rna") <- "outer"}
 }
 
 Setting a single-entry vector to \code{NULL} removes that entry. Assigning
 the top-level mapping to \code{NULL} triggers fresh auto-discovery from the
-current child population.
+current child population. A feature-type handle without a join is given
+\code{"inner"}.
 
 All setter forms validate the resulting mapping and invalidate joint
 slot state per affected universe — joint state for unrelated universes
-survives untouched. \strong{Expansion is blocked once a universe is
+survives untouched. Changing a feature type's join drops that feature
+type's joint content. \strong{Expansion is blocked once a universe is
 materialized}: joint content was built from a specific participation
 set, so widening the declaration afterwards would leave content that
 omits a sample the declaration now claims. Opting a sample in is
 explicit — drop the joint content for that universe, then re-declare.
 }
+

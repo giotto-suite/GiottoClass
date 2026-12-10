@@ -585,11 +585,13 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
     .gm_fold_spatlocs(per_sample)
 }
 
-# Apply `view` / `space` to one subobject at the tail of a getter.
+# Apply `view` / `space` to one subobject at the tail of a getter. `keeps`
+# (see .view_keeps()) is a read's shared surviving sets, so the subobjects of
+# one read resolve the view once between them.
 #' @keywords internal
 #' @noRd
 .apply_view_space <- function(subobj, gobject, view = NULL, space = NULL,
-                              coordinator = NULL) {
+                              coordinator = NULL, keeps = NULL) {
     if (is.null(view) && is.null(space)) return(subobj)
     # a view is passed by name, never inline (design_view_space.Rmd)
     if (!is.null(view)) {
@@ -606,8 +608,28 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
     # a points getter from computing a cell_ID set it will not use.
     cache <- .new_resolver_cache(gobject, v, co,
         spat_unit = .na_to_null(spatUnit(subobj)),
-        feat_type = .na_to_null(featType(subobj)))
+        feat_type = .na_to_null(featType(subobj)), keeps = keeps)
     .resolve_leaf(subobj, gobject, v, s, co, cache)
+}
+
+# One read's surviving sets for `view`, each computed the first time a
+# subobject in its spat_unit / feat_type asks. A read of several items then
+# resolves the view once per scope rather than once per item.
+#' @keywords internal
+#' @noRd
+.view_keeps <- function(gobject, view, coordinator = NULL) {
+    v <- giottoView(gobject, view)
+    co <- if (is.null(coordinator)) .default_view_coordinator(gobject)
+        else coordinator
+    memo <- new.env(parent = emptyenv())
+    function(spat_unit = NULL, feat_type = NULL) {
+        at <- paste(c(spat_unit, "\r", feat_type), collapse = "\t")
+        if (is.null(memo[[at]])) {
+            memo[[at]] <- list(resolveKeep(co, gobject, v,
+                spat_unit = spat_unit, feat_type = feat_type))
+        }
+        memo[[at]][[1L]]
+    }
 }
 
 # `spatUnit()` / `featType()` answer NA for an axis a subobject does not
@@ -621,14 +643,18 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
 # at most once, and not at all if no leaf reads it. An environment because
 # the deprecated `resolveSubobject` path forwards it as `.cache`.
 # `keep`: `NA` evaluates the view; anything else (`NULL`, or a `viewKeep`)
-# is a set the caller already has.
+# is a set the caller already has. `keeps` takes the set from a read's
+# shared ones (.view_keeps()), still only when a leaf reads it.
 #' @keywords internal
 #' @noRd
 .new_resolver_cache <- function(gobject, view, coordinator,
                                 spat_unit = NULL, feat_type = NULL,
-                                keep = NA) {
+                                keep = NA, keeps = NULL) {
     cache <- new.env(parent = emptyenv())
-    if (identical(keep, NA)) {
+    if (!is.null(keeps)) {
+        delayedAssign("keep", keeps(spat_unit, feat_type),
+            assign.env = cache)
+    } else if (identical(keep, NA)) {
         delayedAssign("keep", resolveKeep(coordinator, gobject, view,
             spat_unit = spat_unit, feat_type = feat_type),
             assign.env = cache)
