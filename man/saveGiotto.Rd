@@ -40,10 +40,13 @@ Future image loads and reconnects will point to this new file.}
 \item{image_filetype}{the image filetype to use, see
 \code{\link[terra]{writeRaster}}. The default \code{"auto"} writes PNG when PNG
 holds the image exactly (at most 4 layers of 8- or 16-bit unsigned
-integers), else \code{"COG"}, which keeps any number of layers, the data type
-and \code{NA}. PNG is lossy outside that range: it writes float values as
-8-bit, and it never keeps \code{NA}, so pass \code{"COG"} for integer images with
-missing values.}
+integers, no \code{NA}), else \code{"COG"}, which keeps any number of layers and
+\code{NA}. For \code{"COG"} and \code{"GTiff"}, integer images keep an integer data type:
+the image's own when terra knows it, else the smallest that holds the
+values (also after terra operations or for images in memory, where terra
+would write float32), with a free NA flag value when there is \code{NA}. This
+reads the pixels of integer images once. PNG is lossy outside that range:
+it writes float values as 8-bit, and it never keeps \code{NA}.}
 
 \item{include_feat_coord}{logical. Whether to keep the feature coordinates
 when saving. Dropping them can improve performance for large datasets.}

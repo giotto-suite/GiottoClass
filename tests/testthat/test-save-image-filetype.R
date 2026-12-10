@@ -11,16 +11,69 @@
     terra::rast(f)
 }
 
-describe(".save_image_filetype", {
+.sif_lg <- function(r) {
+    createGiottoLargeImage(r, use_rast_ext = TRUE, verbose = FALSE)
+}
+.sif_args <- function(r, ...) .save_image_write_args(.sif_lg(r), ...)
+.sif_mem <- function(v, n = 1L) {
+    terra::rast(nrows = 16, ncols = 16, nlyrs = n, ext = c(0, 16, 0, 16),
+        vals = rep_len(v, 16 * 16 * n))
+}
+
+describe(".save_image_write_args", {
     it("keeps PNG only where PNG is lossless", {
-        expect_identical(.save_image_filetype(.sif_img(3, "INT1U")), "PNG")
-        expect_identical(.save_image_filetype(.sif_img(1, "INT2U")), "PNG")
-        expect_identical(.save_image_filetype(.sif_img(31, "INT2U")), "COG")
-        expect_identical(.save_image_filetype(.sif_img(3, "FLT4S")), "COG")
+        a <- .sif_args(.sif_img(3, "INT1U"))
+        expect_identical(a$filetype, "PNG")
+        expect_identical(a$datatype, "INT1U")
+        expect_identical(.sif_args(.sif_img(1, "INT2U"))$filetype, "PNG")
+        a <- .sif_args(.sif_img(31, "INT2U"))
+        expect_identical(a[c("filetype", "datatype")],
+            list(filetype = "COG", datatype = "INT2U"))
+        a <- .sif_args(.sif_img(3, "FLT4S"))
+        expect_identical(a[c("filetype", "datatype")],
+            list(filetype = "COG", datatype = "FLT4S"))
     })
     it("leaves an explicit file type alone", {
-        expect_identical(.save_image_filetype(.sif_img(31, "INT2U"), "PNG"),
-            "PNG")
+        expect_identical(.sif_args(.sif_img(31, "INT2U"), "PNG"),
+            list(filetype = "PNG", NAflag = NA))
+        a <- .sif_args(.sif_mem(0:200), "COG")
+        expect_identical(a$filetype, "COG")
+        expect_identical(a$datatype, "INT1U")
+    })
+    it("writes integer images without a terra datatype as integers", {
+        # in memory, and after a terra operation: datatype() is ""
+        r <- .sif_mem(c(0L, 3000L), n = 31L)
+        expect_identical(unique(terra::datatype(r)), "")
+        a <- .sif_args(r)
+        expect_identical(a[c("filetype", "datatype")],
+            list(filetype = "COG", datatype = "INT2U"))
+        r <- terra::flip(.sif_img(31, "INT1U"))
+        expect_identical(unique(terra::datatype(r)), "")
+        expect_identical(.sif_args(r)$datatype, "INT1U")
+        expect_identical(.sif_args(.sif_mem(0:200, 3L))$filetype, "PNG")
+        expect_identical(.sif_args(.sif_mem(-5:5))$datatype, "INT2S")
+        expect_identical(.sif_args(.sif_mem(c(0, 2^33)))$datatype, "FLT8S")
+    })
+    it("checks the integer flag against the pixels", {
+        # a sample of mostly-zero pixels can miss the fractional ones
+        img <- .sif_lg(.sif_mem(c(0.5, rep(0, 255))))
+        img@is_int <- TRUE
+        a <- .save_image_write_args(img)
+        expect_identical(a[c("filetype", "datatype")],
+            list(filetype = "COG", datatype = "FLT4S"))
+    })
+    it("gives integer images with NA a free NA flag, and no PNG", {
+        a <- .sif_args(.sif_mem(c(NA, 0:200)))
+        expect_identical(a, list(datatype = "INT1U", NAflag = 255,
+            filetype = "COG"))
+        a <- .sif_args(.sif_mem(c(NA, 255, 0:10)))
+        expect_identical(a[c("datatype", "NAflag")],
+            list(datatype = "INT2U", NAflag = 65535))
+        a <- .sif_args(.sif_mem(c(NA, -5:5)))
+        expect_identical(a[c("datatype", "NAflag")],
+            list(datatype = "INT2S", NAflag = -32768))
+        # no NA: no flag (a flag would turn the maximum into NA)
+        expect_identical(.sif_args(.sif_mem(0:255))$NAflag, NA)
     })
 })
 
@@ -37,7 +90,11 @@ describe("saveGiotto with large images", {
         imgs <- list(
             rgb = .sif_img(3, "INT1U"),
             mif = .sif_img(31, "INT2U"),
-            flt = .sif_img(3, "FLT4S", na = TRUE)
+            flt = .sif_img(3, "FLT4S", na = TRUE),
+            # in memory (no terra datatype), full 8-bit range plus NA
+            mem = .sif_mem(c(NA, 0:255, 255), n = 5L),
+            # after a terra operation (no terra datatype)
+            ops = terra::flip(.sif_img(31, "INT2U"))
         )
         for (nm in names(imgs)) {
             g <- setGiotto(g, createGiottoLargeImage(imgs[[nm]], name = nm,
@@ -55,5 +112,11 @@ describe("saveGiotto with large images", {
             expect_equal(terra::values(r2), terra::values(imgs[[nm]]),
                 ignore_attr = TRUE, tolerance = 1e-6)
         }
+        # integer images are written as integers
+        dts <- vapply(c("rgb", "mif", "mem", "ops"), function(nm) {
+            unique(terra::datatype(terra::rast(
+                g2[["images", nm]][[1L]]@file_path)))
+        }, character(1L))
+        expect_identical(unname(dts), c("INT1U", "INT2U", "INT2U", "INT1U"))
     })
 })
