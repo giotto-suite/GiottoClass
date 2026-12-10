@@ -12,7 +12,7 @@ saveGiotto(
   method_params = list(),
   overwrite = FALSE,
   export_image = TRUE,
-  image_filetype = "PNG",
+  image_filetype = "auto",
   include_feat_coord = TRUE,
   verbose = TRUE,
   ...
@@ -38,8 +38,12 @@ parent folders go in \code{dir}. (ignored when \code{gsource} is managed)}
 Future image loads and reconnects will point to this new file.}
 
 \item{image_filetype}{the image filetype to use, see
-\code{\link[terra]{writeRaster}}. Default is "PNG". For TIFF outputs, try
-"COG"}
+\code{\link[terra]{writeRaster}}. The default \code{"auto"} writes PNG when PNG
+holds the image exactly (at most 4 layers of 8- or 16-bit unsigned
+integers), else \code{"COG"}, which keeps any number of layers, the data type
+and \code{NA}. PNG is lossy outside that range: it writes float values as
+8-bit, and it never keeps \code{NA}, so pass \code{"COG"} for integer images with
+missing values.}
 
 \item{include_feat_coord}{logical. Whether to keep the feature coordinates
 when saving. Dropping them can improve performance for large datasets.}

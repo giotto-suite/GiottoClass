@@ -16,8 +16,12 @@
 #' `image_filetype` when saving a `giottoLargeImage`.
 #' Future image loads and reconnects will point to this new file.
 #' @param image_filetype the image filetype to use, see
-#' \code{\link[terra]{writeRaster}}. Default is "PNG". For TIFF outputs, try
-#' "COG"
+#' \code{\link[terra]{writeRaster}}. The default `"auto"` writes PNG when PNG
+#' holds the image exactly (at most 4 layers of 8- or 16-bit unsigned
+#' integers), else `"COG"`, which keeps any number of layers, the data type
+#' and `NA`. PNG is lossy outside that range: it writes float values as
+#' 8-bit, and it never keeps `NA`, so pass `"COG"` for integer images with
+#' missing values.
 #' @param include_feat_coord logical. Whether to keep the feature coordinates
 #' when saving. Dropping them can improve performance for large datasets.
 #' @param verbose be verbose
@@ -42,7 +46,7 @@ saveGiotto <- function(
         method_params = list(),
         overwrite = FALSE,
         export_image = TRUE,
-        image_filetype = "PNG",
+        image_filetype = "auto",
         include_feat_coord = TRUE,
         verbose = TRUE,
         ...) {
@@ -172,7 +176,7 @@ saveGiotto <- function(
                 terra::writeRaster(
                     x = r,
                     filename = filename,
-                    filetype = image_filetype,
+                    filetype = .save_image_filetype(r, image_filetype),
                     NAflag = NA,
                     overwrite = TRUE
                 )
@@ -688,6 +692,17 @@ setMethod(".load_external", signature("SpatVector"), function(x, name_fmt, dir,
     }
 
     return(gobject)
+}
+
+# File type for one saved image. "auto" keeps PNG, the long-standing format,
+# only where it is lossless: GDAL's PNG driver takes 1-4 bands of Byte or
+# UInt16 and refuses more bands. Anything else goes to COG.
+.save_image_filetype <- function(r, image_filetype = "auto") {
+    if (!identical(image_filetype, "auto")) return(image_filetype)
+    dt <- unique(terra::datatype(r))
+    png_ok <- terra::nlyr(r) <= 4L && length(dt) == 1L &&
+        dt %in% c("INT1U", "INT2U")
+    if (png_ok) "PNG" else "COG"
 }
 
 # Reader for a saved gobject file, by its extension
