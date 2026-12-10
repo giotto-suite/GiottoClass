@@ -143,6 +143,72 @@ setClass("reduceParam", contains = "VIRTUAL", slots = list(param = "list"))
 #' @exportClass networkParam
 setClass("networkParam", contains = "VIRTUAL", slots = list(param = "list"))
 
+# * Param families ####
+# Virtual family classes live here, with no methods, so that any package
+# (Giotto, GiottoDisk, GiottoConnect, an engine package) can add an engine to
+# a family without importing the package that holds the family's methods.
+
+# ** spatAutoCorParam ####
+
+#' @title Spatial autocorrelation parameter family
+#' @name spatAutoCorParam-class
+#' @description
+#' Virtual family class for methods that test each feature for spatial
+#' autocorrelation (spatially variable features). Each engine is a concrete
+#' subclass with an [analyzeData()] method that returns a `data.table` with
+#' one row per tested feature and at least the columns `feats`, `statistic`,
+#' `p.value` and `adj.p.value`; engines may add their own columns. Giotto
+#' provides Moran's I, Geary's C and binSpect (see `Giotto::spatAutoCorParam()`).
+#' @slot param list. Named parameters, accessed and updated with `$`.
+#' @exportClass spatAutoCorParam
+setClass("spatAutoCorParam", contains = c("VIRTUAL", "analyzeParam"))
+
+# ** markersParam ####
+
+#' @title Marker feature parameter family
+#' @name markersParam-class
+#' @description
+#' Virtual family class for methods that find marker features of groups of
+#' cells. Each engine is a concrete subclass with an [analyzeData()] method.
+#' The family has no shared result table yet: see each engine's help page.
+#' Giotto provides scran and Gini markers (see `Giotto::markersParam()`).
+#' @slot param list. Named parameters, accessed and updated with `$`.
+#' @exportClass markersParam
+setClass("markersParam", contains = c("VIRTUAL", "analyzeParam"))
+
+# ** cccParam ####
+
+#' @title Cell-cell communication parameter family
+#' @name cccParam-class
+#' @description
+#' Virtual family class for methods that infer cell-cell communication
+#' (ligand-receptor interactions between cell types). Each engine is a
+#' concrete subclass with an [analyzeData()] method. The family has no shared
+#' result table yet: see each engine's help page. Giotto provides lrmap (see
+#' `Giotto::cccParam()`).
+#' @slot param list. Named parameters, accessed and updated with `$`.
+#' @exportClass cccParam
+setClass("cccParam", contains = c("VIRTUAL", "analyzeParam"))
+
+# ** spatialDomainParam ####
+
+#' @title Spatial domain parameter family
+#' @name spatialDomainParam-class
+#' @description
+#' Virtual family class for methods that find spatial domains: cluster labels
+#' that use the cells' spatial neighbours (a spatial network or grid) as well
+#' as their values. Each engine is a concrete subclass with a
+#' [clusterData()] method that returns a `data.table` with the columns
+#' `cell_ID` and `cluster`; to run from a `giotto` object, an engine also
+#' defines `clusterData()` on `giotto`, which reads its inputs (values and
+#' spatial network) and returns the same table. Unlike the
+#' `bluster::BlusterParam` classes, which cluster the rows of a matrix, these
+#' need the spatial context. Giotto provides HMRF (see `Giotto::hmrfParam()`).
+#' @slot param list. Named parameters, accessed and updated with `$`.
+#' @exportClass spatialDomainParam
+setClass("spatialDomainParam", contains = "VIRTUAL",
+    slots = list(param = "list"))
+
 
 
 # ** gkey ####

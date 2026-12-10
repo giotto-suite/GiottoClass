@@ -1,3 +1,15 @@
+# GiottoClass 0.8.9
+
+## new
+- The virtual Param family classes move here from Giotto, with no methods, so
+  any package can add an engine to them: `spatAutoCorParam` (spatially
+  variable features), `markersParam` (marker features) and `cccParam`
+  (cell-cell communication). Giotto's engines extend them as before.
+- New virtual `spatialDomainParam` family for spatial domain methods
+  (`clusterData()` engines that use the spatial network, such as HMRF), with
+  `$` accessors. Unlike `bluster::BlusterParam`, which clusters the rows of a
+  matrix, its engines read the spatial context.
+
 # GiottoClass 0.8.8
 
 ## new
