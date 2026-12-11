@@ -124,9 +124,9 @@ labelProportionsParam <- function(
 # Given a long-format groups DT (group, cell_ID [, weight]) and a labels DT
 # (cell_ID + the label column), produce the wide-format proportions DT
 # (group rows × label cols, prop values). Backends produce the rels DT in
-# their own way (igraph: symmetrize edges; arrow: union_all then collect;
-# polygon: spatial relate; table: identity) — this helper is the shared
-# tail of the pipeline.
+# their own way (arrow: union_all then collect; polygon: spatial relate;
+# table: identity) — this helper is the shared tail of the pipeline. The
+# igraph method sums a sparse matrix instead (.lp_network()).
 .lp_aggregate <- function(rels, labels, labels_col,
     column_cell_id = "cell_ID", column_group_id = "group") {
     .LPG <- .NPG <- weight <- NULL  # NSE
@@ -169,47 +169,61 @@ setMethod("analyzeData",
                  "data.table is required (cell_ID + label column)",
                  call. = FALSE)
         }
-        labels_col <- param$labels
-        alpha      <- param$alpha
-        weights    <- param$weights
-
-        # Symmetrize edges: every A -> B contributes B -> A.
-        sn <- data.table::as.data.table(
-            igraph::as_data_frame(x, what = "edges")
-        )
-        rev <- data.table::copy(sn)
-        data.table::setnames(rev, c("from", "to"), c("to", "from"))
-        sn <- unique(rbind(sn, rev))
-        data.table::setnames(sn, c("from", "to"), c("source", "target"))
-        needed_cols <- c("source", "target")
-        if ("weight" %in% colnames(sn)) needed_cols <- c(needed_cols, "weight")
-        sn <- sn[, needed_cols, with = FALSE]
-        if (isFALSE(weights) && alpha == 1) {
-            sn <- sn[, c("source", "target"), with = FALSE]
-        } else if (!"weight" %in% colnames(sn) || isFALSE(weights)) {
-            warning(wrap_txt("No 'weight' information present in spatial network.
-                            Using adjacency instead."), call. = FALSE)
-            sn[, "weight" := 1]
-        }
-        rels <- unique(sn)
-        # self edges gated by alpha
-        if (alpha != 0) {
-            src <- unique(sn$source)
-            self_rels <- data.table::data.table(source = src, target = src)
-            if (alpha != 1 || "weight" %in% colnames(rels)) {
-                self_rels[, "weight" := alpha]
-            }
-            rels <- rbind(rels, self_rels, fill = TRUE)
-        }
-        data.table::setnames(rels,
-            old = c("source", "target"),
-            new = c("group", "cell_ID")
-        )
-
-        .lp_aggregate(rels, labels, labels_col,
-            column_cell_id = "cell_ID", column_group_id = "group")
+        .lp_network(x, labels, param$labels,
+            alpha = param$alpha, weights = param$weights)
     }
 )
+
+
+# Same shares as .lp_aggregate() on the symmetrized edge table (each pair once
+# per direction and distinct weight, a self entry of `alpha` per cell with an
+# edge), summed in a sparse cell x label matrix.
+.lp_network <- function(x, labels, labels_col, alpha, weights) {
+    ids <- igraph::V(x)$name
+    n <- length(ids)
+    el <- igraph::as_edgelist(x, names = FALSE)
+    w <- 1
+    if (isTRUE(weights)) {
+        w <- igraph::edge_attr(x, "weight")
+        if (is.null(w)) {
+            warning(wrap_txt("No 'weight' information present in spatial
+                network. Using adjacency instead."), call. = FALSE)
+            w <- 1
+        }
+    }
+    e <- unique(data.table::data.table(
+        i = pmin(el[, 1L], el[, 2L]), j = pmax(el[, 1L], el[, 2L]), w = w
+    ))
+    loop <- e$i == e$j
+    from <- c(e$i, e$j[!loop])
+    to <- c(e$j, e$i[!loop])
+    wt <- c(e$w, e$w[!loop])
+    has <- tabulate(from, n) > 0L
+    self <- if (alpha != 0) which(has) else integer()
+
+    lab <- labels[[labels_col]][match(ids, labels$cell_ID)]
+    lv <- unique(lab[has])
+    lv <- lv[order(lv, na.last = FALSE, method = "radix")]
+    k <- match(lab, lv)
+    cnt <- Matrix::sparseMatrix(
+        i = c(from, self), j = k[c(to, self)],
+        x = c(wt, rep(alpha, length(self))),
+        dims = c(n, length(lv))
+    )
+    rows <- which(has)
+    cnt <- cnt[rows, , drop = FALSE]
+    tot <- Matrix::rowSums(cnt)
+    cnt@x <- cnt@x / tot[cnt@i + 1L]
+
+    nm <- as.character(lv)
+    nm[is.na(nm)] <- "NA"
+    res <- data.table::data.table(group = ids[rows])
+    for (l in seq_along(lv)) {
+        data.table::set(res, j = nm[l], value = as.numeric(cnt[, l]))
+    }
+    data.table::setkeyv(res, "group")
+    res
+}
 
 
 # analyzeData(giottoPolygon, labelProportionsParam) ####
