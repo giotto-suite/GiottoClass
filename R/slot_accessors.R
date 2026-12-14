@@ -539,6 +539,20 @@ setGeneric("setCellMetadata",
     function(gobject, x, spat_unit = NULL, feat_type = NULL, ...)
         standardGeneric("setCellMetadata"))
 
+# The setter generics carry `...` so methods can add arguments, which leaves
+# a misspelt or misplaced argument silently ignored. Each setter method
+# calls this first, so an argument it does not take is refused by name, as
+# a plain function would refuse it.
+.check_setter_dots <- function(site, gobject, ...) {
+    n <- ...length()
+    if (n == 0L) return(invisible())
+    nms <- ...names() %||% character(n)
+    shown <- ifelse(is.na(nms) | !nzchar(nms), "an unnamed argument",
+        sprintf("`%s`", nms))
+    stop(sprintf("[%s] unused argument%s: %s", site,
+        if (n > 1L) "s" else "", paste(shown, collapse = ", ")), call. = FALSE)
+}
+
 #' @rdname setCellMetadata
 #' @export
 setMethod("setCellMetadata", signature("gAny"), function(gobject,
@@ -549,6 +563,7 @@ setMethod("setCellMetadata", signature("gAny"), function(gobject,
     verbose = NULL,
     initialize = TRUE,
     ...) {
+    .check_setter_dots("setCellMetadata", gobject, ...)
     if (!methods::hasArg(x)) {
         stop(wrap_txt("x param (data to set) must be given",
             errWidth = TRUE
@@ -769,6 +784,7 @@ setMethod("setFeatureMetadata", signature("gAny"), function(gobject,
     verbose = NULL,
     initialize = TRUE,
     ...) {
+    .check_setter_dots("setFeatureMetadata", gobject, ...)
     if (!methods::hasArg(x)) {
         stop(wrap_txt("x param (data to set) must be given",
             errWidth = TRUE
@@ -1033,6 +1049,7 @@ setMethod("setExpression", signature("gAny"), function(gobject, x,
     verbose = NULL,
     initialize = TRUE,
     ...) {
+    .check_setter_dots("setExpression", gobject, ...)
     if (!methods::hasArg(x)) {
         stop("[setExpression] `x` must be provided", call. = FALSE)
     }
@@ -1232,6 +1249,7 @@ setMethod("setMultiomics", signature("gAny"), function(gobject,
     verbose = NULL,
     ...,
     result = deprecated()) {
+    .check_setter_dots("setMultiomics", gobject, ...)
     x <- GiottoUtils::deprecate_param(result, x,
         fun = "setMultiomics", when = "0.5.2"
     )
@@ -1525,6 +1543,7 @@ setMethod("setSpatialLocations", signature("giotto"), function(gobject,
     verbose = NULL,
     initialize = TRUE,
     ...) {
+    .check_setter_dots("setSpatialLocations", gobject, ...)
     if (!methods::hasArg(x)) {
         stop(wrap_txt("x (data to set) param must be given"))
     }
@@ -1754,6 +1773,7 @@ setMethod("setDimReduction", signature("gAny"), function(gobject,
     verbose = NULL,
     initialize = TRUE,
     ...) {
+    .check_setter_dots("setDimReduction", gobject, ...)
     if (!methods::hasArg(x)) {
         stop(wrap_txt("x (data to set) param must be given"))
     }
@@ -1993,6 +2013,7 @@ setMethod("setNearestNetwork", signature("gAny"), function(gobject,
     verbose = NULL,
     initialize = TRUE,
     ...) {
+    .check_setter_dots("setNearestNetwork", gobject, ...)
     if (!methods::hasArg(x)) {
         stop(wrap_txt("x (data to set) param must be given"))
     }
@@ -2278,6 +2299,7 @@ setMethod("setSpatialNetwork", signature("giotto"), function(gobject,
     verbose = NULL,
     initialize = TRUE,
     ...) {
+    .check_setter_dots("setSpatialNetwork", gobject, ...)
     if (!methods::hasArg(x)) {
         stop(wrap_txt("x param (data to set) must be given"))
     }
@@ -2713,6 +2735,7 @@ setMethod("setPolygonInfo", signature("giotto"), function(gobject,
     verbose = NULL,
     initialize = TRUE,
     ...) {
+    .check_setter_dots("setPolygonInfo", gobject, ...)
     checkmate::assert_flag(centroids_to_spatlocs)
 
     if (!methods::hasArg(x)) {
@@ -2939,6 +2962,7 @@ setMethod("setFeatureInfo", signature("giotto"), function(gobject, x,
     verbose = NULL,
     initialize = TRUE,
     ...) {
+    .check_setter_dots("setFeatureInfo", gobject, ...)
     if (!methods::hasArg(x)) {
         stop(wrap_txt("x param (data to set) must be given"))
     }
@@ -3181,6 +3205,7 @@ setMethod("setSpatialEnrichment", signature("gAny"), function(gobject,
     verbose = NULL,
     initialize = TRUE,
     ...) {
+    .check_setter_dots("setSpatialEnrichment", gobject, ...)
     if (!methods::hasArg(x)) {
         stop(wrap_txt("x param (data to set) must be given"))
     }
@@ -3408,6 +3433,7 @@ setMethod("setGiottoImage", signature("giotto"), function(gobject,
     verbose = NULL,
     ...,
     image = deprecated()) {
+    .check_setter_dots("setGiottoImage", gobject, ...)
     x <- GiottoUtils::deprecate_param(image, x,
         fun = "setGiottoImage", when = "0.5.2"
     )

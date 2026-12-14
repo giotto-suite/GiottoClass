@@ -1125,7 +1125,6 @@ createSpatialWeightMatrix <- function(gobject,
         gobject <- setSpatialNetwork(
             gobject = gobject,
             x = sn,
-            set_defaults = FALSE,
             verbose = FALSE
         )
         ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###

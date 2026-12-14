@@ -11,6 +11,9 @@
 - `getSpatialNetwork()` on a `giottoMulti` returns one network: several
   samples' networks are merged, with no edges between samples, and `output =`
   is honoured. `per_sample = TRUE` returns each sample's own.
+- The setters refuse an argument they do not take, naming it, instead of
+  silently ignoring it. On a `giottoMulti` that includes `sample =` and
+  `samples =` on the joint setters, which write for every sample.
 
 # GiottoClass 0.8.9
 

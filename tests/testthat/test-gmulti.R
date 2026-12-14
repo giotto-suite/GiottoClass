@@ -1315,10 +1315,19 @@ test_that("points of a new feature type enter the mapping with a join", {
     expect_identical(gmultiMapping(mg, "join")[["protein"]], "inner")
 })
 
-test_that("joint setters still refuse a sample target", {
+test_that("joint setters refuse a sample target as an unused argument", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     expect_error(setSpatialNetwork(mg, x = 1, sample = "b"),
-        "multi level only.*sample =")
+        "\\[setSpatialNetwork\\] unused argument: `sample`")
+    ex <- getExpression(mg)
+    expect_error(setExpression(mg, ex, name = "x", samples = "a"),
+        "\\[setExpression\\] unused argument: `samples`")
+    expect_error(setCellMetadata(mg, x = 1, object = "a"),
+        "unused argument: `object`")
+    # a spatial write names its sample with `sample =`
+    sl <- getSpatialLocations(mg, samples = "b")
+    expect_error(setSpatialLocations(mg, sl, samples = "b"),
+        "goes to one sample.*`sample =`, not `samples =`")
 })
 
 test_that("setSpatialNetwork writes, and only at the multi level", {
@@ -1326,7 +1335,7 @@ test_that("setSpatialNetwork writes, and only at the multi level", {
     # a cross-sample edge has no per-sample representation, which is why
     # this one has a slot at all
     expect_error(setSpatialNetwork(mg, x = 1, object = "b"),
-        "at the multi level only")
+        "unused argument: `object`")
 })
 
 test_that("getFeatureInfo narrows by the feature axis (A6 gap closed)", {

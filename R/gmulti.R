@@ -3389,23 +3389,14 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
     as.character(k)
 }
 
-#' Refuse a per-sample selector on a multi-level setter.
-#'
-#' `...` swallows anything, so without this a caller still passing the old
-#' `object =` gets a silent multi-level write instead of the per-child one
-#' they asked for. Removing the parameter is only half the policing; saying
-#' so when someone reaches for it is the other half. Takes `...names()`
-#' rather than `...` so nothing is forced.
+#' A per-sample spatial write names its one sample with `sample =`. `samples =`
+#' is the read selector, so it gets a pointer here rather than the plain
+#' unused-argument refusal the child's setter would give.
 #' @noRd
-.gm_reject_write_selector <- function(site, nms) {
-    bad <- intersect(nms, c("object", "objects", "sample", "samples", "view"))
-    if (length(bad) == 0L) return(invisible(TRUE))
-    stop(sprintf(paste0(
-        "[gmulti %s] `%s` is not accepted: this setter writes joint content ",
-        "at the multi level only, so there is no per-sample write target. ",
-        "Per-sample spatial content (locations, polygons, points, images) ",
-        "is written with `sample =` on its own setter (adr/0009)."),
-        site, bad[[1L]]), call. = FALSE)
+.gm_refuse_samples_on_write <- function(site, nms) {
+    if (!"samples" %in% nms) return(invisible())
+    stop(sprintf(paste0("[gmulti %s] a spatial write goes to one sample: ",
+        "name it with `sample =`, not `samples =`"), site), call. = FALSE)
 }
 
 #' Refuse a per-sample spatial write that names no sample.
@@ -4091,6 +4082,7 @@ setMethod("getSpatialLocations", signature("giottoMulti"),
 setMethod("setSpatialLocations", signature("giottoMulti"),
     function(gobject, x, spat_unit = NULL, name = NULL, ..., sample = NULL) {
         site <- "setSpatialLocations"
+        .gm_refuse_samples_on_write(site, ...names())
         sample <- .gm_write_sample(gobject, sample, site, "spatial locations")
         .gm_refuse_sep_name(name, site)
         if (!inherits(x, "spatLocsObj")) {
@@ -4252,10 +4244,10 @@ setMethod("getSpatialNetwork", signature("giottoMulti"),
 #' @rdname setSpatialNetwork
 #' @export
 setMethod("setSpatialNetwork", signature("giottoMulti"),
-    function(gobject, x, spat_unit = NULL, name = NULL, ...) {
+    function(gobject, x, spat_unit = NULL, name = NULL, verbose = NULL, ...) {
         # A cross-sample network has to live here: no child's slot can hold
         # an edge whose endpoints are in different samples.
-        .gm_reject_write_selector("setSpatialNetwork", ...names())
+        .check_setter_dots("setSpatialNetwork", gobject, ...)
         su <- .gm_joint_key(
             spat_unit %null% .gm_key_of(x, spatUnit) %null%
                 .gm_default_handle(gobject, "spat_unit"),
@@ -4263,6 +4255,12 @@ setMethod("setSpatialNetwork", signature("giottoMulti"),
         nm <- .gm_joint_key(name %null% .gm_key_of(x, objName),
             "setSpatialNetwork", "name")
         .gm_refuse_sep_name(nm, "setSpatialNetwork")
+        # the replacement notice the giotto method gives
+        if (!is.null(.gm_joint_level(.gm_joint_level(gobject@spatial_network,
+            su), nm))) {
+            vmsg(.v = verbose, '> "', nm,
+                '" already exists and will be replaced with new spatial network')
+        }
         gobject@spatial_network <- .gm_joint_assign(
             gobject@spatial_network, c(su, nm), x)
         gobject
@@ -4356,6 +4354,7 @@ setMethod("getPolygonInfo", signature("giottoMulti"),
 setMethod("setPolygonInfo", signature("giottoMulti"),
     function(gobject, x, name = NULL, ..., sample = NULL) {
         site <- "setPolygonInfo"
+        .gm_refuse_samples_on_write(site, ...names())
         sample <- .gm_write_sample(gobject, sample, site, "polygons")
         .gm_refuse_sep_name(name, site)
         if (!inherits(x, "giottoPolygon")) {
@@ -4428,6 +4427,7 @@ setMethod("getFeatureInfo", signature("giottoMulti"),
 setMethod("setFeatureInfo", signature("giottoMulti"),
     function(gobject, x, feat_type = NULL, ..., sample = NULL) {
         site <- "setFeatureInfo"
+        .gm_refuse_samples_on_write(site, ...names())
         sample <- .gm_write_sample(gobject, sample, site, "feature points")
         .gm_refuse_sep_name(feat_type, site)
         child <- setFeatureInfo(gobject@objects[[sample]], x,
@@ -4483,6 +4483,7 @@ setMethod("getGiottoImage", signature("giottoMulti"),
 setMethod("setGiottoImage", signature("giottoMulti"),
     function(gobject, x, name = NULL, ..., sample = NULL) {
         site <- "setGiottoImage"
+        .gm_refuse_samples_on_write(site, ...names())
         sample <- .gm_write_sample(gobject, sample, site, "images")
         .gm_refuse_sep_name(name, site)
         child <- setGiottoImage(gobject@objects[[sample]], x, name = name,
