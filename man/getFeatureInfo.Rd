@@ -24,7 +24,8 @@ getFeatureInfo(gobject, feat_type = NULL, ...)
   ...,
   samples = NULL,
   space = NULL,
-  view = NULL
+  view = NULL,
+  per_sample = FALSE
 )
 }
 \arguments{
@@ -51,7 +52,10 @@ not cell-keyed so subset predicates do not cascade here.}
 \strong{multi}}
 
 \item{samples}{(giottoMulti) the sample to read, or, with a
-\code{combinedSpace}, which of its members}
+\code{combinedSpace} or \code{per_sample = TRUE}, which samples}
+
+\item{per_sample}{(giottoMulti) \code{TRUE} returns a named list with one entry
+per sample}
 }
 \value{
 giotto points spatVector

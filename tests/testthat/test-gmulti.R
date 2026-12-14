@@ -1104,6 +1104,37 @@ test_that("getSpatialLocations on giottoMulti: one sample's frame, global IDs", 
     expect_false(any(grepl("::", getSpatialLocations(mg[["a"]])[]$cell_ID)))
 })
 
+test_that("per_sample = TRUE returns each sample's content as a named list", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    out <- getSpatialLocations(mg, per_sample = TRUE)
+    expect_named(out, c("a", "b"))
+    expect_s4_class(out$b, "spatLocsObj")
+    expect_true(all(startsWith(out$b[]$cell_ID, "b::")))
+    # the shape follows the argument, not how many samples match
+    expect_named(getSpatialLocations(mg, samples = "b", per_sample = TRUE),
+        "b")
+    dt <- getSpatialLocations(mg, per_sample = TRUE, output = "data.table")
+    expect_s3_class(dt$a, "data.table")
+    # a sample the subset emptied is left out, so one sample remains
+    mg2 <- suppressMessages(subset(mg, cells = c("a::c1", "a::c2")))
+    expect_named(getSpatialLocations(mg2, per_sample = TRUE), "a")
+    expect_identical(nrow(getSpatialLocations(mg2)[]), 2L)
+})
+
+test_that("a sample holding no locations is skipped rather than read", {
+    h <- .mk_minimal(3, 4)
+    h@spatial_locs <- NULL
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = h))
+    # b carries the spatial unit, so the mapping alone would read it; the
+    # manifest's records say it holds no locations
+    expect_identical(gmultiMapping(mg, "spat_unit")$cell,
+        c(a = "cell", b = "cell"))
+    expect_identical(nrow(getSpatialLocations(mg)[]), 5L)
+    expect_named(getSpatialLocations(mg, per_sample = TRUE), "a")
+    expect_error(getSpatialLocations(mg, samples = "b"),
+        "'b' hold no spatial locations")
+})
+
 test_that("getSpatialLocations honors samples= / object= (and their conflict)", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     out <- getSpatialLocations(mg, samples = "b")
@@ -1231,7 +1262,7 @@ test_that("a new spatial unit enters the mapping and is not narrowed", {
     expect_s4_class(getPolygonInfo(mg, name = "nucleus",
         return_giottoPolygon = TRUE), "giottoPolygon")
     expect_error(getPolygonInfo(mg, name = "nucleus", samples = "b"),
-        "do not carry spat_unit 'nucleus'")
+        "'b' hold no polygons \\(name 'nucleus'\\). Held by: a")
     # the registry was rebuilt rather than left stale
     expect_identical(nrow(mg@id_map$cells), 8L)
     # a second sample's write widens the unmaterialized handle

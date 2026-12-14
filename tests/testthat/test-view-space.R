@@ -2241,6 +2241,11 @@ test_that("polygons fold in a combinedSpace; images are read one at a time", {
     expect_error(getGiottoImage(mg, space = "shared"), "one sample at a time")
     expect_s4_class(getGiottoImage(mg, samples = "b", space = "shared"),
         "giottoLargeImage")
+    imgs <- getGiottoImage(mg, space = "shared", per_sample = TRUE)
+    expect_named(imgs, c("a", "b"))
+    # per_sample keeps a combinedSpace's members apart
+    expect_named(getPolygonInfo(mg, space = "shared", per_sample = TRUE),
+        c("a", "b"))
 })
 
 test_that("spatValues reads every sample's locations into one table", {

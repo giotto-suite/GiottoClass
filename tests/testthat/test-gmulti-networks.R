@@ -565,8 +565,15 @@ test_that("per-sample networks of several samples merge into one", {
         output = "igraph"), "igraph")
     expect_error(getSpatialNetwork(mg, name = "kNN_network",
         output = "outputObj"), "per sample")
-    # the joint network converts the same way
+    # or each sample's own, as a list
+    per <- getSpatialNetwork(mg, name = "kNN_network", per_sample = TRUE,
+        output = "networkDT")
+    expect_named(per, c("a", "b"))
+    expect_identical(per$b, b)
+    # the joint network converts the same way, and has no per-sample form
     mg <- .netfix_joint(mg)
     expect_s3_class(getSpatialNetwork(mg, name = "atlas_kNN_network",
         output = "networkDT"), "data.table")
+    expect_error(getSpatialNetwork(mg, name = "atlas_kNN_network",
+        per_sample = TRUE), "no per-sample form")
 })

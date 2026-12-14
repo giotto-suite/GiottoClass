@@ -27,7 +27,8 @@ getPolygonInfo(gobject, name = NULL, ...)
   ...,
   samples = NULL,
   space = NULL,
-  view = NULL
+  view = NULL,
+  per_sample = FALSE
 )
 }
 \arguments{
@@ -56,7 +57,10 @@ when supplied, returned polygons are narrowed by surviving cell set via
 \item{polygon_name}{deprecated. Use \code{name}}
 
 \item{samples}{(giottoMulti) the sample to read, or, with a
-\code{combinedSpace}, which of its members}
+\code{combinedSpace} or \code{per_sample = TRUE}, which samples}
+
+\item{per_sample}{(giottoMulti) \code{TRUE} returns a named list with one entry
+per sample}
 }
 \value{
 spatVector

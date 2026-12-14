@@ -29,7 +29,8 @@ getSpatialLocations(gobject, spat_unit = NULL, name = NULL, ...)
   ...,
   samples = NULL,
   space = NULL,
-  view = NULL
+  view = NULL,
+  per_sample = FALSE
 )
 }
 \arguments{
@@ -65,7 +66,10 @@ when supplied, returned spatial locations are narrowed via
 \strong{multi}. Each child is handed the frame narrowed to itself}
 
 \item{samples}{(giottoMulti) the sample to read, or, with a
-\code{combinedSpace}, which of its members}
+\code{combinedSpace} or \code{per_sample = TRUE}, which samples}
+
+\item{per_sample}{(giottoMulti) \code{TRUE} returns a named list with one entry
+per sample, each in its own frame (or the \code{combinedSpace}'s)}
 }
 \value{
 data.table with coordinates or spatLocsObj depending on \code{output}
@@ -81,8 +85,10 @@ frame. Each sample has its own frame, in its native coordinates or a
 \code{name = "<sample>::<name>"}); asking for several is an error. A
 \code{combinedSpace} puts its members in one shared frame, so with one the
 result is a single object across them; \verb{samples =} then narrows the
-members, and naming a non-member is an error. To read several samples in
-their own frames, loop over \verb{samples =}.
+members, and naming a non-member is an error. Samples that do not hold the
+locations, or that a subset or view emptied, are left out when no sample
+is named. \code{per_sample = TRUE} returns every sample's locations as a named
+list instead.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("vizgen")

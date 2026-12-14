@@ -111,22 +111,28 @@ Asking for several samples at once is an error, because their coordinates
 would sit side by side with nothing saying they are not comparable. Samples
 come back as one object only when they share a frame — see
 [Spaces](#spaces-laying-samples-out) below. To work with each sample in its
-own frame, loop over the samples.
+own frame, ask for a list with `per_sample = TRUE`; samples that hold no
+locations are left out of it:
+
+```{r}
+names(getSpatialLocations(mg, per_sample = TRUE))
+```
 
 A spatial network holds no coordinates, only which cells neighbour which, so
 several samples' networks are read as one network. Its edges never cross
-samples, and `samples =` still reads a single sample's.
+samples; `samples =` still reads a single sample's, and `per_sample = TRUE`
+each sample's own.
 
 A small helper draws each sample's spatial locations in a panel of its own,
 optionally highlighting some cells. It is reused below:
 
 ```{r}
 plot_samples <- function(mg, highlight = NULL, ...) {
-    samples <- names(mg)
-    op <- par(mfrow = c(1, length(samples)), mar = c(2, 2, 2, 1))
+    locs <- getSpatialLocations(mg, per_sample = TRUE, ...)
+    op <- par(mfrow = c(1, length(locs)), mar = c(2, 2, 2, 1))
     on.exit(par(op))
-    for (nm in samples) {
-        d <- getSpatialLocations(mg, samples = nm, ...)[]
+    for (nm in names(locs)) {
+        d <- locs[[nm]][]
         plot(d$sdimx, d$sdimy, pch = 16, cex = 0.6, asp = 1,
             col = if (is.null(highlight)) "grey40" else
                 ifelse(d$cell_ID %in% highlight, "firebrick", "grey85"),

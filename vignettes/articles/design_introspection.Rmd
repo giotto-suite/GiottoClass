@@ -113,7 +113,9 @@ internal (adr/0008).
 **`"sample"` records** are content that belongs to one sample by definition
 (`design_gmulti.Rmd`, *What does not live at the parent*). The multi has no slot
 for it, so its getters read one sample at a time (adr/0014): reading such a
-record takes its `sample` as `samples =`. A spatial network built
+record takes its `sample` as `samples =`, or `per_sample = TRUE` reads every
+sample's. These records are also how the getters decide which samples hold
+an item. A spatial network built
 natively or over a `perSampleSpace` is written into each child; the getter
 merges several samples' into one network, so it is the one `"sample"` record
 readable without `samples =`.
@@ -140,7 +142,7 @@ Only one kind of space changes what a read returns (adr/0006):
 
 | read or build | result |
 |---|---|
-| `getSpatialLocations(mg, samples = "a")`, or under a `perSampleSpace` | `a`'s object; several samples is an error (adr/0014) |
+| `getSpatialLocations(mg, samples = "a")`, or under a `perSampleSpace` | `a`'s object; several samples is an error, or a list with `per_sample = TRUE` (adr/0014) |
 | `getSpatialLocations(mg, space = <combinedSpace>)` | one object over the members, `sample::id` IDs |
 | a network built over a `combinedSpace` | stored on the multi, named with the space as prefix, `@parameters$space` set |
 | a network built natively or over a `perSampleSpace` | written into each child |

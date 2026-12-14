@@ -365,12 +365,15 @@ are two separate questions. IDs read through the multi tier are always
 (locations, polygons, points, images) that object is in one frame. Only a
 `combinedSpace` promises samples' coordinates are comparable, so in native
 frames or a `perSampleSpace` a read names one sample, and asking for several is
-an error rather than a list; a sample the mapping skips for the handle being
-read does not count. A `combinedSpace` folds its members' locations, polygons
+an error rather than a list unless `per_sample = TRUE` asks for one. Which
+samples a read visits comes from the multi's per-sample manifest records
+(`.gm_holding_samples()`), so a sample the mapping skips, or that carries the
+spatial unit but holds no such content, is not visited, and the flat read and
+the per-sample list share that one step. A `combinedSpace` folds its members' locations, polygons
 or points into one object (the locations fold is the table
 `.gm_fused_spatlocs()` hands cross-sample networks); images do not fold and stay
 one sample per read. `samples =` narrows a combined read to members and rejects
-non-members. Putting several frames side by side is a loop the caller writes.
+non-members. Putting several frames side by side takes `per_sample = TRUE`.
 `spatValues()` is the one read that puts every sample's locations in one table:
 each row is one cell's own coordinates, and nothing is computed across rows.
 
@@ -499,7 +502,8 @@ keying level is needed.
 what was asked for, the per-child fan-out otherwise. A network holds no
 coordinates (adr/0004), so the fan-out is not held to one frame: several
 samples' networks merge into one, a disjoint union whose edges never cross
-samples, and one sample's is `samples =` away (adr/0014). `setSpatialNetwork(mg, x)` writes to the joint slot and has no way to
+samples; one sample's is `samples =` away, and each sample's own is
+`per_sample = TRUE` (adr/0014). `setSpatialNetwork(mg, x)` writes to the joint slot and has no way to
 reach a child.
 
 Building dispatches at `.create_spatial_network_from_param()`, where the param is
