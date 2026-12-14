@@ -57,7 +57,9 @@ key that tells them apart: \code{raw} is both an expression matrix and a set of
 spatial locations, so \code{getGiotto(g, name = "raw")} asks for \verb{slot =}.
 
 On a \code{giottoMulti}, one item across its samples is one match, read as the
-multi's getter returns it.
+multi's getter returns it. Locations, polygons, points and images are read
+one sample at a time, so name the sample with \verb{samples =} or the
+\code{"sample::name"} shorthand.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

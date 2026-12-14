@@ -1,3 +1,15 @@
+# GiottoClass 0.8.10
+
+## breaking changes
+- On a `giottoMulti`, `getSpatialLocations()`, `getPolygonInfo()`,
+  `getFeatureInfo()` and `getGiottoImage()` return one object instead of a
+  list per sample. Name the sample with `samples =` or `"sample::name"`;
+  asking for several is an error unless a `combinedSpace` is given, which
+  folds its members' locations, polygons or points into one object.
+- `getSpatialNetwork()` on a `giottoMulti` returns one network: several
+  samples' networks are merged, with no edges between samples, and `output =`
+  is honoured.
+
 # GiottoClass 0.8.9
 
 ## new

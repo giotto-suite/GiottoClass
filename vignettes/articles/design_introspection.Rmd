@@ -81,7 +81,7 @@ A multi's records describe the multi's own content: what its getters return.
 |---|---|---|---|
 | `"stored"` | every joint slot | the joint slot's nesting | the multi's getter, directly |
 | `"assemblable"` | `@expression`, `@cell_metadata`, `@feat_metadata` | `@mapping` and the children's keys | the multi's getter, which assembles |
-| `"sample"` | spatial locations, polygons, points, images, per-sample spatial networks | each child's keys for those slots; `sample` is an attribute | the multi's getter, one entry per sample in `sample::id` |
+| `"sample"` | spatial locations, polygons, points, images, per-sample spatial networks | each child's keys for those slots; `sample` is an attribute | the multi's getter with `samples =` the record's sample, in `sample::id` |
 
 A stored record shadows an assemblable one with the same keys, as the getter
 reads a populated joint slot first.
@@ -112,9 +112,11 @@ internal (adr/0008).
 
 **`"sample"` records** are content that belongs to one sample by definition
 (`design_gmulti.Rmd`, *What does not live at the parent*). The multi has no slot
-for it, so its getters return one entry per sample. A spatial network built
-natively or over a `perSampleSpace` is written into each child and read back the
-same way.
+for it, so its getters read one sample at a time (adr/0014): reading such a
+record takes its `sample` as `samples =`. A spatial network built
+natively or over a `perSampleSpace` is written into each child; the getter
+merges several samples' into one network, so it is the one `"sample"` record
+readable without `samples =`.
 
 ### What narrows a record's contents
 
@@ -124,7 +126,7 @@ content.
 | slot | `samples = "a"` returns |
 |---|---|
 | expression, cell metadata | the joint object narrowed to `a`'s cells |
-| spatial locations, polygons, points, images | the per-sample entries narrowed to `a` |
+| spatial locations, polygons, points, images | `a`'s object, in `a`'s frame |
 | dimension reductions, nearest networks, enrichments | the joint result narrowed to `a`'s cells (adr/0008) |
 
 The frozen subset (`@cell_ID` / `@feat_ID`) is applied by every getter, so
@@ -138,7 +140,7 @@ Only one kind of space changes what a read returns (adr/0006):
 
 | read or build | result |
 |---|---|
-| `getSpatialLocations(mg)`, or under a `perSampleSpace` | one entry per sample |
+| `getSpatialLocations(mg, samples = "a")`, or under a `perSampleSpace` | `a`'s object; several samples is an error (adr/0014) |
 | `getSpatialLocations(mg, space = <combinedSpace>)` | one object over the members, `sample::id` IDs |
 | a network built over a `combinedSpace` | stored on the multi, named with the space as prefix, `@parameters$space` set |
 | a network built natively or over a `perSampleSpace` | written into each child |

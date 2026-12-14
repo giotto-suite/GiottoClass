@@ -163,7 +163,7 @@ test_that("a full manifest of a multi fingerprints assemblable records", {
     before <- objManifest(mg)
     expect_type(before$slots$expression[[1L]]$fingerprint, "character")
     mg2 <- suppressWarnings(setSpatialLocations(mg,
-        spatShift(getSpatialLocations(mg, samples = "a")$a, dx = 1),
+        spatShift(getSpatialLocations(mg, samples = "a"), dx = 1),
         sample = "a"))
     d <- manifestDiff(before, objManifest(mg2))
     expect_match(d$summary, "spatial locations raw modified")

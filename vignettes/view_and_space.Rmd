@@ -205,7 +205,8 @@ mg <- createGiottoMulti(list(
 ))
 
 mg <- subset(mg, leiden_clus == 1, samples = "visium_a", view = "pair")
-names(getSpatialLocations(mg, view = "pair"))
+# the view keeps one sample, so the spatial read needs no `samples =`
+getSpatialLocations(mg, view = "pair")
 ```
 
 `samples =` takes group names as well as child names (see `?gmultiGroup`).
@@ -494,7 +495,8 @@ recipe without touching the underlying data:
 mg <- subset(mg, leiden_clus == 3, samples = c("visium_a", "visium_b"),
     view = "cluster3")
 
-# visium_a stays put; visium_b moves next to it
+# one shared frame: visium_a stays put; visium_b moves next to it
+giottoSpace(mg, "side_by_side") <- combinedSpace(c("visium_a", "visium_b"))
 mg <- spatShift(mg, dx = 8000, dy = 0, space = "side_by_side",
     samples = "visium_b")
 

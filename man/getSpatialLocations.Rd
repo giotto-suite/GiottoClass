@@ -64,7 +64,8 @@ when supplied, returned spatial locations are narrowed via
 \item{space}{(giottoMulti) name of a coordinate frame registered on the
 \strong{multi}. Each child is handed the frame narrowed to itself}
 
-\item{samples}{(giottoMulti) children to read from. \code{NULL} = all children}
+\item{samples}{(giottoMulti) the sample to read, or, with a
+\code{combinedSpace}, which of its members}
 }
 \value{
 data.table with coordinates or spatLocsObj depending on \code{output}
@@ -74,12 +75,14 @@ Function to get a spatial location data.table
 }
 \details{
 On a \code{giottoMulti}, cell IDs are always \code{sample::cell_ID}, the vocabulary
-of joint cell metadata and expression. The shape follows the space. In a
-sample's native frame, or a \code{perSampleSpace}, each sample has its own
-frame, so the result is a named list with one entry per sample. A
-\code{combinedSpace} puts its members in one shared frame, so the result is a
-single object across them; \verb{samples =} then narrows the members, and
-naming a non-member is an error.
+of joint cell metadata and expression. A read returns one object in one
+frame. Each sample has its own frame, in its native coordinates or a
+\code{perSampleSpace}, so name one sample with \verb{samples =} (or
+\code{name = "<sample>::<name>"}); asking for several is an error. A
+\code{combinedSpace} puts its members in one shared frame, so with one the
+result is a single object across them; \verb{samples =} then narrows the
+members, and naming a non-member is an error. To read several samples in
+their own frames, loop over \verb{samples =}.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("vizgen")

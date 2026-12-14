@@ -3843,9 +3843,13 @@ spatValues <- function(gobject,
         if (sn == "spatial_locs" && !is.null(read$space)) {
             list(space = read$space)
         })
+    getter <- if (sn == "spatial_locs" && inherits(gobject, "giottoMulti")) {
+        .sv_multi_spatlocs
+    } else {
+        .GETGIOTTO_FETCH[[sn]]
+    }
     fetch <- function(keys) {
-        r$prep(do.call(.GETGIOTTO_FETCH[[sn]], c(list(gobject, keys),
-            settings, r$fetch)))
+        r$prep(do.call(getter, c(list(gobject, keys), settings, r$fetch)))
     }
     obj <- fetch(p$keys)
     if (length(p$tied) > 1L && !is.null(obj) &&
@@ -3893,6 +3897,22 @@ spatValues <- function(gobject,
     out
 }
 
+# Locations on a multi are read one sample at a time (adr/0014), and
+# spatValues() is the one read that puts the samples in one table: each row
+# is one cell's own coordinates and nothing is computed across rows, so no
+# frames are compared. With a combinedSpace it reads that space's members.
+.sv_multi_spatlocs <- function(x, k, samples = NULL, space = NULL, ...) {
+    sp <- .gm_resolve_space_arg(x, space)
+    objs <- if (inherits(sp, "combinedSpace")) {
+        .gm_frame_samples(x, samples, sp, NULL, "spatValues",
+            "spatial locations")
+    } else {
+        .gm_resolve_samples(x, samples, "spatValues")
+    }
+    .gm_fold_spatlocs(.gm_spatlocs_by_sample(x, spat_unit = k$spat_unit,
+        name = k$name, samples = objs, space = sp))
+}
+
 # Is a fetched subobject one of the candidates? By its name, and its method
 # where a candidate has one.
 .sv_is_one_of <- function(obj, cands) {
@@ -3935,16 +3955,7 @@ spatValues <- function(gobject,
         describe = function(o) {
             sprintf("[%s][%s] cell metadata", spatUnit(o), featType(o))
         }),
-    spatial_locs = list(fetch = list(copy_obj = FALSE),
-        # a giottoMulti returns one entry per sample, already in
-        # `sample::id`, so a value lookup can fold them without colliding
-        prep = function(o) {
-            if (is.list(o) && !inherits(o, "spatLocsObj")) {
-                .gm_fold_spatlocs(o)
-            } else {
-                o
-            }
-        },
+    spatial_locs = list(fetch = list(copy_obj = FALSE), prep = identity,
         names = function(o) colnames(o[]),
         narrow = function(o, f) o,
         values = .sv_cols_dt,

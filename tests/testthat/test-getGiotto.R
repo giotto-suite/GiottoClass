@@ -30,16 +30,25 @@ test_that("every record of a multi comes back as its getter returns it", {
     mg <- createGiottoMulti(list(a = g, b = g))
     dt <- unique(objManifest(mg, output = "data.table")[
         slot %in% names(.GETGIOTTO_FETCH)], by = c("slot",
-            .MANIFEST_KEY_FIELDS))
+            .MANIFEST_KEY_FIELDS, "sample"))
+    # content with coordinates is read one sample at a time (adr/0014)
+    framed <- c("spatial_locs", "spatial_info", "feat_info", "images")
     for (i in seq_len(nrow(dt))) {
         a <- .row_args(dt[i])
+        if (a$slot %in% framed) a$samples <- dt$sample[[i]]
         got <- do.call(getGiotto, c(list(mg), a))
-        want <- .GETGIOTTO_FETCH[[a$slot]](mg, a[-1L])
+        k <- a[setdiff(names(a), c("slot", "samples"))]
+        want <- do.call(.GETGIOTTO_FETCH[[a$slot]],
+            c(list(mg, k), a["samples"][!is.null(a$samples)]))
         # terra objects are copies with their own pointers, so compare what
         # they hold
         flat <- function(x) {
             if (is.list(x) && !isS4(x)) return(lapply(x, flat))
             if (inherits(x, "terraVectData")) return(terra::as.data.frame(x[]))
+            # several samples' networks merge into a new graph on each read
+            if (inherits(x, "spatialNetworkObj")) {
+                return(data.table::as.data.table(x))
+            }
             if (inherits(x, c("giottoLargeImage", "giottoImage"))) {
                 return(objName(x))
             }

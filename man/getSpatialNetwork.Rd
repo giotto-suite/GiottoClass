@@ -23,6 +23,7 @@ getSpatialNetwork(gobject, spat_unit = NULL, name = NULL, ...)
   gobject,
   spat_unit = NULL,
   name = NULL,
+  output = c("spatialNetworkObj", "igraph", "networkDT", "unfiltered", "outputObj"),
   ...,
   samples = NULL,
   view = NULL
@@ -62,6 +63,17 @@ spatialNetworkObj of data.table
 }
 \description{
 Function to get a spatial network
+}
+\details{
+On a \code{giottoMulti} the result is always one network. A network stored on
+the multi (built in a \code{combinedSpace}) is returned narrowed to \code{samples}.
+Otherwise each sample's own network is read and, for several samples,
+they are merged into one network whose cell IDs are \code{sample::cell_ID}. A
+network holds no coordinates, so merging puts no frames together, and
+its edges never cross samples. A merged network keeps the first sample's
+\code{parameters}; \code{output = "outputObj"} needs a single sample. Networks of
+several samples are merged in memory, so a disk-backed network is read
+one sample at a time.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
