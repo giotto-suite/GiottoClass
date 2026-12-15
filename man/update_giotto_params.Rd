@@ -28,10 +28,11 @@ recorded was made. If negative, param recording is skipped}
 giotto object or list of parameters
 }
 \description{
-For developer use. Records the call that is running in the object history.
-This is \code{\link[=recordGiottoStep]{recordGiottoStep()}} in its call mode, with the stack frame counted
-by \code{toplevel}; use \code{\link[=recordGiottoStep]{recordGiottoStep()}} in new code, which finds the
-calling function itself.
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}}
+
+Use \code{\link[=recordGiottoStep]{recordGiottoStep()}}, which finds the calling function itself.
+Records the call that is running in the object history: \code{\link[=recordGiottoStep]{recordGiottoStep()}}
+in its call mode, with the stack frame counted by \code{toplevel}.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

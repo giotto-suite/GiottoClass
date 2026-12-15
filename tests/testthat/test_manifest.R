@@ -687,6 +687,7 @@ describe("objHistory output and reading back", {
 })
 
 describe("update_giotto_params structured record", {
+    rlang::local_options(lifecycle_verbosity = "quiet")
     it("carries the call as deparsed expressions", {
         f <- function(gobject, dims_to_use = 1:30, k = 30) {
             update_giotto_params(gobject, description = "_testfn")

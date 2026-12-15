@@ -8,10 +8,11 @@
 #' @title Update giotto parameters
 #' @name update_giotto_params
 #' @description
-#' For developer use. Records the call that is running in the object history.
-#' This is [recordGiottoStep()] in its call mode, with the stack frame counted
-#' by `toplevel`; use [recordGiottoStep()] in new code, which finds the
-#' calling function itself.
+#' `r lifecycle::badge("deprecated")`
+#'
+#' Use [recordGiottoStep()], which finds the calling function itself.
+#' Records the call that is running in the object history: [recordGiottoStep()]
+#' in its call mode, with the stack frame counted by `toplevel`.
 #' @param gobject giotto object
 #' @param description description of function run
 #' @param return_gobject logical. Whether the giotto object should be returned
@@ -30,6 +31,7 @@ update_giotto_params <- function(
         return_gobject = TRUE,
         toplevel = 2,
         attachments = NULL) {
+    deprecate_soft("0.8.10", "update_giotto_params()", "recordGiottoStep()")
     # `toplevel = 2` is this function's caller; 1 named this function itself,
     # which no caller meant, so it is read as the caller too
     frame <- if (toplevel < 0) {

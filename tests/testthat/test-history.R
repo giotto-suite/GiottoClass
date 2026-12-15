@@ -51,6 +51,7 @@ test_that("recording off skips ok steps but not failures", {
 })
 
 test_that("update_giotto_params() keeps its frame count", {
+    rlang::local_options(lifecycle_verbosity = "quiet")
     inner <- function(gobject) update_giotto_params(gobject, toplevel = 3)
     outer_call <- function(gobject, z = 1) inner(gobject)
     expect_identical(.last_step(outer_call(g, z = 4))$fn, "outer_call")
