@@ -1077,6 +1077,12 @@ addSpatialCentroidLocationsLayer <- function(gobject,
 #'     calculated polygon centroids will be returned.
 #'     If \code{return_gobject = FALSE} only the generated polygon centroids
 #'     will be returned as \code{spatLocObj}.
+#' @details
+#' On a `giottoMulti`, each sample's centroids are computed from all of its
+#' polygons and written as that sample's spatial locations, as
+#' `setSpatialLocations(sample = )` writes them. With
+#' `return_gobject = FALSE` the result is a list per polygon layer of
+#' per-sample `spatLocsObj`s with `sample::cell_ID` IDs.
 #' @concept centroid
 #' @examples
 #' g <- GiottoData::loadGiottoMini("vizgen")
@@ -1125,6 +1131,13 @@ addSpatialCentroidLocations <- function(gobject,
         ))
     }
 
+    if (inherits(gobject, "giottoMulti")) {
+        return(.gm_add_centroids(gobject, poly_info = poly_info,
+            feat_type = feat_type, spat_loc_name = spat_loc_name,
+            provenance = provenance, return_gobject = return_gobject,
+            verbose = verbose))
+    }
+
     potential_polygon_names <- .list_spatial_info_names(gobject)
 
     return_list <- list()
@@ -1171,4 +1184,42 @@ addSpatialCentroidLocations <- function(gobject,
     } else {
         return_list
     }
+}
+
+# Centroids are per-sample content (adr/0009): each sample's come from its own
+# polygons and are written with `sample =`, so the managed write keeps its
+# cell-set check, mapping and history. The sample's polygons are read whole
+# from the child: a frozen subset narrows the multi's reads, and centroids of
+# only the surviving cells would fail that cell-set check. Only the locations
+# are written; re-writing the polygons to cache their centroids would warn
+# that spatial networks may be stale when nothing they depend on changed.
+.gm_add_centroids <- function(gobject, poly_info, feat_type, spat_loc_name,
+    provenance, return_gobject, verbose) {
+    return_list <- list()
+    for (layer in unique(poly_info)) {
+        held <- .gm_holding_samples(gobject, "spatial_info",
+            list(name = layer))
+        if (length(held) == 0L) {
+            warning("Polygon info layer with name ", layer,
+                " has not been found and will be skipped", call. = FALSE)
+            next
+        }
+        names_of <- .gm_resolve_axis(gobject, "spat_unit", layer)$map
+        for (s in held) {
+            vmsg(.v = verbose, "Start centroid calculation for polygon ",
+                "information layer: ", layer, " (sample ", s, ")")
+            sl <- addSpatialCentroidLocationsLayer(gobject[[s]],
+                poly_info = names_of[[s]], feat_type = feat_type,
+                provenance = provenance[[layer]],
+                spat_loc_name = spat_loc_name, return_gobject = FALSE)
+            if (isTRUE(return_gobject)) {
+                gobject <- setSpatialLocations(gobject, sl,
+                    spat_unit = names_of[[s]], name = spat_loc_name,
+                    sample = s, verbose = FALSE)
+            } else {
+                return_list[[layer]][[s]] <- remapCellIDs(sl, prefix = s)
+            }
+        }
+    }
+    if (isTRUE(return_gobject)) gobject else return_list
 }

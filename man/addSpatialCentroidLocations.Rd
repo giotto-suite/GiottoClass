@@ -40,6 +40,13 @@ will be returned as \code{spatLocObj}.
 Calculates the centroid locations for the polygons within one
 or more selected layers
 }
+\details{
+On a \code{giottoMulti}, each sample's centroids are computed from all of its
+polygons and written as that sample's spatial locations, as
+\code{setSpatialLocations(sample = )} writes them. With
+\code{return_gobject = FALSE} the result is a list per polygon layer of
+per-sample \code{spatLocsObj}s with \code{sample::cell_ID} IDs.
+}
 \examples{
 g <- GiottoData::loadGiottoMini("vizgen")
 
