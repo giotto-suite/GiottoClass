@@ -105,10 +105,12 @@ setMethod("processData",
 #' @section giotto:
 #' On a `giotto`, the spatialSmoothParam method also reads a spatial network,
 #' named by `network`: a [gkey()] or its string form, `NULL` (default) for
-#' `Delaunay_network`.
+#' `Delaunay_network`. On a `giottoMulti` it smooths the joint expression over
+#' the samples' networks read as one (see [getSpatialNetwork()]); no edge
+#' crosses samples, so each cell is smoothed within its own sample.
 #' @export
 setMethod("processData",
-    signature(x = "giotto", param = "spatialSmoothParam"),
+    signature(x = "gAny", param = "spatialSmoothParam"),
     function(x, param, ..., spat_unit = NULL, feat_type = NULL, key = NULL,
         network = NULL, feats = NULL, expression_values = NULL,
         spatial_network_name = NULL) {

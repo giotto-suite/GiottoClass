@@ -919,7 +919,7 @@ calculateLabelProportions <- function(gobject, labels,
     feat_type = NULL,
     output = c("data.table", "matrix", "spatEnrObj", "gobject"),
     verbose = NULL) {
-    checkmate::assert_class(gobject, "giotto")
+    checkmate::assert_class(gobject, "gAny")
     # spat_info has no default in the legacy signature — lazy-eval forwarding
     # so polygon-method callers still see the missing-arg error downstream.
     si <- if (missing(spat_info)) NULL else spat_info

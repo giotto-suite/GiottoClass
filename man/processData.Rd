@@ -3,14 +3,14 @@
 \name{processData}
 \alias{processData}
 \alias{processData,allMatrix,spatialSmoothParam-method}
-\alias{processData,giotto,spatialSmoothParam-method}
+\alias{processData,gAny,spatialSmoothParam-method}
 \title{Data Processing}
 \usage{
 processData(x, param, ...)
 
 \S4method{processData}{allMatrix,spatialSmoothParam}(x, param, ..., network)
 
-\S4method{processData}{giotto,spatialSmoothParam}(
+\S4method{processData}{gAny,spatialSmoothParam}(
   x,
   param,
   ...,
@@ -60,6 +60,8 @@ and/or alternative data representations.
 
 On a \code{giotto}, the spatialSmoothParam method also reads a spatial network,
 named by \code{network}: a \code{\link[=gkey]{gkey()}} or its string form, \code{NULL} (default) for
-\code{Delaunay_network}.
+\code{Delaunay_network}. On a \code{giottoMulti} it smooths the joint expression over
+the samples' networks read as one (see \code{\link[=getSpatialNetwork]{getSpatialNetwork()}}); no edge
+crosses samples, so each cell is smoothed within its own sample.
 }
 

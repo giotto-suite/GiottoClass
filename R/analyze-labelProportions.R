@@ -13,7 +13,7 @@ NULL
 #
 # Dispatch shape (canonical: param dispatches on the data class):
 #
-#   analyzeData(giotto,           labelProportionsParam)   # sugar router
+#   analyzeData(gAny,             labelProportionsParam)   # sugar router
 #   analyzeData(igraph,           labelProportionsParam)   # in-mem network
 #   analyzeData(parquetEdgeStore, labelProportionsParam)   # GiottoDisk
 #
@@ -242,19 +242,29 @@ setMethod("analyzeData",
 )
 
 
-# analyzeData(giotto, labelProportionsParam) ####
+# analyzeData(gAny, labelProportionsParam) ####
 
 #' @rdname analyzeData
+#' @param key a [gkey()], or its string form, naming the subobject the
+#'   labels are read from (adr/0013). `NULL` (default) searches as
+#'   [spatValues()] does. `spat_unit` and `feat_type`, when given, take
+#'   precedence over the key's
+#' @section labelProportionsParam:
+#' On a `giottoMulti`, `group_method = "polygon"` relates each sample's group
+#' polygons to that sample's cells in the sample's own frame, and stacks the
+#' results; group IDs are `sample::id`. The other methods read the multi's
+#' joint labels, groups and spatial network as one.
 #' @export
 setMethod("analyzeData",
-    signature(x = "giotto", param = "labelProportionsParam"),
+    signature(x = "gAny", param = "labelProportionsParam"),
     function(x, param, ...,
              spat_unit = NULL,
              feat_type = NULL,
+             key = NULL,
              output = c("data.table", "matrix", "spatEnrObj", "gobject"),
              verbose = NULL) {
 
-        fname <- "[analyzeData(giotto, labelProportionsParam)]"
+        fname <- "[analyzeData(gAny, labelProportionsParam)]"
 
         group_method    <- param$group_method
         labels_col      <- param$labels
@@ -283,6 +293,10 @@ setMethod("analyzeData",
             feats = labels_col,
             spat_unit = spat_unit,
             feat_type = feat_type,
+            svkey = if (!is.null(key)) {
+                do.call(methods::new, c(list(Class = "svkey",
+                    feats = labels_col), .gkey_keys(gkey(key))))
+            },
             verbose = FALSE
         )
 
@@ -329,33 +343,46 @@ setMethod("analyzeData",
             },
             "polygon" = {
                 checkmate::assert_character(param$spat_info, len = 1L)
-                x_poly <- getPolygonInfo(x,
-                    polygon_name = param$spat_info,
-                    return_giottoPolygon = TRUE,
-                    verbose = verbose
-                )
-                y_geom <- switch(param$select_on,
-                    "spatial_locs" = {
-                        sl <- getSpatialLocations(x,
-                            spat_unit = spat_unit,
-                            name = param$spat_loc_name,
-                            output = "spatLocsObj",
-                            verbose = FALSE)
-                        createGiottoPoints(as.points(sl))
-                    },
-                    "polygons" = {
-                        yp <- getPolygonInfo(x,
-                            polygon_name = spat_unit,
-                            return_giottoPolygon = TRUE,
-                            verbose = FALSE)
-                        if (isTRUE(param$centroids)) {
-                            createGiottoPoints(centroids(yp))
-                        } else {
-                            yp
+                one <- function(read = list()) {
+                    x_poly <- do.call(getPolygonInfo, c(list(x,
+                        name = param$spat_info,
+                        return_giottoPolygon = TRUE,
+                        verbose = verbose
+                    ), read))
+                    y_geom <- switch(param$select_on,
+                        "spatial_locs" = {
+                            sl <- do.call(getSpatialLocations, c(list(x,
+                                spat_unit = spat_unit,
+                                name = param$spat_loc_name,
+                                output = "spatLocsObj",
+                                verbose = FALSE), read))
+                            createGiottoPoints(as.points(sl))
+                        },
+                        "polygons" = {
+                            yp <- do.call(getPolygonInfo, c(list(x,
+                                name = spat_unit,
+                                return_giottoPolygon = TRUE,
+                                verbose = FALSE), read))
+                            if (isTRUE(param$centroids)) {
+                                createGiottoPoints(centroids(yp))
+                            } else {
+                                yp
+                            }
                         }
-                    }
-                )
-                analyzeData(x_poly, param, labels = labs, y = y_geom)
+                    )
+                    analyzeData(x_poly, param, labels = labs, y = y_geom)
+                }
+                # group polygons and cells relate in one frame, so on a
+                # giottoMulti each sample is related in its own (adr/0014)
+                if (inherits(x, "giottoMulti")) {
+                    held <- .gm_holding_samples(x, "spatial_info",
+                        list(name = param$spat_info))
+                    data.table::rbindlist(lapply(held, function(s) {
+                        one(list(samples = s))
+                    }), fill = TRUE)
+                } else {
+                    one()
+                }
             }
         )
 
