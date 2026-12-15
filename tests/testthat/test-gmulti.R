@@ -1810,9 +1810,9 @@ test_that("spatValues name params take the sample::name shorthand", {
     expect_error(spatValues(mg, feats = feat, spat_unit = "aggregate",
         expression_values = "a::raw", samples = "b"),
         "conflicting sample selection")
-    # a key is identity only (adr/0012)
-    expect_error(svkey(feats = feat, expression_values = "a::raw"),
-        "\\[svkey\\] a key's name cannot contain")
+    # an svkey carries it too, and spatValues() reads it as samples =
+    expect_identical(spatValues(mg, svkey = svkey(feats = feat,
+        spat_unit = "aggregate", expression_values = "a::raw")), sv)
 
     # polygon attributes fold across samples, like locations
     both <- spatValues(mg, feats = "agg_n", poly_info = "aggregate",

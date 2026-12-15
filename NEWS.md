@@ -17,8 +17,8 @@
   `combinedSpace`'s members in one table, and take `samples =` and
   `per_sample = TRUE`.
 - On a `giottoMulti`, `spatValues()` name params take the `"sample::name"`
-  shorthand, and it reads polygon attributes across samples as it reads
-  spatial locations. `svkey()` refuses `::` in a name, as `gkey()` does.
+  shorthand, as do the names in an `svkey()`, and it reads polygon
+  attributes across samples as it reads spatial locations.
 - `getMultiomics()` on a `giottoMulti` takes `samples =` and the
   `"sample::name"` shorthand, narrowing a result along its cell-named
   dimensions; `setMultiomics()` refuses `::` in a result name.

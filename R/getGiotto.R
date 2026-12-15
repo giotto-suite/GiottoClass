@@ -473,10 +473,10 @@ gkey <- function(slot = NULL, spat_unit = NULL, feat_type = NULL,
         }
         out[[f]] <- args[[p]]
     }
-    # a key is identity only (adr/0012); the shorthand belongs to a read's
-    # own name params
+    # a gkey is identity only (adr/0012); an svkey describes a column of a
+    # spatValues() report, which reads its `sample::` prefix as `samples =`
     if (!is.null(out$name) && grepl(.gm_id_sep, out$name, fixed = TRUE) &&
-        site %in% c("gkey", "svkey")) {
+        site == "gkey") {
         stop(sprintf(paste0("[%s] a key's name cannot contain '%s': ",
             "\"<sample>::<name>\" narrows a read, so pass samples = to the ",
             "read instead."), site, .gm_id_sep), call. = FALSE)
