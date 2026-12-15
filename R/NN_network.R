@@ -963,6 +963,9 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
         }
     }
     if (output == "gobject") return(x)
+    if (output == "data.table") {
+        return(.gm_stack_network_dts(unname(nets), "networkDT"))
+    }
     .net_output(.gm_merge_networks(unname(nets), "spatialNetworkObj"), output)
 }
 

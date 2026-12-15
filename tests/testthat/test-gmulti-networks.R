@@ -551,6 +551,27 @@ test_that("a per-sample network is built under each sample's own spat_unit", {
     expect_setequal(unique(sub("::.*", "", spatIDs(out))), c("a", "b"))
 })
 
+test_that("the merged graph is the samples' disjoint union, without their misc", {
+    mg <- createSpatialNetwork(.netfix_multi(), method = "Delaunay")
+    per <- getSpatialNetwork(mg, name = "Delaunay_network", per_sample = TRUE)
+    want <- igraph::disjoint_union(lapply(per, methods::slot, "network"))
+    got <- getSpatialNetwork(mg, name = "Delaunay_network", output = "igraph")
+    expect_identical(igraph::as_data_frame(got, "edges"),
+        igraph::as_data_frame(want, "edges"))
+    expect_identical(igraph::as_data_frame(got, "vertices"),
+        igraph::as_data_frame(want, "vertices"))
+    # the stacked edge table is the merged graph's edges
+    expect_equal(getSpatialNetwork(mg, name = "Delaunay_network",
+        output = "networkDT"),
+        data.table::as.data.table(igraph::as_data_frame(got, "edges")),
+        ignore_attr = TRUE)
+    # a sample's weight matrix describes that sample, not the union
+    sn <- getSpatialNetwork(mg@objects$a, name = "Delaunay_network")
+    sn@misc <- list(weight_matrix = list(w = 1))
+    mg@objects$a <- setSpatialNetwork(mg@objects$a, sn, verbose = FALSE)
+    expect_null(getSpatialNetwork(mg, name = "Delaunay_network")@misc)
+})
+
 test_that("per-sample networks of several samples merge into one", {
     mg <- createSpatialNetwork(.netfix_multi(), method = "kNN", k = 5)
     a <- getSpatialNetwork(mg, name = "kNN_network", samples = "a",
