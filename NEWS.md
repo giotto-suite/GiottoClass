@@ -11,6 +11,11 @@
 - `getSpatialNetwork()` on a `giottoMulti` returns one network: several
   samples' networks are merged, with no edges between samples, and `output =`
   is honoured. `per_sample = TRUE` returns each sample's own.
+- `combineMetadata()` and `combineCellData()` on a `giottoMulti` read through
+  the multi's getters, so cell IDs are `sample::cell_ID` and the subset and
+  mapping apply. Like the spatial getters they return one sample's table, or a
+  `combinedSpace`'s members in one table, and take `samples =` and
+  `per_sample = TRUE`.
 - The setters refuse an argument they do not take, naming it, instead of
   silently ignoring it. On a `giottoMulti` that includes `sample =` and
   `samples =` on the joint setters, which write for every sample.

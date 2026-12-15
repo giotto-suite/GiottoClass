@@ -2424,14 +2424,15 @@ test_that("space applies with no view supplied", {
     expect_false(isTRUE(all.equal(framed$sdimx, plain$sdimx)))
 })
 
-test_that("combineCellData(space=) reaches every child of a gmulti", {
+test_that("combineCellData(space=) reaches every sample of a gmulti", {
     # the frame is registered on the PARENT only -- a child cannot resolve
     # the name, so this passes only if the parent resolved it first
     mg <- .fixture_gmulti()
     giottoSpace(mg, "scaled") <- spin(perSampleSpace("scaled"), 30)
 
-    plain <- suppressWarnings(combineCellData(mg))
-    framed <- suppressWarnings(combineCellData(mg, space = "scaled"))
+    plain <- suppressWarnings(combineCellData(mg, per_sample = TRUE))
+    framed <- suppressWarnings(combineCellData(mg, space = "scaled",
+        per_sample = TRUE))
 
     expect_named(framed, c("a", "b"))
     for (nm in c("a", "b")) {
@@ -2444,11 +2445,12 @@ test_that("combineCellData(space=) reaches every child of a gmulti", {
     }
 })
 
-test_that("combineCellData(view=) narrows every child at the parent", {
+test_that("combineCellData(view=) narrows every sample at the parent", {
     mg <- .fixture_gmulti()
-    plain <- suppressWarnings(combineCellData(mg))
+    plain <- suppressWarnings(combineCellData(mg, per_sample = TRUE))
     mg <- subset(mg, leiden_clus == 1, view = "sub")
-    viewed <- suppressWarnings(combineCellData(mg, view = "sub"))
+    viewed <- suppressWarnings(combineCellData(mg, view = "sub",
+        per_sample = TRUE))
 
     for (nm in c("a", "b")) {
         n_view <- length(unique(viewed[[nm]][[1L]]$cell_ID))
@@ -2464,13 +2466,26 @@ test_that("combineCellData(view=) narrows every child at the parent", {
     )
 })
 
-test_that("combineMetadata(space=) reaches every child of a gmulti", {
+test_that("combineCellData on a multi reads one frame, in global IDs", {
+    mg <- .fixture_gmulti()
+    expect_error(suppressWarnings(combineCellData(mg)),
+        "polygons are read one sample at a time")
+    a <- suppressWarnings(combineCellData(mg, samples = "a"))[[1L]]
+    expect_true(all(startsWith(a$cell_ID, "a::")))
+    giottoSpace(mg, "shared") <- combinedSpace(c("a", "b"))
+    both <- suppressWarnings(combineCellData(mg, space = "shared"))[[1L]]
+    expect_setequal(unique(sub("::.*", "", both$cell_ID)), c("a", "b"))
+    expect_identical(nrow(both), 2L * nrow(a))
+})
+
+test_that("combineMetadata(space=) reaches every sample of a gmulti", {
     mg <- .fixture_gmulti()
     giottoSpace(mg, "scaled") <- spin(perSampleSpace("scaled"), 30)
 
-    plain <- suppressWarnings(combineMetadata(mg, verbose = FALSE))
-    framed <- suppressWarnings(
-        combineMetadata(mg, space = "scaled", verbose = FALSE))
+    plain <- suppressWarnings(combineMetadata(mg, verbose = FALSE,
+        per_sample = TRUE))
+    framed <- suppressWarnings(combineMetadata(mg, space = "scaled",
+        verbose = FALSE, per_sample = TRUE))
 
     expect_named(framed, c("a", "b"))
     for (nm in c("a", "b")) {

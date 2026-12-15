@@ -1475,21 +1475,33 @@ test_that("combineMetadata(mg, spat_loc_name = NULL) returns one joint DT", {
     expect_identical(nrow(dt), 8L)
 })
 
-test_that("combineMetadata(mg) walks children with joint-only columns added", {
+test_that("combineMetadata(mg) reads through the multi's getters", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
-    # materialize a joint-only analysis column
+    # a joint-only analysis column
     cm <- getCellMetadata(mg)
     dt <- data.table::copy(cm[])
     dt[, leiden := seq_len(.N)]
     cm[] <- dt
     mg <- setCellMetadata(mg, cm, verbose = FALSE)
 
-    out <- combineMetadata(mg, verbose = FALSE)
-    expect_type(out, "list")
-    expect_identical(names(out), c("a", "b"))
-    # the joint-only column reached each per-child combined table
-    expect_true("leiden" %in% names(out$a))
-    expect_identical(nrow(out$b), 3L)
+    # it carries coordinates, so it reads one sample's frame (adr/0014)
+    expect_error(combineMetadata(mg, verbose = FALSE), "one sample at a time")
+    b <- combineMetadata(mg, samples = "b", verbose = FALSE)
+    expect_true("leiden" %in% names(b))
+    expect_identical(b$cell_ID, paste0("b::c", 1:3))
+    out <- combineMetadata(mg, per_sample = TRUE, verbose = FALSE)
+    expect_named(out, c("a", "b"))
+    expect_identical(out$b, b)
+    # the frozen subset applies, which a child's own read cannot see
+    mg2 <- suppressMessages(subset(mg, cells = c("a::c1", "a::c4", "b::c2")))
+    expect_identical(combineMetadata(mg2, samples = "a", verbose = FALSE)$cell_ID,
+        c("a::c1", "a::c4"))
+    # a combinedSpace is one frame, so one table
+    giottoSpace(mg, "shared") <- combinedSpace(c("a", "b"))
+    expect_identical(nrow(combineMetadata(mg, space = "shared",
+        verbose = FALSE)), 8L)
+    expect_error(combineMetadata(mg[["a"]], samples = "a"),
+        "apply to a giottoMulti only")
 })
 
 # @groups — one name for several samples (stage 7) ####

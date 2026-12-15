@@ -18,7 +18,9 @@ combineCellData(
   ylim = NULL,
   remove_background_polygon = TRUE,
   view = NULL,
-  space = NULL
+  space = NULL,
+  samples = NULL,
+  per_sample = FALSE
 )
 }
 \arguments{
@@ -54,7 +56,13 @@ fetched with the view applied (predicate / crop / sample narrowing) and
 the space transforms composed, before being combined. Pass through to
 plot functions (\code{view = "tumor_focus"}, etc.) when the combined table
 should reflect a view-scoped subset. On a \code{giottoMulti} both resolve at
-the parent, so every child is returned narrowed and in the same frame.}
+the parent.}
+
+\item{samples, per_sample}{(giottoMulti) which samples to combine, and
+whether to return one result per sample. Polygons and spatial locations
+are read as their getters read them: one sample's, or a
+\code{combinedSpace}'s members together, or with \code{per_sample = TRUE} a named
+list with one result per sample. Cell IDs are \code{sample::cell_ID}.}
 }
 \value{
 data.table with combined spatial information
