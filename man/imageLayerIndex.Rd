@@ -33,6 +33,7 @@ imageLayerIndex(r, c("CD8", "DAPI"))
 }
 \seealso{
 Other image building blocks:
+\code{\link[=imageDownsample]{imageDownsample()}},
 \code{\link[=imageTilePlan]{imageTilePlan()}},
 \code{\link[=pixelSize]{pixelSize()}}
 }

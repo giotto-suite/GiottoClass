@@ -279,5 +279,7 @@ setGeneric("pixelSize", function(x, ...) standardGeneric("pixelSize"))
 setGeneric("imageLayerIndex",
     function(x, layers, ...) standardGeneric("imageLayerIndex"))
 setGeneric("imageTilePlan", function(image, ...) standardGeneric("imageTilePlan"))
+setGeneric("imageDownsample",
+    function(x, ...) standardGeneric("imageDownsample"))
 setGeneric("imageTileApply",
     function(x, FUN, ...) standardGeneric("imageTileApply"))

@@ -40,6 +40,7 @@ pixelSize(affine(img, diag(c(2, 2))))
 }
 \seealso{
 Other image building blocks:
+\code{\link[=imageDownsample]{imageDownsample()}},
 \code{\link[=imageLayerIndex]{imageLayerIndex()}},
 \code{\link[=imageTilePlan]{imageTilePlan()}}
 }

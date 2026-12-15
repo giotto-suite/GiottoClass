@@ -117,6 +117,7 @@ sizes <- imageTileApply(tp, function(k, tiles, masks) dim(tiles))
 }
 \seealso{
 Other image building blocks:
+\code{\link[=imageDownsample]{imageDownsample()}},
 \code{\link[=imageLayerIndex]{imageLayerIndex()}},
 \code{\link[=pixelSize]{pixelSize()}}
 }
