@@ -191,3 +191,65 @@ test_that("parallel = TRUE gives the same tiles on workers", {
     par_res <- suppressWarnings(run(TRUE))
     expect_identical(par_res, seq_res)
 })
+
+
+# imageDownsample() ####
+
+.ds_rast <- function() {
+    r <- terra::rast(nrows = 37, ncols = 53, nlyrs = 3,
+        extent = terra::ext(100, 153, 200, 237))
+    set.seed(1)
+    terra::values(r) <- matrix(sample(0:255, terra::ncell(r) * 3,
+        replace = TRUE), ncol = 3)
+    names(r) <- c("red", "green", "blue")
+    r
+}
+
+test_that("imageDownsample gives the block means of terra::aggregate", {
+    r <- .ds_rast()
+    e <- terra::ext(104, 144, 205, 229)  # 40 x 24 pixels, whole 4 x 4 blocks
+    got <- imageDownsample(r, ext = e, fact = 4)
+    want <- terra::aggregate(terra::crop(r, e), fact = 4, fun = "mean")
+    expect_equal(dim(got), c(6, 10, 3))
+    expect_equal(as.vector(terra::ext(got)), as.vector(terra::ext(want)))
+    expect_equal(terra::values(got), terra::values(want),
+        ignore_attr = TRUE)
+    expect_identical(names(got), c("red", "green", "blue"))
+})
+
+test_that("imageDownsample: incomplete edge blocks are NA, extent covers them", {
+    r <- .ds_rast()
+    got <- imageDownsample(r, fact = 10)        # 53 x 37 pixels
+    expect_equal(dim(got)[1:2], c(4, 6))
+    a <- terra::as.array(got)
+    expect_true(all(is.na(a[4, , ])))           # bottom: 7 of 10 rows
+    expect_true(all(is.na(a[, 6, ])))           # right: 3 of 10 columns
+    expect_false(anyNA(a[1:3, 1:5, ]))
+    expect_equal(unname(as.vector(terra::ext(got))), c(100, 160, 197, 237))
+    # first block by hand
+    v <- terra::as.array(r)[1:10, 1:10, 2]
+    expect_equal(a[1, 1, 2], mean(v))
+})
+
+test_that("imageDownsample picks fact from max_px, snaps and clips ext", {
+    r <- .ds_rast()
+    # 53 x 37 pixels, at most 10 across: fact = 6
+    expect_equal(dim(imageDownsample(r, max_px = 10))[1:2], c(7, 9))
+    # snapped to the nearest pixel edges and clipped to the image
+    got <- imageDownsample(r, ext = c(90.4, 110.6, 230.3, 250), fact = 1,
+        layers = "blue")
+    expect_equal(unname(as.vector(terra::ext(got))), c(100, 111, 230, 237))
+    expect_identical(names(got), "blue")
+    expect_equal(terra::values(got)[, 1],
+        terra::values(terra::crop(r[["blue"]], terra::ext(got)))[, 1])
+    expect_error(imageDownsample(r, ext = c(0, 10, 0, 10)), "overlap")
+})
+
+test_that("imageDownsample works on a giottoLargeImage, not on an affine one", {
+    r <- .ds_rast()
+    img <- createGiottoLargeImage(r, use_rast_ext = TRUE, verbose = FALSE)
+    expect_equal(terra::values(imageDownsample(img, fact = 5)),
+        terra::values(imageDownsample(r, fact = 5)))
+    skip_if_not_installed("magick")
+    expect_error(imageDownsample(affine(img, diag(c(2, 2)))), "affine")
+})

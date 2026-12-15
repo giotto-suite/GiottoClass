@@ -333,3 +333,128 @@ setMethod("imageTileApply", signature("imageTilePlan", "function"),
             "remotes::install_github(\"drieslab/tilework\")", call. = FALSE)
     }
 }
+
+
+# imageDownsample ####
+
+#' @title Downsample an image window by block means
+#' @name imageDownsample
+#' @description
+#' Reads a window of an image and averages it over blocks of `fact` x `fact`
+#' pixels, giving a small in-memory raster of the same window, for example
+#' an H&E overview to draw under spots or cells in a figure.
+#'
+#' The window is read in strips of `fact` rows with [terra::readValues()],
+#' one sequential pass from top to bottom, and the block means are taken in
+#' R. The result is the same on every run. A single large PNG or JPEG has no
+#' random access in GDAL, and [terra::crop()] or [terra::aggregate()] on one
+#' can return values that depend on how terra splits the work into chunks
+#' (bands partly `NA`).
+#'
+#' `ext` is snapped to the nearest pixel edges and clipped to the image.
+#' Blocks that do not hold `fact` x `fact` pixels, along the right and bottom
+#' edges of the window, are `NA`, as with `terra::aggregate(na.rm = FALSE)`.
+#' Block means are taken on the raster's own pixel grid, so a
+#' `giottoAffineImage` is not supported.
+#' @param x a `giottoLargeImage` or `SpatRaster`
+#' @param ext the window: a `SpatExtent` or numeric `c(xmin, xmax, ymin,
+#'   ymax)` in the image's coordinates. `NULL` (default): the whole image.
+#' @param fact integer. Block size in pixels. `NULL` (default): the smallest
+#'   block size that keeps the result at most `max_px` pixels wide and high.
+#' @param max_px integer. Largest width or height of the result, used when
+#'   `fact` is `NULL`.
+#' @param layers layers to keep (names or indices, see [imageLayerIndex()]).
+#'   `NULL` (default): all.
+#' @param ... additional params to pass
+#' @returns an in-memory `SpatRaster` of block means, with the window's
+#'   extent (extended to whole blocks) and the image's layer names.
+#' @examples
+#' r <- terra::rast(nrows = 60, ncols = 80, nlyrs = 3, vals = 1,
+#'     ext = c(0, 80, 0, 60))
+#' img <- createGiottoLargeImage(r, use_rast_ext = TRUE, verbose = FALSE)
+#' small <- imageDownsample(img, ext = c(10, 50, 0, 40), fact = 4)
+#' small
+#' # as a PNG: values 0-255 to 0-1
+#' # png::writePNG(terra::as.array(small) / 255, "overview.png")
+#' @family image building blocks
+NULL
+
+#' @rdname imageDownsample
+#' @export
+setMethod("imageDownsample", signature("giottoLargeImage"), function(x, ...) {
+    imageDownsample(x[], ...)
+})
+
+#' @rdname imageDownsample
+#' @export
+setMethod("imageDownsample", signature("giottoAffineImage"), function(x, ...) {
+    stop("[imageDownsample] a giottoAffineImage is drawn through its affine ",
+        "transform; block means are only defined on the raster's own grid. ",
+        "Use the raster (x[]) and its own coordinates.", call. = FALSE)
+})
+
+#' @rdname imageDownsample
+#' @export
+setMethod("imageDownsample", signature("SpatRaster"),
+    function(x, ext = NULL, fact = NULL, max_px = 2000L, layers = NULL,
+        ...) {
+    checkmate::assert_count(fact, positive = TRUE, null.ok = TRUE)
+    checkmate::assert_count(max_px, positive = TRUE)
+    lyr <- imageLayerIndex(x, layers)
+
+    # window: snapped to pixel edges, clipped to the image
+    e <- if (is.null(ext)) terra::ext(x) else
+        terra::align(terra::ext(ext), x, snap = "near")
+    e <- terra::intersect(e, terra::ext(x))
+    if (is.null(e)) {
+        stop("[imageDownsample] `ext` does not overlap the image.",
+            call. = FALSE)
+    }
+    rs <- terra::res(x)
+    c0 <- terra::colFromX(x, terra::xmin(e) + rs[[1L]] / 2)
+    c1 <- terra::colFromX(x, terra::xmax(e) - rs[[1L]] / 2)
+    r0 <- terra::rowFromY(x, terra::ymax(e) - rs[[2L]] / 2)
+    r1 <- terra::rowFromY(x, terra::ymin(e) + rs[[2L]] / 2)
+    if (anyNA(c(c0, c1, r0, r1)) || c1 < c0 || r1 < r0) {
+        stop("[imageDownsample] `ext` holds no whole pixel of the image.",
+            call. = FALSE)
+    }
+    nc <- c1 - c0 + 1L
+    nr <- r1 - r0 + 1L
+    fact <- fact %null% max(1L, as.integer(ceiling(max(nr, nc) / max_px)))
+    oc <- as.integer(ceiling(nc / fact))
+    orow <- as.integer(ceiling(nr / fact))
+
+    # column -> block; blocks narrower than `fact` (right edge) become NA
+    gcol <- rep(seq_len(oc), each = fact)[seq_len(nc)]
+    ncol_block <- tabulate(gcol, oc)
+    out <- array(NA_real_, c(orow, oc, length(lyr)))
+    terra::readStart(x)
+    on.exit(terra::readStop(x), add = TRUE)
+    for (i in seq_len(orow)) {
+        row <- r0 + (i - 1L) * fact
+        n <- min(fact, r1 - row + 1L)
+        v <- terra::readValues(x, row = row, nrows = n, col = c0,
+            ncols = nc, mat = TRUE)  # (n * nc) x layers, row-major cells
+        if (n < fact) next            # bottom edge: incomplete blocks stay NA
+        for (b in seq_along(lyr)) {
+            m <- matrix(v[, lyr[[b]]], nrow = n, byrow = TRUE)
+            mu <- rowSums(rowsum(t(m), gcol, reorder = TRUE)) /
+                (n * ncol_block)
+            mu[ncol_block < fact] <- NA
+            out[i, , b] <- mu
+        }
+    }
+
+    res <- terra::rast(nrows = orow, ncols = oc, nlyrs = length(lyr),
+        extent = terra::ext(
+            terra::xmin(x) + (c0 - 1L) * rs[[1L]],
+            terra::xmin(x) + (c0 - 1L + oc * fact) * rs[[1L]],
+            terra::ymax(x) - (r0 - 1L + orow * fact) * rs[[2L]],
+            terra::ymax(x) - (r0 - 1L) * rs[[2L]]),
+        crs = terra::crs(x))
+    terra::values(res) <- vapply(seq_along(lyr),
+        function(b) as.vector(t(out[, , b])), numeric(orow * oc))
+    names(res) <- names(lyr)
+    res
+})

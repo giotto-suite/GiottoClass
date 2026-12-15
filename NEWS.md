@@ -1,6 +1,12 @@
 # GiottoClass 0.8.9
 
 ## new
+- New image building block `imageDownsample()`: a window of a `giottoLargeImage`
+  or `SpatRaster` averaged over blocks of `fact` x `fact` pixels, as a small
+  in-memory raster (for example an H&E overview under spots in a figure). It
+  reads the window in row strips with `terra::readValues()`, so the result is
+  the same on every run; `terra::crop()` / `terra::aggregate()` on one large
+  PNG could return run-dependent values (bands partly `NA`).
 - The virtual Param family classes move here from Giotto, with no methods, so
   any package can add an engine to them: `spatAutoCorParam` (spatially
   variable features), `markersParam` (marker features) and `cccParam`
