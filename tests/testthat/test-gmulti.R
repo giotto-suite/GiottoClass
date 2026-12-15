@@ -1317,8 +1317,9 @@ test_that("points of a new feature type enter the mapping with a join", {
 
 test_that("joint setters refuse a sample target as an unused argument", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    # a spatial network takes one: a sample's own network is written there
     expect_error(setSpatialNetwork(mg, x = 1, sample = "b"),
-        "\\[setSpatialNetwork\\] unused argument: `sample`")
+        "must be one spatialNetworkObj")
     ex <- getExpression(mg)
     expect_error(setExpression(mg, ex, name = "x", samples = "a"),
         "\\[setExpression\\] unused argument: `samples`")
@@ -1860,13 +1861,43 @@ test_that("createNetwork builds on a multi's joint reduction, not its frames", {
     rownames(co) <- spatIDs(mg)
     pca[] <- co
     mg <- setDimReduction(mg, pca, verbose = FALSE)
-    knn <- createNetwork(mg, kNNNetworkParam(k = 5, output = "data.table"))
+    knn <- createNetwork(mg, kNNNetworkParam(k = 5), output = "data.table")
     expect_setequal(unique(sub("::.*", "", knn$from)), c("a", "b"))
-    msg <- "spatial network on a giottoMulti is built per sample"
-    expect_error(createNetwork(mg, kNNNetworkParam(k = 5),
-        key = "@spatial_locs//raw/"), msg)
-    expect_error(createNetwork(mg, radiusNetworkParam(eps = 100)), msg)
-    expect_error(createNetwork(mg, delaunayNetworkParam()), msg)
+    # written as a joint result
+    mg2 <- createNetwork(mg, kNNNetworkParam(k = 5))
+    expect_s4_class(getNearestNetwork(mg2, nn_type = "kNN", name = "kNN.pca"),
+        "nnNetObj")
+    # a frame has no place in a reduction's network
+    expect_error(createNetwork(mg, kNNNetworkParam(k = 5), space = "x"),
+        "only a network over spatial locations")
+})
+
+test_that("createNetwork builds a multi's spatial networks per frame", {
+    g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+    mg <- createGiottoMulti(list(a = g, b = g))
+    one <- createNetwork(g, delaunayNetworkParam(), output = "data.table")
+    # each sample in its own frame, written into the sample
+    mg2 <- createNetwork(mg, delaunayNetworkParam())
+    for (s in c("a", "b")) {
+        sn <- getSpatialNetwork(mg2, name = "Delaunay_network", samples = s,
+            output = "networkDT")
+        expect_identical(nrow(sn), nrow(one))
+        expect_true(all(startsWith(sn$from, paste0(s, "::"))))
+    }
+    # returned, the samples' networks merge with no edge between them
+    merged <- createNetwork(mg, delaunayNetworkParam(), output = "data.table")
+    expect_identical(nrow(merged), 2L * nrow(one))
+    expect_identical(sub("::.*", "", merged$from), sub("::.*", "", merged$to))
+    # a combinedSpace is one frame: one network, stored on the multi
+    giottoSpace(mg, "shared") <- combinedSpace(c("a", "b"))
+    mg <- spatShift(mg, dx = 1e5, space = "shared", samples = "b")
+    mg3 <- createNetwork(mg, kNNNetworkParam(k = 5), key = "spatial_locs",
+        space = "shared")
+    joint <- getSpatialNetwork(mg3, name = "shared_kNN_network",
+        output = "networkDT")
+    expect_setequal(unique(sub("::.*", "", joint$from)), c("a", "b"))
+    expect_identical(getSpatialNetwork(mg3, name = "shared_kNN_network")@parameters$space,
+        "shared")
 })
 
 test_that("spatial smoothing on a multi smooths each cell within its sample", {

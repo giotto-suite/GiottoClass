@@ -503,21 +503,23 @@ what was asked for, the per-child fan-out otherwise. A network holds no
 coordinates (adr/0004), so the fan-out is not held to one frame: several
 samples' networks merge into one, a disjoint union whose edges never cross
 samples; one sample's is `samples =` away, and each sample's own is
-`per_sample = TRUE` (adr/0014). `setSpatialNetwork(mg, x)` writes to the joint slot and has no way to
-reach a child.
+`per_sample = TRUE` (adr/0014). `setSpatialNetwork(mg, x)` writes to the joint
+slot; with `sample =` it writes that sample's own network, as the other
+per-sample spatial setters do (adr/0009).
 
-Building dispatches at `.create_spatial_network_from_param()`, where the param is
-already built and the gobject is still in hand, and which all three public doors
-already reached. A `combinedSpace` builds **one** network over its members via
-`.gm_fused_spatlocs()`, written to the joint slot with children untouched. On two
+Building happens in `createNetwork(<gAny>, networkParam)`, which the spatial
+network wrappers map their arguments onto (adr/0015). A `combinedSpace` builds
+**one** network over its members via `.gm_fused_spatlocs()`, written to the
+joint slot with children untouched. On two
 overlapping sections that is 9984 edges, 635 of them cross-sample — the ones the
 class exists for.
 
 **Child-immutability is not fully restored, and that is deliberate.** The
 per-sample build path still writes into each child, because a `perSampleSpace`
 job genuinely produces N artifacts and there is no joint object for them to be.
-That write is internal to network creation rather than reachable through a setter
-(adr/0006), and the decomposition test says it is correct rather than temporary:
+That write goes through `setSpatialNetwork(sample =)`, the managed per-sample
+write (adr/0009, adr/0015), and the decomposition test says it is correct rather
+than temporary:
 per-sample content belongs on the children.
 
 An earlier call-replay machinery (`.csn_forward` / `.csn_on_child` /

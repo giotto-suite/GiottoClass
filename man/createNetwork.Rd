@@ -9,9 +9,8 @@
 \alias{createNetwork,matrix,missing-method}
 \alias{createNetwork,spatLocsObj,networkParam-method}
 \alias{createNetwork,dimObj,networkParam-method}
-\alias{createNetwork,gAny,NNNetworkParam-method}
-\alias{createNetwork,gAny,radiusNetworkParam-method}
-\alias{createNetwork,gAny,delaunayNetworkParam-method}
+\alias{createNetwork,exprObj,networkParam-method}
+\alias{createNetwork,gAny,networkParam-method}
 \title{Create a Network}
 \usage{
 createNetwork(x, param, ...)
@@ -42,28 +41,24 @@ createNetwork(x, param, ...)
 
 \S4method{createNetwork}{dimObj,networkParam}(x, param, dimensions_to_use = NULL, ...)
 
-\S4method{createNetwork}{gAny,NNNetworkParam}(
+\S4method{createNetwork}{exprObj,networkParam}(x, param, feats_to_use = NULL, ...)
+
+\S4method{createNetwork}{gAny,networkParam}(
   x,
   param,
   spat_unit = NULL,
   feat_type = NULL,
   key = NULL,
-  dimensions_to_use = seq_len(10L),
   space = NULL,
+  name = NULL,
+  dimensions_to_use = NULL,
+  keep_knn = FALSE,
+  output = c("gobject", "spatialNetworkObj", "nnNetObj", "igraph", "data.table"),
   dim_reduction_to_use = NULL,
   dim_reduction_name = NULL,
   spat_loc_name = NULL,
-  ...
-)
-
-\S4method{createNetwork}{gAny,radiusNetworkParam}(x, param, key = NULL, ...)
-
-\S4method{createNetwork}{gAny,delaunayNetworkParam}(
-  x,
-  param,
-  spat_unit = NULL,
-  key = NULL,
-  spat_loc_name = NULL,
+  expression_values = NULL,
+  verbose = NULL,
   ...
 )
 }
@@ -75,28 +70,48 @@ createNetwork(x, param, ...)
 
 \item{...}{additional arguments, for use in specific methods}
 
-\item{dimensions_to_use}{integer vector; columns of the \code{dimObj} matrix
-to keep when building the network. \code{NULL} (default) keeps all.}
+\item{verbose}{be verbose}
 
-\item{spat_unit}{spatial unit (\code{giotto} method)}
+\item{dimensions_to_use}{columns of the input to build from, by position
+or name, or \code{"all"}. \code{NULL} (default): the first 10 dimensions of a
+reduction, and every coordinate of spatial locations}
 
-\item{feat_type}{feature type (\code{giotto} method, NN networks)}
+\item{feats_to_use}{features to build from when the input is an
+expression matrix. \code{NULL} (default) uses all}
+
+\item{spat_unit}{spatial unit (object methods)}
+
+\item{feat_type}{feature type (object methods)}
 
 \item{key}{a \code{\link[=gkey]{gkey()}}, or its string form, naming the input to build the
-network from: a dimension reduction or a set of spatial locations.
-\code{NULL} (default) reads what the method always has: the \code{pca} reduction
-for kNN and sNN networks, and spatial locations \code{raw} for radius and
-Delaunay networks. The other params naming the input take precedence
-over the key's (see \code{\link[=gkey]{gkey()}}); what neither gives is the object's
-default}
+network from: a dimension reduction, a set of spatial locations or an
+expression matrix. A slot name alone (\code{"spatial_locs"},
+\code{"dimension_reduction"}) takes that slot's default. \code{NULL} (default)
+reads the \code{pca} reduction for kNN and sNN networks, and spatial
+locations \code{raw} for radius and Delaunay networks. The other params
+naming the input take precedence over the key's (see \code{\link[=gkey]{gkey()}}); what
+neither gives is the object's default}
 
-\item{space}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} picks the input's kind;
-name it with \code{key} or the params above instead. \code{space} means a
-coordinate frame everywhere else}
+\item{space}{name of a coordinate frame registered on the object, for a
+network over spatial locations (see \emph{Spatial networks}). \code{NULL}
+(default) is each sample's own frame}
 
-\item{dim_reduction_to_use, dim_reduction_name, spat_loc_name}{name the
-input: a dimension reduction's method and name, or a set of spatial
-locations. Keys, as in \code{\link[=gkey]{gkey()}}}
+\item{name}{name to store the network under. \code{NULL} (default):
+\verb{<method>_network} for a spatial network, prefixed by \code{space} when one is
+given, and \verb{<method>.<reduction>} for a network over a reduction}
+
+\item{keep_knn}{(sNN networks) with \code{output = "gobject"}, also write the
+kNN network the sNN was derived from, as \verb{kNN.<reduction>}, from the
+same search}
+
+\item{output}{\code{"gobject"} (default) writes the network into the object and
+returns the object. Otherwise the network is returned: as a
+\code{spatialNetworkObj} (spatial input) or \code{nnNetObj} (other input), an
+\code{igraph} or a \code{data.table}. This replaces the \code{output} the param
+carries, which applies when a matrix or subobject is given directly}
+
+\item{dim_reduction_to_use, dim_reduction_name, spat_loc_name, expression_values}{name the input: a dimension reduction's method and name, a set of
+spatial locations, or an expression matrix. Keys, as in \code{\link[=gkey]{gkey()}}}
 }
 \value{
 A network. Concrete type depends on the Param's \code{output} slot
@@ -111,12 +126,6 @@ the algorithm (kNN, sNN, Delaunay, ...). Part of the \verb{create<Noun>}
 object-construction family. Distinct from analysis-stage operations
 such as \code{\link[=processData]{processData()}}, \code{\link[=filterData]{filterData()}}, \code{\link[=reduceData]{reduceData()}}, and
 \code{\link[=analyzeData]{analyzeData()}}.
-}
-\details{
-\code{radiusNetworkParam} on a \code{giotto} reads spatial locations unless \code{key}
-says otherwise. A radius is a distance with units, and for a radius graph
-those units are almost always the tissue's -- "cells within 25 um". Reading
-a reduction by default would have silently measured \code{eps} in PCA units.
 }
 \section{Edge weights}{
 
@@ -152,5 +161,23 @@ neighbours.
 The \code{weight} name is kept for the distance weight so existing networks and
 calls keep their meaning; the column clustering weights by is named
 separately.
+}
+
+\section{Spatial networks}{
+
+A network over spatial locations measures distances, so it is built in one
+coordinate frame. On a \code{giotto} that is its own, or \code{space}. On a
+\code{giottoMulti} the space sets the size of the job (adr/0006): with a
+\code{combinedSpace} one network is built over its members in the shared
+frame, and written to the multi, so edges may cross samples; otherwise
+each sample's network is built in its own frame and written into that
+sample, and a returned result merges them, with no edge between samples.
+A network over a reduction or expression has no frame: on a multi it is
+built over the joint result, and \code{space} is refused.
+
+\code{radiusNetworkParam} reads spatial locations unless \code{key} says otherwise.
+A radius is a distance with units, and for a radius graph those units are
+almost always the tissue's -- "cells within 25 um". Reading a reduction by
+default would have silently measured \code{eps} in PCA units.
 }
 

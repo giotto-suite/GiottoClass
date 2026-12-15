@@ -352,9 +352,9 @@ describe("Network Creation Functions", {
                 expect_error(
                     createNearestNetwork(g,
                         dim_reduction_to_use = "nonexistent",
-                        return_gobject = FALSE
+                        output = "igraph"
                     ),
-                    "not found"
+                    "nothing matches"
                 )
             })
 
@@ -727,35 +727,26 @@ describe("Network Creation Functions", {
                 spat_unit = "cell", feat_type = "rna"
             ))
 
-            # a dedicated method exists rather than inheriting the NN one
-            expect_identical(
-                selectMethod("createNetwork", c("giotto", "radiusNetworkParam"))@defined[[2L]],
-                "radiusNetworkParam"
-            )
-
-            spatial <- createNetwork(g,
-                radiusNetworkParam(eps = 60, output = "data.table")
-            )
+            spatial <- createNetwork(g, radiusNetworkParam(eps = 60),
+                output = "data.table")
             # every edge is within eps of the *spatial* coordinates
             expect_lte(max(spatial$distance), 60)
             ref <- as.matrix(stats::dist(as.matrix(locs[, .(sdimx, sdimy)])))
             expect_equal(nrow(spatial), sum(ref > 0 & ref <= 60) / 2L)
 
             # the PCA-space behaviour is still reachable, but only on request
-            expr <- createNetwork(g,
-                radiusNetworkParam(eps = 3, output = "data.table"),
-                key = gkey(slot = "dimension_reduction", name = "pca")
-            )
+            expr <- createNetwork(g, radiusNetworkParam(eps = 3),
+                key = gkey(slot = "dimension_reduction", name = "pca"),
+                output = "data.table")
             ref_pca <- as.matrix(stats::dist(emb))
             expect_equal(nrow(expr), sum(ref_pca > 0 & ref_pca <= 3) / 2L)
-            # the deprecated `space` picks the same input
-            expect_identical(createNetwork(g,
-                radiusNetworkParam(eps = 3, output = "data.table"),
-                space = "expression"), expr)
-            # the call's selector wins over a key
-            expect_identical(createNetwork(g,
-                radiusNetworkParam(eps = 3, output = "data.table"),
-                key = "@spatial_locs//raw/", space = "expression"), expr)
+            # `space` is a coordinate frame; the old input selector points
+            # to `key`
+            expect_error(createNetwork(g, radiusNetworkParam(eps = 3),
+                space = "expression"), "now `key`")
+            expect_error(createNetwork(g, radiusNetworkParam(eps = 3),
+                key = gkey(slot = "dimension_reduction", name = "pca"),
+                space = "expression"), "only a network over spatial")
         })
 
         it("createSpatialNetwork gives radiusNetworkParam a user path", {

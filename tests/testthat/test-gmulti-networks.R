@@ -296,10 +296,10 @@ test_that("a non-isometric frame actually changes the network", {
 # slot can hold an edge whose endpoints are in different samples.
 .netfix_joint <- function(mg, frame = "atlas") {
     sl <- .gm_fused_spatlocs(mg, space = NULL)
-    sn <- .spatial_network_from_locs(sl,
+    sn <- .net_spatial_obj(sl,
         param = kNNNetworkParam(k = 5, filter = TRUE, output = "igraph"),
-        method = "kNN", parameters = list(k = 5),
-        name = paste0(frame, "_kNN_network"), spat_unit = "cell")
+        name = paste0(frame, "_kNN_network"), parameters = list(k = 5),
+        dimensions_to_use = NULL, spat_unit = "cell", verbose = FALSE)
     setSpatialNetwork(mg, sn, spat_unit = "cell",
         name = paste0(frame, "_kNN_network"))
 }
@@ -446,18 +446,20 @@ test_that("the combined network actually has cross-sample edges", {
     expect_gt(cross, 0L)
 })
 
-test_that("a combinedSpace can return the network; per-sample cannot", {
+test_that("a network is returned whole, combined or merged per sample", {
     mg <- .netfix_atlas(.netfix_multi())
-    # one object, so the answer is unambiguous
-    expect_s4_class(
-        createSpatialNetwork(mg, method = "kNN", k = 8, space = "atlas",
-            return_gobject = FALSE),
-        "spatialNetworkObj")
-    # N objects, so there is no single one to hand back
-    expect_error(
-        createSpatialNetwork(mg, method = "kNN", k = 8,
-            return_gobject = FALSE),
-        "return_gobject = TRUE")
+    combined <- createSpatialNetwork(mg, method = "kNN", k = 8,
+        space = "atlas", output = "spatialNetworkObj")
+    expect_s4_class(combined, "spatialNetworkObj")
+    # per sample: each sample's network, merged, with no edge between them
+    merged <- createSpatialNetwork(mg, method = "kNN", k = 8,
+        output = "data.table")
+    expect_setequal(unique(sub("::.*", "", merged$from)), c("a", "b"))
+    expect_identical(sub("::.*", "", merged$from), sub("::.*", "", merged$to))
+    # the deprecated switch still maps onto output
+    rlang::local_options(lifecycle_verbosity = "quiet")
+    expect_s4_class(createSpatialNetwork(mg, method = "kNN", k = 8,
+        return_gobject = FALSE), "spatialNetworkObj")
 })
 
 test_that("a combinedSpace naming an absent sample is refused", {

@@ -684,134 +684,415 @@ setMethod("createNetwork", signature("dimObj", "networkParam"),
 )
 
 #' @rdname createNetwork
-#' @param spat_unit spatial unit (`giotto` method)
-#' @param feat_type feature type (`giotto` method, NN networks)
+#' @param feats_to_use features to build from when the input is an
+#'   expression matrix. `NULL` (default) uses all
+setMethod("createNetwork", signature("exprObj", "networkParam"),
+    function(x, param, feats_to_use = NULL, ...) {
+        m <- x[]
+        if (!is.null(feats_to_use)) {
+            m <- m[rownames(m) %in% feats_to_use, , drop = FALSE]
+        }
+        # cells are the nodes, so they are the rows
+        m <- t_flex(m)
+        createNetwork(m, param, node_ids = rownames(m), ...)
+    }
+)
+
+
+# createNetwork(gAny, networkParam) ####
+
+#' @rdname createNetwork
+#' @param spat_unit spatial unit (object methods)
+#' @param feat_type feature type (object methods)
 #' @param key a [gkey()], or its string form, naming the input to build the
-#'   network from: a dimension reduction or a set of spatial locations.
-#'   `NULL` (default) reads what the method always has: the `pca` reduction
-#'   for kNN and sNN networks, and spatial locations `raw` for radius and
-#'   Delaunay networks. The other params naming the input take precedence
-#'   over the key's (see [gkey()]); what neither gives is the object's
-#'   default
-#' @param dim_reduction_to_use,dim_reduction_name,spat_loc_name name the
-#'   input: a dimension reduction's method and name, or a set of spatial
-#'   locations. Keys, as in [gkey()]
-#' @param space `r lifecycle::badge("deprecated")` picks the input's kind;
-#'   name it with `key` or the params above instead. `space` means a
-#'   coordinate frame everywhere else
-setMethod("createNetwork", signature("gAny", "NNNetworkParam"),
-    function(x, param,
-            spat_unit = NULL, feat_type = NULL, key = NULL,
-            dimensions_to_use = seq_len(10L),
-            space = NULL, dim_reduction_to_use = NULL,
-            dim_reduction_name = NULL, spat_loc_name = NULL, ...) {
+#'   network from: a dimension reduction, a set of spatial locations or an
+#'   expression matrix. A slot name alone (`"spatial_locs"`,
+#'   `"dimension_reduction"`) takes that slot's default. `NULL` (default)
+#'   reads the `pca` reduction for kNN and sNN networks, and spatial
+#'   locations `raw` for radius and Delaunay networks. The other params
+#'   naming the input take precedence over the key's (see [gkey()]); what
+#'   neither gives is the object's default
+#' @param dim_reduction_to_use,dim_reduction_name,spat_loc_name,expression_values
+#'   name the input: a dimension reduction's method and name, a set of
+#'   spatial locations, or an expression matrix. Keys, as in [gkey()]
+#' @param space name of a coordinate frame registered on the object, for a
+#'   network over spatial locations (see *Spatial networks*). `NULL`
+#'   (default) is each sample's own frame
+#' @param name name to store the network under. `NULL` (default):
+#'   `<method>_network` for a spatial network, prefixed by `space` when one is
+#'   given, and `<method>.<reduction>` for a network over a reduction
+#' @param dimensions_to_use columns of the input to build from, by position
+#'   or name, or `"all"`. `NULL` (default): the first 10 dimensions of a
+#'   reduction, and every coordinate of spatial locations
+#' @param keep_knn (sNN networks) with `output = "gobject"`, also write the
+#'   kNN network the sNN was derived from, as `kNN.<reduction>`, from the
+#'   same search
+#' @param output `"gobject"` (default) writes the network into the object and
+#'   returns the object. Otherwise the network is returned: as a
+#'   `spatialNetworkObj` (spatial input) or `nnNetObj` (other input), an
+#'   `igraph` or a `data.table`. This replaces the `output` the param
+#'   carries, which applies when a matrix or subobject is given directly
+#' @param verbose be verbose
+#' @section Spatial networks:
+#' A network over spatial locations measures distances, so it is built in one
+#' coordinate frame. On a `giotto` that is its own, or `space`. On a
+#' `giottoMulti` the space sets the size of the job (adr/0006): with a
+#' `combinedSpace` one network is built over its members in the shared
+#' frame, and written to the multi, so edges may cross samples; otherwise
+#' each sample's network is built in its own frame and written into that
+#' sample, and a returned result merges them, with no edge between samples.
+#' A network over a reduction or expression has no frame: on a multi it is
+#' built over the joint result, and `space` is refused.
+#'
+#' `radiusNetworkParam` reads spatial locations unless `key` says otherwise.
+#' A radius is a distance with units, and for a radius graph those units are
+#' almost always the tissue's -- "cells within 25 um". Reading a reduction by
+#' default would have silently measured `eps` in PCA units.
+setMethod("createNetwork", signature("gAny", "networkParam"),
+    function(x, param, spat_unit = NULL, feat_type = NULL, key = NULL,
+        space = NULL, name = NULL, dimensions_to_use = NULL,
+        keep_knn = FALSE,
+        output = c("gobject", "spatialNetworkObj", "nnNetObj", "igraph",
+            "data.table"),
+        dim_reduction_to_use = NULL, dim_reduction_name = NULL,
+        spat_loc_name = NULL, expression_values = NULL, verbose = NULL,
+        ...) {
+        output <- match.arg(output)
+        checkmate::assert_flag(keep_knn)
         default_ft <- set_default_feat_type(x, feat_type = feat_type,
             spat_unit = set_default_spat_unit(x, spat_unit = spat_unit))
         key <- .net_input_key(param, key, feat_type = default_ft,
-            space = space, dim_reduction_to_use = dim_reduction_to_use,
-            dim_reduction_name = dim_reduction_name,
-            spat_loc_name = spat_loc_name)
-        # what the caller gave beside the key refines it; defaults fill only
-        # what neither gives (getGiotto())
-        .net_refuse_multi_spatial(x, key, spat_loc_name)
-        input <- getGiotto(x, key = key, spat_unit = spat_unit,
-            feat_type = feat_type,
             dim_reduction_to_use = dim_reduction_to_use,
             dim_reduction_name = dim_reduction_name,
-            spat_loc_name = spat_loc_name)
-        if (inherits(input, "dimObj")) {
-            return(createNetwork(input, param,
-                dimensions_to_use = dimensions_to_use, ...))
+            spat_loc_name = spat_loc_name,
+            expression_values = expression_values)
+        # the network is wrapped in a subobject, which holds a graph
+        if (!identical(param$output, "parquet")) param$output <- "igraph"
+        given <- list(spat_unit = spat_unit, feat_type = feat_type,
+            dim_reduction_to_use = dim_reduction_to_use,
+            dim_reduction_name = dim_reduction_name,
+            spat_loc_name = spat_loc_name,
+            expression_values = expression_values)
+        given <- given[!vapply(given, is.null, logical(1L))]
+        if (identical(key@slot, "spatial_locs")) {
+            if (keep_knn) {
+                stop("[createNetwork] `keep_knn` applies to an sNN network ",
+                    "over a reduction or expression", call. = FALSE)
+            }
+            return(.net_spatial(x, param, key, given, space = space,
+                name = name, dimensions_to_use = dimensions_to_use,
+                output = output, verbose = verbose, ...))
         }
-        createNetwork(input, param, ...)
+        if (!is.null(space)) {
+            stop("[createNetwork] `space` is a coordinate frame, and only a ",
+                "network over spatial locations is built in one. Name the ",
+                "input with `key`", call. = FALSE)
+        }
+        .net_feature_space(x, param, key, given, name = name,
+            dimensions_to_use = dimensions_to_use, keep_knn = keep_knn,
+            output = output, verbose = verbose, ...)
     }
 )
 
-#' @rdname createNetwork
-#' @details
-#' `radiusNetworkParam` on a `giotto` reads spatial locations unless `key`
-#' says otherwise. A radius is a distance with units, and for a radius graph
-#' those units are almost always the tissue's -- "cells within 25 um". Reading
-#' a reduction by default would have silently measured `eps` in PCA units.
-setMethod("createNetwork", signature("gAny", "radiusNetworkParam"),
-    function(x, param, key = NULL, ...) {
-        # the input default is the spatial one, chosen in .net_input_key()
-        # from the param's class; the NN method does the rest
-        callNextMethod(x = x, param = param, key = key, ...)
-    }
-)
+# The columns to build from: `dims` by position or name, "all", or with
+# `NULL` the default for the input.
+.net_dims <- function(cols, dims, default) {
+    dims <- dims %||% default
+    if (identical(dims, "all")) return(cols)
+    if (is.character(dims)) return(intersect(cols, dims))
+    cols[dims[dims %in% seq_along(cols)]]
+}
 
-#' @rdname createNetwork
-setMethod("createNetwork", signature("gAny", "delaunayNetworkParam"),
-    function(x, param, spat_unit = NULL, key = NULL, spat_loc_name = NULL,
-            ...) {
-        key <- .net_input_key(param, key, spat_loc_name = spat_loc_name)
-        .net_refuse_multi_spatial(x, key, spat_loc_name)
-        sl <- getGiotto(x, key = key, spat_unit = spat_unit,
-            spat_loc_name = spat_loc_name)
-        createNetwork(sl, param, ...)
-    }
-)
+# A network's method label: what its param is, for @method, nn_type and the
+# default name.
+.net_label <- function(param) {
+    if (inherits(param, "sNNNetworkParam")) return("sNN")
+    if (inherits(param, "kNNNetworkParam")) return("kNN")
+    if (inherits(param, "radiusNetworkParam")) return("radius")
+    if (inherits(param, "delaunayNetworkParam")) return("Delaunay")
+    class(param)[[1L]]
+}
 
-# A giottoMulti's samples each have their own frame (adr/0014), so a network
-# over spatial locations is built per sample or in a declared combinedSpace,
-# which createSpatialNetwork() does and writes where it belongs (adr/0006). A
-# network over a joint reduction has no frame and is built here.
-.net_refuse_multi_spatial <- function(x, key, spat_loc_name = NULL) {
-    if (!inherits(x, "giottoMulti")) return(invisible())
-    if (!identical(key@slot, "spatial_locs") && is.null(spat_loc_name)) {
-        return(invisible())
+# What a spatial network records in @method: the backend that built it, in
+# the spelling the spatial network wrappers have always stored.
+.net_method_record <- function(param) {
+    if (inherits(param, "delaunayNetworkParam")) {
+        m <- param$method %||% "geometry"
+        return(if (identical(m, "geometry")) "delaunayn_geometry" else m)
     }
-    stop("[createNetwork] a spatial network on a giottoMulti is built per ",
-        "sample, or across samples in a combinedSpace: use ",
-        "createSpatialNetwork(), which takes `space =`", call. = FALSE)
+    if (inherits(param, "radiusNetworkParam")) return("radius")
+    param$engine %||% .net_label(param)
+}
+
+# What a spatial network records in @parameters: the param's settings that
+# are values, the coordinates used, and the frame. The frame is NA in a
+# sample's own coordinates (adr/0006).
+.net_param_record <- function(param, dimensions_to_use, sp) {
+    rec <- Filter(function(v) is.atomic(v) && length(v) <= 1L,
+        param@param)
+    rec$output <- NULL
+    rec$dimensions <- dimensions_to_use %||% "all"
+    rec$space <- if (is.null(sp)) NA_character_ else sp@name
+    rec
+}
+
+# A network in the form `output` asks for, from the subobject it was built
+# as.
+.net_output <- function(obj, output) {
+    switch(output,
+        gobject = obj,
+        spatialNetworkObj = ,
+        nnNetObj = {
+            if (!inherits(obj, output)) {
+                stop(sprintf(paste0("[createNetwork] this network is a %s; ",
+                    "`output = \"%s\"` does not fit its input"),
+                    class(obj)[[1L]], output), call. = FALSE)
+            }
+            obj
+        },
+        igraph = igraph::as.igraph(obj),
+        data.table = data.table::as.data.table(obj))
+}
+
+# One spatialNetworkObj from spatial locations, in their frame.
+.net_spatial_obj <- function(sl, param, name, parameters, dimensions_to_use,
+    spat_unit, verbose, ...) {
+    dt <- sl[]
+    cols <- .net_dims(intersect(c("sdimx", "sdimy", "sdimz"), names(dt)),
+        dimensions_to_use, default = "all")
+    g <- createNetwork(as.matrix(dt[, cols, with = FALSE]), param,
+        node_ids = dt$cell_ID, verbose = verbose, ...)
+    create_spat_net_obj(name = name, method = .net_method_record(param),
+        parameters = parameters, network = g, spat_unit = spat_unit,
+        provenance = prov(sl))
+}
+
+# A network over spatial locations. On a giottoMulti the space sizes the job
+# (adr/0006): a combinedSpace is one network in the shared frame, written to
+# the multi; otherwise one network per sample in its own frame, written into
+# that sample (adr/0009), and merged when returned (adr/0014).
+.net_spatial <- function(x, param, key, given, space, name,
+    dimensions_to_use, output, verbose, ...) {
+    if (identical(output, "nnNetObj")) {
+        stop("[createNetwork] a network over spatial locations is a ",
+            "spatialNetworkObj", call. = FALSE)
+    }
+    if (identical(space, "spatial") || identical(space, "expression")) {
+        if (!space %in% names(x@spaces)) {
+            stop("[createNetwork] `space` names a coordinate frame; ",
+                "\"expression\" / \"spatial\" chose the input, which is ",
+                "now `key`", call. = FALSE)
+        }
+    }
+    sp <- .resolve_space(x, space)
+    name <- name %||% paste0(
+        if (!is.null(sp)) paste0(sp@name, "_"), .net_label(param), "_network")
+    parameters <- .net_param_record(param, dimensions_to_use, sp)
+    loc_name <- given$spat_loc_name %||% key@name
+    su <- given$spat_unit %||% key@spat_unit %||%
+        if (inherits(x, "giottoMulti")) {
+            .gm_default_handle(x, "spat_unit")
+        } else {
+            set_default_spat_unit(x)
+        }
+    build <- function(sl, spat_unit) {
+        .net_spatial_obj(sl, param, name = name, parameters = parameters,
+            dimensions_to_use = dimensions_to_use, spat_unit = spat_unit,
+            verbose = verbose, ...)
+    }
+
+    if (!inherits(x, "giottoMulti")) {
+        sl <- getGiotto(x, key = key, spat_unit = su,
+            spat_loc_name = given$spat_loc_name, space = space)
+        sn <- build(sl, su)
+        if (output != "gobject") return(.net_output(sn, output))
+        return(setSpatialNetwork(x, sn, spat_unit = su, name = name,
+            verbose = verbose))
+    }
+
+    if (inherits(sp, "combinedSpace")) {
+        members <- names(sp)
+        if (length(members) == 0L) {
+            stop("[createNetwork] combinedSpace '", sp@name, "' names no ",
+                "samples, so there is nothing to build over. Record a ",
+                "transform onto it, or declare membership with a member ",
+                "step.", call. = FALSE)
+        }
+        unknown <- setdiff(members, names(x@objects))
+        if (length(unknown) > 0L) {
+            stop("[createNetwork] combinedSpace '", sp@name, "' names ",
+                "sample(s) absent from the object: ", toString(unknown),
+                call. = FALSE)
+        }
+        sl <- .gm_fused_spatlocs(x, sp, spat_unit = su, name = loc_name,
+            samples = members)
+        if (is.null(sl)) {
+            stop("[createNetwork] no spatial locations found for ",
+                "sample(s): ", toString(members), call. = FALSE)
+        }
+        sn <- build(sl, su)
+        if (output != "gobject") return(.net_output(sn, output))
+        return(setSpatialNetwork(x, sn, spat_unit = su, name = name,
+            verbose = verbose))
+    }
+
+    # Each sample's whole locations, as stored: a frozen subset narrows the
+    # multi's reads, not what a sample's own network is built over.
+    held <- .gm_holding_samples(x, "spatial_locs",
+        list(spat_unit = su, name = loc_name))
+    if (length(held) == 0L) {
+        stop("[createNetwork] no sample holds spatial locations for ",
+            "spat_unit '", su, "'", call. = FALSE)
+    }
+    names_of <- .gm_resolve_axis(x, "spat_unit", su)$map
+    nets <- list()
+    for (s in held) {
+        sl <- getSpatialLocations(x@objects[[s]], spat_unit = names_of[[s]],
+            name = loc_name, output = "spatLocsObj",
+            space = .gm_space_for_child(sp, s))
+        sn <- build(sl, names_of[[s]])
+        if (output == "gobject") {
+            x <- setSpatialNetwork(x, sn, spat_unit = names_of[[s]],
+                name = name, sample = s, verbose = verbose)
+        } else {
+            nets[[s]] <- remapCellIDs(sn, prefix = s)
+        }
+    }
+    if (output == "gobject") return(x)
+    .net_output(.gm_merge_networks(unname(nets), "spatialNetworkObj"), output)
+}
+
+# A network over a reduction or expression matrix: one basis, so one network
+# over every cell it holds, joint on a giottoMulti.
+.net_feature_space <- function(x, param, key, given, name, dimensions_to_use,
+    keep_knn, output, verbose, ...) {
+    if (identical(output, "spatialNetworkObj")) {
+        stop("[createNetwork] a network over a reduction or expression is ",
+            "an nnNetObj", call. = FALSE)
+    }
+    input <- do.call(getGiotto, c(list(x, key = key), given))
+    label <- .net_label(param)
+    dots <- list(...)
+    feats_to_use <- dots$feats_to_use
+    dots$feats_to_use <- NULL
+    if (inherits(input, "dimObj")) {
+        cols <- .net_dims(colnames(input[]), dimensions_to_use,
+            default = seq_len(10L))
+        dims <- match(cols, colnames(input[]))
+        coords <- input[][, dims, drop = FALSE]
+        source <- input@reduction_method
+        nn_input <- do.call(.nn_input_record, c(list(
+            dim_reduction_to_use = source, dim_reduction_name = objName(input),
+            dimensions_to_use = dims, n_obs = nrow(coords),
+            k = param$k %||% NA_integer_, engine = param$engine,
+            ef = param$ef), dots))
+    } else if (inherits(input, "exprObj")) {
+        m <- input[]
+        if (!is.null(feats_to_use)) {
+            m <- m[rownames(m) %in% feats_to_use, , drop = FALSE]
+        }
+        coords <- t_flex(m)
+        source <- objName(input)
+        nn_input <- do.call(.nn_input_record, c(list(
+            expression_values = source,
+            feats_to_use = if (!is.null(feats_to_use)) rownames(m),
+            n_obs = nrow(coords), k = param$k %||% NA_integer_,
+            engine = param$engine, ef = param$ef), dots))
+    } else {
+        stop("[createNetwork] a network is built from spatial locations, a ",
+            "dimension reduction or an expression matrix, not ",
+            class(input)[[1L]], call. = FALSE)
+    }
+    mk <- function(p, nn = NULL) {
+        do.call(createNetwork, c(list(coords, p, node_ids = rownames(coords),
+            verbose = verbose), if (!is.null(nn)) list(nn_network = nn),
+            dots))
+    }
+    wrap <- function(g, nm, type) {
+        create_nn_net_obj(name = nm, nn_type = type, network = g,
+            spat_unit = spatUnit(input), feat_type = featType(input),
+            provenance = prov(input), misc = list(nn_input = nn_input))
+    }
+    name <- name %||% paste0(label, ".", source)
+    # An sNN is a transform of a kNN, and the kNN is the expensive half: the
+    # search runs once and both networks are built from it, so an embedding
+    # and a partition built on them rest on one graph.
+    keep <- keep_knn && output == "gobject" &&
+        inherits(param, "sNNNetworkParam")
+    if (keep) {
+        knn <- do.call(.nn_search, c(list(coords, k = param$k,
+            engine = param$engine, ef = param$ef), dots))
+        # the kNN carries connectivity as the sNN does; jaccard only when it
+        # was asked for, not when it is the jaccard sNN's own weight
+        knn_param <- kNNNetworkParam(k = param$k, output = "igraph",
+            engine = param$engine, ef = param$ef,
+            include_connectivity = isTRUE(param$include_connectivity),
+            include_jaccard = isTRUE(param$include_jaccard) &&
+                !identical(param$method, "jaccard"))
+        nn <- wrap(mk(param, knn), name, label)
+    } else {
+        nn <- wrap(mk(param), name, label)
+    }
+    if (output != "gobject") return(.net_output(nn, output))
+    x <- setNearestNetwork(x, nn, spat_unit = spatUnit(nn),
+        feat_type = featType(nn), nn_type = label, name = name,
+        verbose = verbose)
+    if (keep) {
+        knn_name <- paste0("kNN.", source)
+        x <- setNearestNetwork(x, wrap(mk(knn_param, knn), knn_name, "kNN"),
+            spat_unit = spatUnit(nn), feat_type = featType(nn),
+            nn_type = "kNN", name = knn_name, verbose = verbose)
+    }
+    x
 }
 
 # The key an object-level createNetwork() refines with its name params
-# (adr/0013): `key`, unless the params or `space` name another slot, in
-# which case that slot's default; with no key, the default -- spatial
-# locations for radius and Delaunay networks, a reduction otherwise.
-.net_input_key <- function(param, key, feat_type = NULL, space = NULL,
+# (adr/0013): `key`, unless the params name another slot, in which case that
+# slot's default; with no key, the default -- spatial locations for radius
+# and Delaunay networks, a reduction otherwise.
+.net_input_key <- function(param, key, feat_type = NULL,
     dim_reduction_to_use = NULL, dim_reduction_name = NULL,
-    spat_loc_name = NULL) {
+    spat_loc_name = NULL, expression_values = NULL) {
     implied <- .key_fields(list(dim_reduction_to_use = dim_reduction_to_use,
         dim_reduction_name = dim_reduction_name,
-        spat_loc_name = spat_loc_name), "createNetwork")$slot
-    if (!is.null(space)) {
-        deprecate_soft("0.8.7", "createNetwork(space = )",
-            "createNetwork(key = )")
-        space <- match.arg(space, c("expression", "spatial"))
-        implied <- implied %||% if (space == "spatial") {
-            "spatial_locs"
-        } else {
-            "dimension_reduction"
-        }
-    }
+        spat_loc_name = spat_loc_name,
+        expression_values = expression_values), "createNetwork")$slot
     if (!is.null(key)) {
         key <- gkey(key)
         if (!is.null(key@slot) &&
             (is.null(implied) || identical(implied, key@slot))) {
-            return(key)
+            return(.net_slot_default(key, feat_type))
         }
     }
     spatial <- inherits(param, c("radiusNetworkParam",
         "delaunayNetworkParam"))
     slot <- implied %||%
         if (spatial) "spatial_locs" else "dimension_reduction"
-    default <- if (slot == "spatial_locs") {
-        gkey(slot = "spatial_locs", name = "raw")
-    } else {
-        method <- dim_reduction_to_use %||% "pca"
-        gkey(slot = "dimension_reduction", reduction = "cells",
-            reduction_method = method,
-            name = if (identical(feat_type, "rna") || is.null(feat_type)) {
-                method
-            } else {
-                paste0(feat_type, ".", method)
-            })
-    }
+    default <- .net_slot_default(gkey(slot = slot,
+        reduction_method = dim_reduction_to_use), feat_type)
     if (!is.null(key) && is.null(key@slot)) .key_or_default(key, default)
     else default
+}
+
+# A key filled with its slot's default input where it names no item; what
+# the key gives takes precedence.
+.net_slot_default <- function(key, feat_type) {
+    default <- switch(key@slot,
+        spatial_locs = gkey(slot = "spatial_locs", name = "raw"),
+        dimension_reduction = {
+            method <- key@reduction_method %||% "pca"
+            gkey(slot = "dimension_reduction", reduction = "cells",
+                reduction_method = method,
+                name = if (identical(feat_type, "rna") ||
+                    is.null(feat_type)) {
+                    method
+                } else {
+                    paste0(feat_type, ".", method)
+                })
+        },
+        expression = gkey(slot = "expression", name = "normalized"),
+        return(key))
+    .key_over(default, .gkey_keys(key))
 }
 
 
@@ -1472,7 +1753,10 @@ edge_distances <- function(x, y, x_node_ids = NULL) {
 #' \[type\].\[dim_reduction_to_use\]
 #' @param feats_to_use if dim_reduction_to_use = NULL, which genes to use
 #' @param expression_values expression values to use
-#' @param return_gobject boolean: return giotto object (default = TRUE)
+#' @param return_gobject `r lifecycle::badge("deprecated")` use `output`
+#' @param output `"gobject"` (default) writes the network into the object and
+#'   returns the object; `"nnNetObj"`, `"igraph"` or `"data.table"` returns
+#'   the network instead
 #' @param k number of k neighbors to use
 #' @param minimum_shared minimum shared neighbors
 #' @param top_shared keep at ...
@@ -1574,7 +1858,8 @@ createNearestNetwork <- function(
         feats_to_use = NULL,
         expression_values = c("normalized", "scaled", "custom"),
         name = NULL,
-        return_gobject = TRUE,
+        return_gobject = deprecated(),
+        output = c("gobject", "nnNetObj", "igraph", "data.table"),
         k = 30,
         minimum_shared = 5,
         top_shared = 3,
@@ -1587,169 +1872,42 @@ createNearestNetwork <- function(
         keep_knn = TRUE,
         verbose = TRUE,
         ...) {
-    # NB: thin wrapper over createNetwork() + nnNetObj construction.
-    # Legacy expression-matrix path (dim_reduction_to_use = NULL) goes
-    # through the matrix method; PCA / dim-reduction path goes through
-    # the giotto/NN method.
-
+    # argument mapping over createNetwork(<gAny>), which builds and writes
     type <- match.arg(type, c("sNN", "kNN"))
     engine <- match.arg(engine)
     snn_method <- match.arg(snn_method)
+    output <- .wrapper_output(return_gobject, output, "createNearestNetwork",
+        choices = c("gobject", "nnNetObj", "igraph", "data.table"),
+        returned = "igraph")
 
-    spat_unit <- set_default_spat_unit(gobject, spat_unit = spat_unit)
-    feat_type <- set_default_feat_type(gobject,
-        spat_unit = spat_unit, feat_type = feat_type
-    )
-
-    # default dim_reduction_name
-    if (is.null(dim_reduction_name)) {
-        dim_reduction_name <- if (feat_type == "rna") {
-            dim_reduction_to_use
-        } else {
-            paste0(feat_type, ".", dim_reduction_to_use)
-        }
-    }
-
-    # build Param; output = "igraph" because nnNetObj wraps an igraph
-    # the kNN asked for, or the one kept beside an sNN
-    knn_param <- kNNNetworkParam(k = k, output = "igraph", engine = engine,
-        ef = ef, include_connectivity = include_connectivity,
-        include_jaccard = isTRUE(include_jaccard)
-    )
     param <- if (type == "kNN") {
-        knn_param
+        kNNNetworkParam(k = k, engine = engine, ef = ef,
+            include_connectivity = include_connectivity,
+            include_jaccard = isTRUE(include_jaccard))
     } else {
         sNNNetworkParam(k = k,
             minimum_shared = minimum_shared, top_shared = top_shared,
             method = snn_method, prune = snn_prune,
             include_connectivity = include_connectivity,
             include_jaccard = include_jaccard,
-            output = "igraph", engine = engine,
-            ef = ef
-        )
+            engine = engine, ef = ef)
     }
-
-    if (!is.null(dim_reduction_to_use)) {
-        # PCA / dim-reduction source
-        dim_obj <- getDimReduction(gobject,
-            spat_unit = spat_unit, feat_type = feat_type,
-            reduction = "cells", reduction_method = dim_reduction_to_use,
-            name = dim_reduction_name, output = "dimObj"
-        )
-        provenance <- prov(dim_obj)
-        dim_size <- dim(dim_obj[])
-        dims_used <- if (is.null(dimensions_to_use)) {
-            seq_len(dim_size[[2L]])
-        } else {
-            dimensions_to_use[dimensions_to_use %in% seq_len(dim_size[[2L]])]
-        }
-        nn_input <- .nn_input_record(
-            dim_reduction_to_use = dim_reduction_to_use,
-            dim_reduction_name = dim_reduction_name,
-            dimensions_to_use = dims_used,
-            n_obs = dim_size[[1L]], k = k, engine = engine, ef = ef, ...
-        )
-
-        # An sNN is a transform of a kNN, and the kNN is the expensive half.
-        # It used to be computed here, used once and dropped, which left
-        # nothing for anything else to share -- `runUMAP()` then had to
-        # repeat an identical search to embed the same neighbourhood. The
-        # search now runs once and both networks are built from it, so the
-        # embedding and the partition demonstrably rest on one graph rather
-        # than on two that happen to agree.
-        if (type == "sNN" && keep_knn) {
-            coords <- dim_obj[][, dims_used, drop = FALSE]
-            # `...` reaches the search here as it does on the other branch,
-            # so e.g. an hnsw `distance` means the same for kNN and sNN.
-            knn_obj <- .nn_search(coords, k = k, engine = engine, ef = ef,
-                ...)
-            nn_igraph <- createNetwork(coords, param,
-                node_ids = rownames(coords), nn_network = knn_obj,
-                verbose = verbose, ...
-            )
-            knn_igraph <- createNetwork(coords, knn_param,
-                node_ids = rownames(coords), nn_network = knn_obj,
-                verbose = verbose, ...
-            )
-        } else {
-            nn_igraph <- createNetwork(dim_obj, param,
-                dimensions_to_use = dims_used, verbose = verbose, ...
-            )
-        }
+    # a reduction, or with none the legacy expression input
+    key <- if (!is.null(dim_reduction_to_use)) {
+        gkey(slot = "dimension_reduction", reduction = "cells",
+            reduction_method = dim_reduction_to_use, name = dim_reduction_name)
     } else {
-        # legacy: build NN from raw expression matrix
-        expression_values <- match.arg(
-            expression_values,
-            unique(c("normalized", "scaled", "custom", expression_values))
-        )
-        expr_obj <- getExpression(gobject,
-            feat_type = feat_type, spat_unit = spat_unit,
-            values = expression_values, output = "exprObj"
-        )
-        provenance <- prov(expr_obj)
-        expr_mat <- expr_obj[]
-        if (!is.null(feats_to_use)) {
-            expr_mat <- expr_mat[rownames(expr_mat) %in% feats_to_use, ]
-        }
-        matrix_to_use <- t_flex(expr_mat) # cells as rows
-        nn_input <- .nn_input_record(
-            expression_values = expression_values,
-            feats_to_use = if (!is.null(feats_to_use)) rownames(expr_mat),
-            n_obs = nrow(matrix_to_use), k = k, engine = engine, ef = ef, ...
-        )
-        nn_igraph <- createNetwork(matrix_to_use, param,
-            node_ids = rownames(matrix_to_use), verbose = verbose, ...
-        )
+        expression_values <- match.arg(expression_values,
+            unique(c("normalized", "scaled", "custom", expression_values)))
+        gkey(slot = "expression", name = expression_values)
     }
-
-    if (is.null(name)) name <- paste0(type, ".", dim_reduction_to_use)
-
-    if (!return_gobject) {
-        return(nn_igraph)
-    }
-
-    # wrap and store
-    nnObj <- create_nn_net_obj(
-        name = name,
-        nn_type = type,
-        network = nn_igraph,
-        spat_unit = spat_unit,
-        feat_type = feat_type,
-        provenance = provenance,
-        misc = list(nn_input = nn_input)
-    )
-    nn_names <- names(gobject@nn_network[[spat_unit]][[type]])
-    if (name %in% nn_names) {
-        vmsg(.v = verbose, name, "has already been used, will be overwritten")
-    }
-    gobject <- setNearestNetwork(gobject,
-        x = nnObj,
-        spat_unit = spat_unit, feat_type = feat_type,
-        nn_type = type, name = name,
-        verbose = verbose
-    )
-
-    # The kNN the sNN was derived from, stored alongside it.
-    if (exists("knn_igraph", inherits = FALSE)) {
-        knn_name <- paste0("kNN.", dim_reduction_to_use)
-        gobject <- setNearestNetwork(gobject,
-            x = create_nn_net_obj(
-                name = knn_name,
-                nn_type = "kNN",
-                network = knn_igraph,
-                spat_unit = spat_unit,
-                feat_type = feat_type,
-                provenance = provenance,
-                misc = list(nn_input = nn_input)
-            ),
-            spat_unit = spat_unit, feat_type = feat_type,
-            nn_type = "kNN", name = knn_name,
-            verbose = verbose
-        )
-    }
-
-    gobject <- update_giotto_params(gobject, description = "_nn_network", toplevel = 1L)
-    gobject
+    res <- createNetwork(gobject, param, key = key, spat_unit = spat_unit,
+        feat_type = feat_type, name = name,
+        dimensions_to_use = dimensions_to_use %||% "all",
+        keep_knn = keep_knn && type == "sNN", feats_to_use = feats_to_use,
+        output = output, verbose = verbose, ...)
+    if (output != "gobject") return(res)
+    update_giotto_params(res, description = "_nn_network", toplevel = 1L)
 }
 
 # What `createNearestNetwork()` searched, stored on the network as

@@ -130,11 +130,11 @@ test_that("a verb's defaults never override a key; what the caller gives does", 
     p <- kNNNetworkParam(k = 3, output = "data.table")
     ids <- function(dt) unique(c(dt$from, dt$to))
     # the default spatial unit is not z0, and does not replace the key's
-    on_z0 <- createNetwork(gv, p,
+    on_z0 <- createNetwork(gv, p, output = "data.table",
         key = gkey(slot = "spatial_locs", spat_unit = "z0", name = "raw"))
     expect_setequal(ids(on_z0), spatIDs(gv, spat_unit = "z0"))
     # an argument the caller gives takes precedence
-    on_agg <- createNetwork(gv, p,
+    on_agg <- createNetwork(gv, p, output = "data.table",
         key = gkey(slot = "spatial_locs", spat_unit = "z0", name = "raw"),
         spat_unit = "aggregate")
     expect_setequal(ids(on_agg), spatIDs(gv, spat_unit = "aggregate"))
@@ -183,12 +183,12 @@ test_that("an svkey made before the backbone is rebuilt on use", {
 
 test_that("verbs take their name params as refinements of the key", {
     p <- kNNNetworkParam(k = 3, output = "data.table")
-    by_name <- createNetwork(g, p, dim_reduction_name = "custom_pca")
-    by_key <- createNetwork(g, p, key = gkey(slot = "dimension_reduction",
+    by_name <- createNetwork(g, p, output = "data.table", dim_reduction_name = "custom_pca")
+    by_key <- createNetwork(g, p, output = "data.table", key = gkey(slot = "dimension_reduction",
         reduction_method = "pca", name = "custom_pca"))
     expect_identical(by_name, by_key)
     # a key in another slot gives way to the name params' slot
-    expect_identical(createNetwork(g, p, key = "@spatial_locs//raw/",
+    expect_identical(createNetwork(g, p, output = "data.table", key = "@spatial_locs//raw/",
         dim_reduction_name = "custom_pca"), by_key)
 })
 
@@ -249,8 +249,8 @@ test_that("spatValues() reads what the key lookup finds", {
 test_that("a verb lays a slotless key over its default input", {
     p <- kNNNetworkParam(k = 3, output = "data.table")
     expect_identical(
-        createNetwork(g, p, key = gkey(name = "custom_pca")),
-        createNetwork(g, p, dim_reduction_name = "custom_pca"))
+        createNetwork(g, p, output = "data.table", key = gkey(name = "custom_pca")),
+        createNetwork(g, p, output = "data.table", dim_reduction_name = "custom_pca"))
 })
 
 test_that("spatValues() narrows a multi's spatial values by samples", {

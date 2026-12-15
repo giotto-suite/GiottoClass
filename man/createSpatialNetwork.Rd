@@ -24,8 +24,8 @@ createSpatialNetwork(
   maximum_distance_knn = NULL,
   radius = NULL,
   verbose = FALSE,
-  return_gobject = TRUE,
-  output = c("spatialNetworkObj", "data.table"),
+  return_gobject = deprecated(),
+  output = c("gobject", "spatialNetworkObj", "data.table"),
   space = NULL,
   ...
 )
@@ -87,16 +87,19 @@ connected. Required when \code{method = "radius"}.}
 
 \item{verbose}{be verbose}
 
-\item{return_gobject}{logical. return giotto object (default = TRUE)}
+\item{return_gobject}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} use \code{output}}
 
-\item{output}{character. Object type to return spatial network as when
-\code{return_gobject = FALSE}. (default: 'spatialNetworkObj')}
+\item{output}{\code{"gobject"} (default) writes the network into the object and
+returns the object; \code{"spatialNetworkObj"} or \code{"data.table"} returns the
+network instead. On a \code{giottoMulti}, per-sample networks are returned
+merged into one, with no edge between samples}
 
-\item{space}{(\code{giottoMulti} only) \code{character(1)}. Name of a coordinate
-frame recorded on the object, or \code{NULL} (default) for each sample's own
-native frame. The frame decides the job: every sample it covers gets a
-network built in that frame's coordinates, written into its own
-\verb{@spatial_network} slot — so this mutates the wrapped children.
+\item{space}{\code{character(1)}. Name of a coordinate frame registered on
+the object, or \code{NULL} (default) for each sample's own native frame. On a
+\code{giottoMulti} the frame decides the job: a \code{combinedSpace} builds one
+network across its members, stored on the multi; otherwise each sample
+gets a network built in its own frame, written into that sample. See
+\emph{Spatial networks} in \code{\link[=createNetwork]{createNetwork()}}.
 
 This is \strong{not} a sample selector. An artifact generator takes none,
 because once the rows are in a slot nothing downstream can tell which
