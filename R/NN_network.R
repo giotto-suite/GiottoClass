@@ -741,6 +741,7 @@ setMethod("createNetwork", signature("exprObj", "networkParam"),
 #' frame, and written to the multi, so edges may cross samples; otherwise
 #' each sample's network is built in its own frame and written into that
 #' sample, and a returned result merges them, with no edge between samples.
+#' Either way the network covers only the cells the multi's subset keeps.
 #' A network over a reduction or expression has no frame: on a multi it is
 #' built over the joint result, and `space` is refused.
 #'
@@ -870,7 +871,9 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
 # A network over spatial locations. On a giottoMulti the space sizes the job
 # (adr/0006): a combinedSpace is one network in the shared frame, written to
 # the multi; otherwise one network per sample in its own frame, written into
-# that sample (adr/0009), and merged when returned (adr/0014).
+# that sample (adr/0009), and merged when returned (adr/0014). Both read the
+# locations through the multi, so a network covers only the cells the frozen
+# subset keeps, as every result built on the multi does.
 .net_spatial <- function(x, param, key, given, space, name,
     dimensions_to_use, output, verbose, ...) {
     if (identical(output, "nnNetObj")) {
@@ -924,38 +927,31 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
                 "sample(s) absent from the object: ", toString(unknown),
                 call. = FALSE)
         }
-        sl <- .gm_fused_spatlocs(x, sp, spat_unit = su, name = loc_name,
-            samples = members)
-        if (is.null(sl)) {
-            stop("[createNetwork] no spatial locations found for ",
-                "sample(s): ", toString(members), call. = FALSE)
-        }
+        sl <- getSpatialLocations(x, spat_unit = su, name = loc_name,
+            space = space, output = "spatLocsObj")
         sn <- build(sl, su)
         if (output != "gobject") return(.net_output(sn, output))
         return(setSpatialNetwork(x, sn, spat_unit = su, name = name,
             verbose = verbose))
     }
 
-    # Each sample's whole locations, as stored: a frozen subset narrows the
-    # multi's reads, not what a sample's own network is built over.
-    held <- .gm_holding_samples(x, "spatial_locs",
-        list(spat_unit = su, name = loc_name))
-    if (length(held) == 0L) {
-        stop("[createNetwork] no sample holds spatial locations for ",
-            "spat_unit '", su, "'", call. = FALSE)
-    }
+    # Each sample's locations in its own frame, read through the multi
+    # (adr/0008), so the network is built over the cells the frozen subset
+    # keeps, as the multi's other results are. A sample the subset emptied,
+    # or that holds no locations, gets none. The network is still the
+    # sample's, written into it: `mg[[s]]`, being raw, may then hold a network
+    # over fewer cells than it has.
+    per <- getSpatialLocations(x, spat_unit = su, name = loc_name,
+        space = space, output = "spatLocsObj", per_sample = TRUE)
     names_of <- .gm_resolve_axis(x, "spat_unit", su)$map
     nets <- list()
-    for (s in held) {
-        sl <- getSpatialLocations(x@objects[[s]], spat_unit = names_of[[s]],
-            name = loc_name, output = "spatLocsObj",
-            space = .gm_space_for_child(sp, s))
-        sn <- build(sl, names_of[[s]])
+    for (s in names(per)) {
+        sn <- build(per[[s]], names_of[[s]])
         if (output == "gobject") {
             x <- setSpatialNetwork(x, sn, spat_unit = names_of[[s]],
                 name = name, sample = s, verbose = verbose)
         } else {
-            nets[[s]] <- remapCellIDs(sn, prefix = s)
+            nets[[s]] <- sn
         }
     }
     if (output == "gobject") return(x)

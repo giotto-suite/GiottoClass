@@ -35,9 +35,10 @@ Object-level verbs also disagreed on how to return. `processData` and
 - For spatial input the space sizes the job inside the method (adr/0006). On a
   `giotto` it is one network in the object's frame or `space`. On a multi a
   `combinedSpace` gives one network across its members, written to the multi.
-  Otherwise each sample's network is built in its own frame from the sample's
-  whole locations and written into the sample with
-  `setSpatialNetwork(sample =)`.
+  Otherwise each sample's network is built in its own frame and written into
+  the sample with `setSpatialNetwork(sample =)`. Both read the locations
+  through the multi, so a network covers only the cells the frozen subset
+  keeps, as the multi's other results do.
 - The method writes and returns the object by default. `output =` chooses:
   `"gobject"`, or the network as a `spatialNetworkObj` / `nnNetObj`, `igraph`
   or `data.table`. A returned multi network merges per-sample networks
@@ -56,6 +57,11 @@ Object-level verbs also disagreed on how to return. `processData` and
 - Building a spatial network on a multi no longer needs the wrapper, and its
   per-sample writes go through the managed sample write (adr/0009): the
   cell-set check, the mapping and the history.
+- A per-sample network built after a subset is stored in the sample but
+  covers only the surviving cells, so the raw child (`mg[[s]]`) may hold a
+  network over fewer cells than it has. Centroids are not narrowed this way:
+  they are the sample's own locations, written for all its cells, and are
+  usually built before any subset.
 - `setSpatialNetwork()` on a multi takes `sample =` for a sample's own
   network. Without it the write is to the multi, where a `combinedSpace`
   network lives.

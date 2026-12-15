@@ -36,7 +36,7 @@
   object by default; `output =` returns it instead, as a network object,
   `igraph` or `data.table`. Its `space =` is now a coordinate frame for spatial
   input, and on a `giottoMulti` it builds spatial networks per sample or
-  across a `combinedSpace` itself. `key = "spatial_locs"` or
+  across a `combinedSpace` itself, over the cells the multi's subset keeps. `key = "spatial_locs"` or
   `"dimension_reduction"` picks the input.
 - `createSpatialNetwork()`, `createSpatialKNNnetwork()`,
   `createSpatialDelaunayNetwork()` and `createNearestNetwork()` take `output =`

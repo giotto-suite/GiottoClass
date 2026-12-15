@@ -1872,6 +1872,39 @@ test_that("createNetwork builds on a multi's joint reduction, not its frames", {
         "only a network over spatial locations")
 })
 
+test_that("a multi's spatial networks cover only the cells the subset keeps", {
+    g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+    mg <- createGiottoMulti(list(a = g, b = g))
+    ids <- spatIDs(mg)
+    keep <- c(ids[startsWith(ids, "a::")][1:200], ids[startsWith(ids, "b::")][1:150])
+    ms <- suppressMessages(subset(mg, cells = keep))
+    # per sample: built over the survivors, as on the sample cut to them
+    ms2 <- createNetwork(ms, delaunayNetworkParam())
+    for (s in c("a", "b")) {
+        net <- getSpatialNetwork(ms2, name = "Delaunay_network", samples = s,
+            output = "networkDT")
+        local <- sub(paste0("^", s, "::"), "", keep[startsWith(keep,
+            paste0(s, "::"))])
+        want <- createNetwork(subsetGiotto(g, cell_ids = local,
+            verbose = FALSE), delaunayNetworkParam(), output = "data.table")
+        expect_true(all(c(net$from, net$to) %in% keep))
+        expect_identical(nrow(net), nrow(want), info = s)
+    }
+    # the raw child holds that network
+    stored <- getSpatialNetwork(ms2[["b"]], name = "Delaunay_network",
+        output = "networkDT")
+    expect_identical(length(unique(c(stored$from, stored$to))), 150L)
+    # a combinedSpace network obeys it too
+    giottoSpace(ms, "shared") <- combinedSpace(c("a", "b"))
+    joint <- createNetwork(ms, kNNNetworkParam(k = 5), key = "spatial_locs",
+        space = "shared", output = "data.table")
+    expect_true(all(c(joint$from, joint$to) %in% keep))
+    # a sample the subset emptied gets no network
+    only_a <- suppressMessages(subset(mg, cells = keep[startsWith(keep, "a::")]))
+    built <- createNetwork(only_a, delaunayNetworkParam(), output = "data.table")
+    expect_true(all(startsWith(built$from, "a::")))
+})
+
 test_that("createNetwork builds a multi's spatial networks per frame", {
     g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
     mg <- createGiottoMulti(list(a = g, b = g))

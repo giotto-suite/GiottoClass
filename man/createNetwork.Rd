@@ -172,6 +172,7 @@ coordinate frame. On a \code{giotto} that is its own, or \code{space}. On a
 frame, and written to the multi, so edges may cross samples; otherwise
 each sample's network is built in its own frame and written into that
 sample, and a returned result merges them, with no edge between samples.
+Either way the network covers only the cells the multi's subset keeps.
 A network over a reduction or expression has no frame: on a multi it is
 built over the joint result, and \code{space} is refused.
 
