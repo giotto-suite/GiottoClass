@@ -17,6 +17,7 @@ NULL
 #' Well-Known-Text or hexadecimal notation.
 #' @param include_values whether to include attributes information when geom
 #' is 'XY'
+#' @param bin_id giottoBinPoints: add the bin each row belongs to (`bin_ID`)
 #' @param \dots additional arguments to pass
 #' @family As coercion functions
 #' @returns data.table
@@ -34,6 +35,8 @@ NULL
 #' @param feat_count_column character. If provided, column in overlaps info
 #' that contains count information to take into account when generating matrix.
 #' This is important when point detections represent more than one count.
+#' When `NULL`, a `count` column is used if present; `FALSE` counts rows.
+#' @param verbose be verbose
 #' @param \dots additional params to pass (none implemented)
 #' @examples
 #' sl <- GiottoData::loadSubObjectMini("spatLocsObj")
@@ -191,7 +194,10 @@ setMethod("as.matrix", signature("spatLocsObj"), function(x, id_rownames = TRUE,
 #' @rdname as.matrix
 #' @export
 setMethod("as.matrix", signature("overlapPointDT"),
-          function(x, feat_count_column = NULL, ...) {
+          function(x, feat_count_column = NULL, verbose = NULL, ...) {
+              feat_count_column <- .resolve_count_column(
+                  names(x@data), feat_count_column, verbose = verbose
+              )
               if (!is.null(feat_count_column)) {
                   feat_count <- x@data[[feat_count_column]]
               } else {
@@ -681,7 +687,7 @@ setMethod(
     specific_values = NULL,
     sort_geom = FALSE) {
     # DT vars
-    geom <- NULL
+    geom <- hole <- N <- poly_ID <- x <- y <- NULL
 
     checkmate::assert_data_table(dt)
     checkmate::assert_logical(include_values)
@@ -725,11 +731,50 @@ setMethod(
         }
     }
 
-    terra::vect(
+    # A ring needs 3 distinct vertices. Rings may be provided either closed or
+    # open, so discount a repeated final vertex. terra accepts fewer without
+    # complaint, but `makeValid()` downstream repairs them into lines and then
+    # discards them, so report them here while the poly_IDs are still in hand.
+    degen <- dt[hole == 0][
+        , .(N = .N - (x[1L] == x[.N] && y[1L] == y[.N])),
+        by = c("geom", "part")
+    ][N < 3L]
+    if (nrow(degen) > 0L) {
+        ids <- if ("poly_ID" %in% all_colnames) {
+            unique(dt[geom %in% degen$geom, poly_ID])
+        } else {
+            unique(degen$geom)
+        }
+        warning(wrap_txt(sprintf(
+            ".dt_to_spatvector_polygon:
+            %d polygon(s) have fewer than 3 vertices and cannot form a ring: %s",
+            length(ids), toString(utils::head(ids, 5L))
+        )), call. = FALSE)
+    }
+
+    sv <- terra::vect(
         x = geom_matrix,
         type = "polygons",
         atts = attr_values
     )
+
+    # terra discards the attribute table without warning when it does not
+    # align with the geometries it created, which silently yields polygons
+    # with no poly_ID
+    attrs_dropped <- !is.null(attr_values) &&
+        ncol(attr_values) > 0L &&
+        nrow(attr_values) > 0L &&
+        ncol(sv) == 0L
+    if (attrs_dropped) {
+        stop(wrap_txt(sprintf(
+            ".dt_to_spatvector_polygon:
+            %d attribute rows were provided for the %d geometries created.
+            Vertices of a polygon must be grouped together.",
+            nrow(attr_values), nrow(sv)
+        )), call. = FALSE)
+    }
+
+    sv
 }
 
 
@@ -769,4 +814,84 @@ setMethod(
     }
 
     return(spatVec)
+}
+
+
+# as.igraph ####
+
+#' @title Coerce to igraph
+#' @name as.igraph
+#' @description Coerce a network subobject to the `igraph` it holds. Since
+#' 0.6.0 the `@network` slot holds the graph directly, so this is an accessor
+#' rather than a construction. When the slot is backed, the contents are
+#' handed to `as.igraph()` again, which dispatches on whatever backend class
+#' is there -- {GiottoDisk} registers the method for its own store types.
+#' @param x `spatialNetworkObj` or `nnNetObj`
+#' @param \dots passed to the method for the slot contents when backed.
+#' Ignored when the slot already holds an `igraph`.
+#' @returns igraph
+#' @examples
+#' sn <- GiottoData::loadSubObjectMini("spatialNetworkObj")
+#' igraph::as.igraph(sn)
+#'
+#' nn <- GiottoData::loadSubObjectMini("nnNetObj")
+#' igraph::as.igraph(nn)
+NULL
+
+#' @rdname as.igraph
+#' @exportS3Method igraph::as.igraph
+as.igraph.spatialNetworkObj <- function(x, ...) {
+    .network_as_igraph(x@network, ...)
+}
+
+#' @rdname as.igraph
+#' @exportS3Method igraph::as.igraph
+as.igraph.nnNetObj <- function(x, ...) {
+    .network_as_igraph(x@network, ...)
+}
+
+
+# carrier readers ####
+
+# These take the *contents* of `@network`, not the subobject holding it, so
+# that `@unfiltered` -- a bare carrier -- reads through the same path.
+#
+# igraph is handled here because neither generic offers the coercion:
+# `igraph::as.igraph()` has no method for `igraph` itself, and
+# `data.table::as.data.table()` falls through to its default and fails to
+# coerce one. Naming igraph is naming this package's own invariant (adr/0004),
+# not a backend. Everything else re-dispatches, which is how a backed store is
+# reached without GiottoClass having to name a package it only Suggests.
+
+.network_as_igraph <- function(net, ...) {
+    if (inherits(net, "igraph")) {
+        return(net)
+    }
+    igraph::as.igraph(net, ...)
+}
+
+.network_as_dt <- function(net, ...) {
+    if (inherits(net, "igraph")) {
+        return(data.table::as.data.table(
+            igraph::as_data_frame(net, what = "edges")
+        ))
+    }
+    data.table::as.data.table(net, ...)
+}
+
+
+# as.data.table (network subobjects) ####
+
+#' @rdname as.data.table
+#' @method as.data.table spatialNetworkObj
+#' @export
+as.data.table.spatialNetworkObj <- function(x, ...) {
+    .network_as_dt(x@network, ...)
+}
+
+#' @rdname as.data.table
+#' @method as.data.table nnNetObj
+#' @export
+as.data.table.nnNetObj <- function(x, ...) {
+    .network_as_dt(x@network, ...)
 }

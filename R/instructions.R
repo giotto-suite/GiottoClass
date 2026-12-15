@@ -2,9 +2,10 @@
 
 
 #' @rdname giotto_instructions
-#' @param python_path path to python binary to use or directory one level
-#' up from the `env` directory (similar to output of
-#' `reticulate::miniconda_path()`)
+#' @param python_path path to a python executable, kept in the instructions.
+#' Python is not started here: Python tools run in worker R sessions with
+#' their own environments (`GiottoUtils::py_run()`); to use an own Python
+#' set `options(giotto.py_python =)`
 #' @param show_plot print plot to console, default = TRUE
 #' @param return_plot return plot as object, default = TRUE
 #' @param save_plot automatically save plot, dafault = FALSE
@@ -18,8 +19,7 @@
 #' @param plot_count (global option) start count for creating automatic unique
 #' plots
 #' @param fiji_path path to fiji executable
-#' @param no_python_warn turn off warning that no compatible python env has
-#' been detected
+#' @param no_python_warn not used: no python environment is looked for
 #' @export
 createGiottoInstructions <- function(python_path = getOption("giotto.py_path"),
     show_plot = NULL,
@@ -35,29 +35,10 @@ createGiottoInstructions <- function(python_path = getOption("giotto.py_path"),
     plot_count = 0,
     fiji_path = NULL,
     no_python_warn = FALSE) {
-    # python path to use
-    # try used here to allow instructions to be made in the absence of a
-    # compatible python env
-    python_path <- try(
-        if (is_docker) {
-            set_giotto_python_path(python_path = "/usr/bin/python3")
-            # fixed path in docker version
-        } else {
-            set_giotto_python_path(python_path = python_path)
-        },
-        silent = TRUE
-    )
-
-    if ((is.null(python_path) || inherits(python_path, "try-error")) &&
-        (!no_python_warn && !getOption("giotto.no_python_warn", FALSE))) {
-        warning(wrap_txt(
-            "Python is required for full Giotto functionality.
-            Turn off this message by setting option
-            \"giotto.no_python_warn\" = TRUE"),
-            call. = FALSE
-        )
-        options("giotto.has_conda" = FALSE)
-        options("giotto.no_python_warn" = TRUE)
+    # Python is not looked up or started here: Python tools run in worker
+    # R sessions (GiottoUtils::py_run()). A given python_path is only kept.
+    if (isTRUE(is_docker) && is.null(python_path)) {
+        python_path <- "/usr/bin/python3"
     }
 
     # print plot to console
@@ -79,7 +60,7 @@ createGiottoInstructions <- function(python_path = getOption("giotto.py_path"),
     if (is.null(save_dir)) {
         save_dir <- getwd()
     }
-    save_dir <- as.character(save_dir)
+    save_dir <- .abs_path(as.character(save_dir))
 
     # plot format
     if (is.null(plot_format)) {
@@ -173,111 +154,61 @@ create_giotto_instructions <- function(python_path = NULL,
 
 
 
-# deprecated ####
+# instructions internals ####
 
-# These functions have been made internal. They will stop being exported
-# in a future version of GiottoClass
+# Implementation for `instructions()` / `instructions<-()`. The accessors call
+# these directly so that internal access never routes through the deprecated
+# exports (and so never emits their deprecation warning).
 
-#' @title deprecated
-#' @name readGiottoInstructions
-#' @description Retrieves the instruction associated with the provided parameter
-#' @param giotto_instructions giotto object or result from
-#' createGiottoInstructions()
-#' @param param parameter to retrieve
-#' @param default default object to return if parameter to retrieve does not
-#' exist
-#' @returns specific parameter
-#' @examples
-#' readGiottoInstructions(
-#'     giotto_instructions = createGiottoInstructions(),
-#'     param = "show_plot"
-#' )
-#' @export
+# save_dir is resolved when it is set, not when a plot is saved, so a later
+# setwd() (knitr, workers) cannot move where plots land. It usually does not
+# exist yet, which rules out normalizePath(). URIs and NA pass through.
+.abs_path <- function(path) {
+    is_uri <- grepl("^[A-Za-z][A-Za-z0-9+.-]*://", path)
+    local <- !is.na(path) & !is_uri
+    p <- path.expand(path[local])
+    rel <- !grepl("^(/|[A-Za-z]:[/\\\\]|\\\\\\\\)", p)
+    p[rel] <- file.path(getwd(), p[rel])
+    path[local] <- p
+    path
+}
+
+
+# Mirrors the shape of `instructions()` itself: accepts either a `giotto`
+# object or a `giottoInstructions` list, and returns the whole set of
+# instructions when no `param` is named, one value when one is.
 #' @keywords internal
-readGiottoInstructions <- function(giotto_instructions,
+#' @noRd
+.instr_read <- function(giotto_instructions,
     param = NULL,
     default) {
-    deprecate_soft(
-        when = "0.3.5",
-        what = "readGiottoInstructions()",
-        with = "instructions()"
-    )
-
-    # get instructions if provided the giotto object
-    if (inherits(giotto_instructions, "giotto")) {
+    # get instructions if provided a giotto or giottoMulti
+    if (inherits(giotto_instructions, "gAny")) {
         giotto_instructions <- giotto_instructions@instructions
     }
 
-    # stop if parameter is not found
     if (is.null(param)) {
-        stop("\t readGiottoInstructions needs a parameter to work \t")
-    } else if (!param %in% names(giotto_instructions)) {
+        return(giotto_instructions)
+    }
+
+    # stop if parameter is not found
+    if (!param %in% names(giotto_instructions)) {
         if (!missing(default)) {
             return(default)
         }
         stop("\t parameter ", param, " is not in Giotto instructions \t")
-    } else {
-        specific_instruction <- giotto_instructions[[param]]
     }
-    return(specific_instruction)
+    giotto_instructions[[param]]
 }
 
 
-#' @title deprecated
-#' @name showGiottoInstructions
-#' @description Function to display all instructions from giotto object
-#' @param gobject giotto object
-#' @returns named vector with giotto instructions
-#' @examples
-#' g <- GiottoData::loadGiottoMini("visium")
-#'
-#' showGiottoInstructions(g)
-#' @export
 #' @keywords internal
-showGiottoInstructions <- function(gobject) {
-    deprecate_soft(
-        when = "0.3.5",
-        what = "showGiottoInstructions()",
-        with = "instructions()"
-    )
-
-    instrs <- gobject@instructions
-    return(instrs)
-}
-
-
-#' @title deprecated
-#' @name changeGiottoInstructions
-#' @description Function to change one or more instructions from giotto object.
-#' If more than one item is supplied to \code{params} and \code{new_values}, use
-#' a vector of values. Does not call \code{initialize} on the giotto object
-#' @param gobject giotto object
-#' @param params parameter(s) to change
-#' @param new_values new value(s) for parameter(s)
-#' @param return_gobject (boolean, default = TRUE) return giotto object
-#' @param init_gobject (boolean, default = TRUE) initialize gobject if returning
-#' @returns giotto object with one or more changed instructions
-#' @examples
-#' g <- GiottoData::loadGiottoMini("visium")
-#'
-#' changeGiottoInstructions(
-#'     gobject = g, params = "save_plot",
-#'     new_values = TRUE
-#' )
-#' @export
-#' @keywords internal
-changeGiottoInstructions <- function(gobject,
+#' @noRd
+.instr_change <- function(gobject,
     params = NULL,
     new_values = NULL,
     return_gobject = TRUE,
     init_gobject = TRUE) {
-    deprecate_soft(
-        when = "0.3.5",
-        what = "changeGiottoInstructions()",
-        with = "instructions()"
-    )
-
-
     instrs <- gobject@instructions
 
     if (is.null(params) | is.null(new_values)) {
@@ -304,6 +235,8 @@ changeGiottoInstructions <- function(gobject,
                 "units"
             )) {
             instrs[[x]] <- as.character(instrs[[x]])
+        } else if (names(instrs[x]) == "save_dir" && !is.null(instrs[[x]])) {
+            instrs[[x]] <- .abs_path(as.character(instrs[[x]]))
         } else {
             instrs[[x]] <- instrs[[x]]
         }
@@ -324,34 +257,11 @@ changeGiottoInstructions <- function(gobject,
 
 
 
-#' @title deprecated
-#' @name replaceGiottoInstructions
-#' @description Function to replace all instructions from giotto object. Does
-#' not call \code{initialize} on the giotto object
-#' @param gobject giotto object
-#' @param instructions new
-#' instructions (e.g. result from createGiottoInstructions)
-#' @param init_gobject (boolean, default = TRUE) initialize gobject when
-#' returning
-#' @returns giotto object with replaces instructions
-#' @examples
-#' g <- GiottoData::loadGiottoMini("visium")
-#'
-#' replaceGiottoInstructions(
-#'     gobject = g,
-#'     instructions = createGiottoInstructions()
-#' )
-#' @export
 #' @keywords internal
-replaceGiottoInstructions <- function(gobject,
+#' @noRd
+.instr_replace <- function(gobject,
     instructions = NULL,
     init_gobject = TRUE) {
-    deprecate_soft(
-        when = "0.3.5",
-        what = "replaceGiottoInstructions()",
-        with = "instructions()"
-    )
-
     instrs_needed <- names(create_giotto_instructions())
 
     # validate new instructions
@@ -361,10 +271,138 @@ replaceGiottoInstructions <- function(gobject,
             errWidth = TRUE
         ))
     } else {
+        if (!is.null(instructions$save_dir)) {
+            instructions$save_dir <- .abs_path(
+                as.character(instructions$save_dir)
+            )
+        }
         gobject@instructions <- instructions
         if (isTRUE(init_gobject)) gobject <- initialize(gobject)
         return(gobject)
     }
+}
+
+
+# deprecated ####
+
+# Thin aliases over the internals above, kept only so that direct callers get
+# a warning pointing at `instructions()` / `instructions<-()`. They stay
+# exported because downstream suite packages still call them; de-exporting is
+# a separate breaking change. Nothing inside GiottoClass calls these — the
+# accessors use the `.instr_*` internals, so the warning fires for user code
+# only and cannot accumulate across internal access.
+
+#' @title Read a giotto instruction
+#' @description Deprecated. Use [instructions()] instead.
+#' @param giotto_instructions giotto object or a `giottoInstructions` list
+#' @param param parameter to retrieve
+#' @param default value to return when `param` is absent. When missing, an
+#' absent `param` is an error.
+#' @returns the value of the requested instruction param
+#' @keywords internal
+#' @export
+readGiottoInstructions <- function(giotto_instructions,
+    param = NULL,
+    default) {
+    deprecate_soft(
+        when = "0.3.5",
+        what = "readGiottoInstructions()",
+        with = "instructions()"
+    )
+
+    # unlike `instructions()`, this one has always required a param
+    if (is.null(param)) {
+        stop("\t readGiottoInstructions needs a parameter to work \t")
+    }
+
+    if (missing(default)) {
+        .instr_read(giotto_instructions = giotto_instructions, param = param)
+    } else {
+        .instr_read(
+            giotto_instructions = giotto_instructions,
+            param = param,
+            default = default
+        )
+    }
+}
+
+
+#' @title Show giotto instructions
+#' @description Deprecated. Use [instructions()] instead.
+#' @param gobject giotto object
+#' @returns named list of giotto instructions
+#' @keywords internal
+#' @export
+showGiottoInstructions <- function(gobject) {
+    deprecate_soft(
+        when = "0.3.5",
+        what = "showGiottoInstructions()",
+        with = "instructions()"
+    )
+
+    .instr_read(gobject)
+}
+
+
+#' @title Change giotto instructions
+#' @description Deprecated. Use `instructions(gobject, param) <- value`
+#' instead.
+#' @param gobject giotto object
+#' @param params parameter(s) to change
+#' @param new_values new value(s) for `params`
+#' @param return_gobject logical. Return the giotto object (default `TRUE`)
+#' rather than the instructions list alone.
+#' @param init_gobject logical. Re-initialize the object when returning it
+#' (default `TRUE`)
+#' @returns giotto object with changed instructions, or the instructions
+#' list when `return_gobject = FALSE`
+#' @keywords internal
+#' @export
+changeGiottoInstructions <- function(gobject,
+    params = NULL,
+    new_values = NULL,
+    return_gobject = TRUE,
+    init_gobject = TRUE) {
+    deprecate_soft(
+        when = "0.3.5",
+        what = "changeGiottoInstructions()",
+        with = "`instructions<-`()"
+    )
+
+    .instr_change(
+        gobject = gobject,
+        params = params,
+        new_values = new_values,
+        return_gobject = return_gobject,
+        init_gobject = init_gobject
+    )
+}
+
+
+#' @title Replace giotto instructions
+#' @description Deprecated. Use `instructions(gobject) <- value` instead.
+#' @param gobject giotto object
+#' @param instructions named list of all instructions, as produced by
+#' [createGiottoInstructions()]
+#' @param init_gobject logical. Re-initialize the object before returning it
+#' (default `TRUE`)
+#' @returns giotto object with replaced instructions
+#' @keywords internal
+#' @export
+replaceGiottoInstructions <- function(gobject,
+    instructions = NULL,
+    init_gobject = TRUE) {
+    deprecate_soft(
+        when = "0.3.5",
+        what = "replaceGiottoInstructions()",
+        with = "`instructions<-`()"
+    )
+
+    .instr_replace(
+        gobject = gobject,
+        instructions = instructions,
+        init_gobject = init_gobject
+    )
 }
 
 

@@ -88,8 +88,8 @@ test_that("gobject is created from tx and polys", {
     rlang::local_options(lifecycle_verbosity = "quiet")
 
     expect_class(vizsubc, "giotto")
-    expect_identical(list_spatial_info_names(vizsubc), c("z0", "z1"))
-    expect_identical(list_feature_info_names(vizsubc), "rna")
+    expect_identical(.list_spatial_info_names(vizsubc), c("z0", "z1"))
+    expect_identical(.list_feature_info_names(vizsubc), "rna")
     expect_class(getFeatureInfo(vizsubc, return_giottoPoints = TRUE), "giottoPoints")
 })
 
@@ -106,8 +106,8 @@ vizsubc <- addSpatialCentroidLocations(
 test_that("gobject centroids can be calculated", {
     rlang::local_options(lifecycle_verbosity = "quiet")
 
-    expect_identical(list_spatial_locations_names(vizsubc, spat_unit = "z0"), c("raw"))
-    expect_identical(list_spatial_locations_names(vizsubc, spat_unit = "z1"), c("raw"))
+    expect_identical(.list_spatial_locations_names(vizsubc, spat_unit = "z0"), c("raw"))
+    expect_identical(.list_spatial_locations_names(vizsubc, spat_unit = "z1"), c("raw"))
     expect_class(getSpatialLocations(vizsubc, spat_unit = "z0"), "spatLocsObj")
     expect_class(getSpatialLocations(vizsubc, spat_unit = "z1"), "spatLocsObj")
 })
@@ -146,7 +146,7 @@ vizsubc <- addGiottoImage(
 
 test_that("images were added", {
     expect_identical(
-        list_images_names(vizsubc, "largeImage"),
+        .list_images_names(vizsubc, "largeImage"),
         c("dapi_z0", "dapi_z1", "polyT_z0", "polyT_z1")
     )
 })

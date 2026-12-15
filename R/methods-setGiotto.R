@@ -1,6 +1,8 @@
 #' @title Set giotto subobjects into giotto object
 #' @name setGiotto
-#' @param gobject giotto object
+#' @param gobject `giotto` or `giottoMulti` object. On a `giottoMulti`,
+#'   locations, polygons, points and images belong to one sample each; pass
+#'   `sample =` naming it
 #' @param x giottoSubobject to set
 #' @param verbose be verbose
 #' @param \dots additional params to pass to specific Giotto setter functions
@@ -20,7 +22,7 @@ NULL
 #' @rdname setGiotto
 #' @export
 setMethod(
-    "setGiotto", signature("giotto", "list"),
+    "setGiotto", signature("gAny", "list"),
     function(gobject, x, verbose = TRUE, ...) {
         # suspend init and checking until all items are added
         a <- list(...)
@@ -34,7 +36,7 @@ setMethod(
             options("giotto.check_valid" = cv_opt)
         }
 
-        on.exit(.reset_opts, add = TRUE)
+        on.exit(.reset_opts(), add = TRUE)
         options("giotto.init" = FALSE)
         options("giotto.check_valid" = FALSE)
 
@@ -51,7 +53,7 @@ setMethod(
 #' @rdname setGiotto
 #' @export
 setMethod(
-    "setGiotto", signature("giotto", "cellMetaObj"),
+    "setGiotto", signature("gAny", "cellMetaObj"),
     function(gobject, x, ...) {
         gobject <- setCellMetadata(gobject = gobject, x = x, ...)
         gobject
@@ -61,7 +63,7 @@ setMethod(
 #' @rdname setGiotto
 #' @export
 setMethod(
-    "setGiotto", signature("giotto", "featMetaObj"),
+    "setGiotto", signature("gAny", "featMetaObj"),
     function(gobject, x, ...) {
         gobject <- setFeatureMetadata(gobject = gobject, x = x, ...)
         gobject
@@ -71,7 +73,7 @@ setMethod(
 #' @rdname setGiotto
 #' @export
 setMethod(
-    "setGiotto", signature("giotto", "exprObj"),
+    "setGiotto", signature("gAny", "exprObj"),
     function(gobject, x, ...) {
         gobject <- setExpression(gobject = gobject, x = x, ...)
         gobject
@@ -81,7 +83,7 @@ setMethod(
 #' @rdname setGiotto
 #' @export
 setMethod(
-    "setGiotto", signature("giotto", "giottoPoints"),
+    "setGiotto", signature("gAny", "giottoPoints"),
     function(gobject, x, ...) {
         gobject <- setFeatureInfo(gobject = gobject, x = x, ...)
         gobject
@@ -91,7 +93,7 @@ setMethod(
 #' @rdname setGiotto
 #' @export
 setMethod(
-    "setGiotto", signature("giotto", "giottoPolygon"),
+    "setGiotto", signature("gAny", "giottoPolygon"),
     function(gobject, x, ...) {
         gobject <- setPolygonInfo(gobject = gobject, x = x, ...)
         gobject
@@ -101,7 +103,7 @@ setMethod(
 #' @rdname setGiotto
 #' @export
 setMethod(
-    "setGiotto", signature("giotto", "dimObj"),
+    "setGiotto", signature("gAny", "dimObj"),
     function(gobject, x, ...) {
         gobject <- setDimReduction(gobject = gobject, x = x, ...)
         gobject
@@ -111,7 +113,7 @@ setMethod(
 #' @rdname setGiotto
 #' @export
 setMethod(
-    "setGiotto", signature("giotto", "spatLocsObj"),
+    "setGiotto", signature("gAny", "spatLocsObj"),
     function(gobject, x, ...) {
         gobject <- setSpatialLocations(gobject = gobject, x = x, ...)
         gobject
@@ -121,7 +123,7 @@ setMethod(
 #' @rdname setGiotto
 #' @export
 setMethod(
-    "setGiotto", signature("giotto", "spatEnrObj"),
+    "setGiotto", signature("gAny", "spatEnrObj"),
     function(gobject, x, ...) {
         gobject <- setSpatialEnrichment(gobject = gobject, x = x, ...)
         gobject
@@ -131,7 +133,7 @@ setMethod(
 #' @rdname setGiotto
 #' @export
 setMethod(
-    "setGiotto", signature("giotto", "nnNetObj"),
+    "setGiotto", signature("gAny", "nnNetObj"),
     function(gobject, x, ...) {
         gobject <- setNearestNetwork(gobject = gobject, x = x, ...)
         gobject
@@ -141,7 +143,7 @@ setMethod(
 #' @rdname setGiotto
 #' @export
 setMethod(
-    "setGiotto", signature("giotto", "spatialNetworkObj"),
+    "setGiotto", signature("gAny", "spatialNetworkObj"),
     function(gobject, x, ...) {
         gobject <- setSpatialNetwork(gobject = gobject, x = x, ...)
         gobject
@@ -152,7 +154,7 @@ setMethod(
 #' @rdname setGiotto
 #' @export
 setMethod(
-    "setGiotto", signature("giotto", "giottoLargeImage"),
+    "setGiotto", signature("gAny", "giottoLargeImage"),
     function(gobject, x, ...) {
         gobject <- setGiottoImage(
             gobject = gobject,
@@ -167,7 +169,7 @@ setMethod(
 #' @rdname setGiotto
 #' @export
 setMethod(
-    "setGiotto", signature("giotto", "giottoImage"),
+    "setGiotto", signature("gAny", "giottoImage"),
     function(gobject, x, ...) {
         gobject <- setGiottoImage(
             gobject = gobject,
@@ -175,6 +177,44 @@ setMethod(
             name = x@name,
             ...
         )
+        gobject
+    }
+)
+
+# recipes ####
+
+# A recipe is keyed by name in `@view` / `@spaces`, so it can place itself
+# the way every other named subobject does. The name is not optional here:
+# `setGiotto()` has nowhere to put a recipe that does not say where it goes,
+# and inventing a key would put a frame somewhere nothing resolves against.
+# Use `giottoView(x, "<name>") <- ` to name and place in one step.
+.recipe_set_name <- function(x, what) {
+    nm <- objName(x)
+    if (length(nm) != 1L || is.na(nm) || !nzchar(nm)) {
+        stop("[setGiotto] this ", what, " has no name, so there is no slot ",
+            "to place it in. Name it with `objName(x) <- \"<name>\"`, or ",
+            "place it directly with `", what, "(gobject, \"<name>\") <- x`.",
+            call. = FALSE)
+    }
+    nm
+}
+
+#' @rdname setGiotto
+#' @export
+setMethod(
+    "setGiotto", signature("gAny", "giottoView"),
+    function(gobject, x, ...) {
+        giottoView(gobject, .recipe_set_name(x, "giottoView")) <- x
+        gobject
+    }
+)
+
+#' @rdname setGiotto
+#' @export
+setMethod(
+    "setGiotto", signature("gAny", "giottoSpace"),
+    function(gobject, x, ...) {
+        giottoSpace(gobject, .recipe_set_name(x, "giottoSpace")) <- x
         gobject
     }
 )

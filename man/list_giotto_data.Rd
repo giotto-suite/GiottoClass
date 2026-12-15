@@ -18,6 +18,9 @@ interest (e.g. "expression", "spatial_locs", etc.)}
 names and locations of data within giotto object slot
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Use \code{\link[=objManifest]{objManifest()}} with
+\code{output = "data.table"} instead, which lists every slot.
+
 list the available data within specified giotto object slot
 }
 \examples{

@@ -16,7 +16,11 @@ spatValues(
   poly_info = NULL,
   dim_reduction_to_use = NULL,
   dim_reduction_name = NULL,
+  slot = NULL,
   svkey = NULL,
+  view = NULL,
+  space = NULL,
+  samples = NULL,
   verbose = NULL,
   debug = FALSE
 )
@@ -27,9 +31,11 @@ svkey(
   feat_type = NULL,
   expression_values = NULL,
   spat_loc_name = NULL,
+  spat_enr_name = NULL,
   poly_info = NULL,
   dim_reduction_to_use = NULL,
   dim_reduction_name = NULL,
+  slot = NULL,
   verbose = NULL
 )
 }
@@ -60,8 +66,38 @@ reduction to use}
 \item{dim_reduction_name}{character. (optional) Name of dimension reduction
 to use}
 
-\item{svkey}{use a \code{svkey}. Other params will be ignored. This is just
-syntactic sugar for \code{svkey@get(gobject)}}
+\item{slot}{character. (optional) The \code{giotto} slot to search. Mainly
+\code{"cell_metadata"}: cell metadata has no name to pass, so this is the only
+way to scope the search to it. Use it when a metadata column could share a
+name with a feature, since an unscoped search checks expression first.
+The other slots are already scoped by passing their name param
+(\code{expression_values}, \code{spat_loc_name}, ...); \code{slot} also accepts
+\code{"expression"}, \code{"spatial_locs"}, \code{"spatial_enrichment"},
+\code{"dimension_reduction"} and \code{"spatial_info"} (polygon info), which scope to
+that slot while leaving its item at the default. A \code{slot} that contradicts
+a name param is an error.}
+
+\item{svkey}{a \code{svkey}, or a list of them. A list pulls each key and joins
+the results on \code{cell_ID} (see details). Params given beside a key take
+precedence over its own, so a key works as a template the call refines; a
+location in another slot than the key's replaces the key's location.
+\code{view}, \code{space} and \code{samples}, which a key does not carry, apply to every
+key.}
+
+\item{view}{character. (optional) Name of a view registered on the object.
+Only its surviving cells are returned. A call resolves the view once for all
+the values it reads.}
+
+\item{space}{character. (optional) Name of a space. Spatial location values
+are returned in its frame; other values are not coordinates and are
+unchanged.}
+
+\item{samples}{character. (giottoMulti only) optional vector of sample
+names to narrow the joint output to. Joint slots (\verb{@expression},
+\verb{@cell_metadata}) honor this directly; per-child-only slots (spatial
+locations, polygon info) remain inaccessible from \code{spatValues(mg, ...)}
+regardless — use the joint-level slots as the ground truth and avoid
+reaching into \code{mg[[sample]]} for per-child content.}
 
 \item{verbose}{verbosity}
 
@@ -91,8 +127,18 @@ spatValues searches through the set of available information within the
 \item{polygon info}
 }
 If a specific name for one of the types of information is provided via a
-param such as \code{expression_values}, \code{spat_enr_name}, etc, then
-the search will only be performed on that type of data.\cr\cr
+param such as \code{expression_values}, \code{spat_enr_name}, etc, or a \code{slot} is
+given, then the search will only be performed on that type of data.\cr\cr
+\strong{[svkey lists]}\cr
+Each key carries its own location through its params, so a list can pull
+the same name from different slots, or from different items in one slot
+(e.g. \code{raw} and \code{normalized} expression), in one call. Results are joined
+on \code{cell_ID} as a full join: a cell missing from one key gets \code{NA} there.
+All keys must resolve to the same \code{spat_unit}, since cell IDs are not
+shared across units. When a value name comes back from more than one key,
+those columns are prefixed with the key's list name, or, for an unnamed
+list, with what locates the key (its \code{expression_values}, \code{slot}, etc.).
+If that still does not tell them apart, name the list.\cr\cr
 \strong{[debug]}\cr
 This function uses Giotto's accessor functions which can usually throw errors
 whenever a specific set of data or the features within that set do not
@@ -126,5 +172,8 @@ spatValues(g, spat_unit = "aggregate", feats = c("agg_n", "valid"))
 
 # cell meta
 spatValues(g, spat_unit = "aggregate", feats = c("nr_feats"))
+spatValues(g, spat_unit = "aggregate", feats = "leiden_clus",
+    slot = "cell_metadata"
+)
 
 }

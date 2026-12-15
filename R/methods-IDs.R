@@ -129,12 +129,31 @@ setMethod(
         as.character(x[]$cell_ID)
     }
 )
+# `@network` holds an igraph (canonical since 0.6.0, adr/0004) or a GiottoDisk
+# dataStore on a backed project. The two container methods below forward to
+# whichever it is instead of testing for it, so adding a carrier means
+# registering a method on it -- GiottoClass never enumerates them. GiottoDisk
+# registers spatIDs(parquetEdgeStore).
+#
+# Carrier methods answer *node* identity. That they are reached through
+# spatIDs() rather than a node-specific generic is only correct while every
+# network in the suite is over cells; the first feature-keyed network wants
+# featIDs() on the container, and the carrier answers both.
+
+#' @rdname spatIDs-generic
+#' @export
+setMethod(
+    "spatIDs", signature(x = "igraph"),
+    function(x, ...) {
+        as.character(unique(names(igraph::V(x))))
+    }
+)
 #' @rdname spatIDs-generic
 #' @export
 setMethod(
     "spatIDs", signature(x = c("spatialNetworkObj")),
     function(x, ...) {
-        as.character(unique(c(x[]$from, x[]$to)))
+        spatIDs(x@network, ...)
     }
 )
 #' @rdname spatIDs-generic
@@ -153,16 +172,22 @@ setMethod(
 setMethod(
     "spatIDs", signature(x = "giottoPolygon"),
     function(x, use_cache = TRUE, uniques = TRUE, ...) {
+        checkmate::assert_flag(uniques)
+        checkmate::assert_flag(use_cache)
         if (!all(is.na(x@unique_ID_cache)) &&
-            isTRUE(use_cache) &&
-            isTRUE(uniques)) {
+            use_cache &&
+            uniques) {
             return(as.character(x@unique_ID_cache))
         }
 
-        # getting as list first is more performant
-        out <- as.character(terra::as.list(x@spatVector)$poly_ID)
-        if (isTRUE(uniques)) out <- unique(out)
-        return(out)
+        if (inherits(x@spatVector, "SpatVector")) {
+            # getting as list first is more performant
+            out <- terra::as.list(x@spatVector)$poly_ID
+        } else {
+            out <- spatIDs(x@spatVector, uniques = uniques, ...)
+        }
+        if (uniques) out <- unique(out)
+        return(as.character(out))
     }
 )
 
@@ -224,7 +249,7 @@ setMethod(
 setMethod(
     "spatIDs", signature(x = "nnNetObj"),
     function(x, ...) {
-        as.character(unique(names(igraph::V(x@igraph))))
+        spatIDs(x@network, ...)
     }
 )
 
@@ -278,18 +303,25 @@ setMethod(
 setMethod(
     "featIDs", signature(x = "giottoPoints"),
     function(x, use_cache = TRUE, uniques = TRUE, ...) {
+        checkmate::assert_flag(uniques)
+        checkmate::assert_flag(use_cache)
         if (!all(is.na(x@unique_ID_cache)) &&
-            isTRUE(use_cache) &&
-            isTRUE(uniques)) {
+            use_cache &&
+            uniques) {
             return(as.character(x@unique_ID_cache))
         }
 
-        # getting as list is more performant than directly using `$`
-        out <- as.character(terra::as.list(x@spatVector)$feat_ID)
-        if (isTRUE(uniques)) out <- unique(out)
-        return(out)
+        if (inherits(x@spatVector, "SpatVector")) {
+            # getting as list is more performant than directly using `$`
+            out <- terra::as.list(x@spatVector)$feat_ID
+        } else {
+            out <- featIDs(x@spatVector, uniques = uniques, ...)
+        }
+        if (uniques) out <- unique(out)
+        return(as.character(out))
     }
 )
+
 #' @rdname spatIDs-generic
 #' @export
 setMethod(

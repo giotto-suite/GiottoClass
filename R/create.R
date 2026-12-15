@@ -75,7 +75,15 @@ NULL
 #' @param cores how many cores or threads to use to read data if paths are
 #' provided
 #' @param expression_matrix_class deprecated. See `?createExprObj` for details
-#' @param h5_file path to h5 file
+#' @param backend backend to use (optional). One of:
+#'
+#'   * `NULL` - (default) in memory object
+#'   * `filepath` - path at which to set up a project directory. Does not have
+#'     to already exist. Sets the backend manager as `gDirSource` by default.
+#'   * `gsource`-inheriting - A specific backend manager to use
+#'
+#'   `filepath` and `gsource` both require {GiottoDisk}.
+#' @param h5_file deprecated. Use `backend` instead
 #' @param verbose be verbose when building Giotto object
 #' @returns `giotto` object
 #' @section single step creation (conventional):
@@ -218,7 +226,8 @@ createGiottoObject <- function(expression,
     cores = determine_cores(),
     raw_exprs = NULL,
     expression_matrix_class = deprecated(),
-    h5_file = NULL,
+    backend = NULL,
+    h5_file = deprecated(),
     verbose = FALSE) {
     debug_msg <- FALSE # for reading debug help
     initialize_per_step <- FALSE
@@ -242,48 +251,35 @@ createGiottoObject <- function(expression,
         call. = FALSE)
     }
 
+    if (is_present(h5_file)) backend <- h5_file
+    if (!is_present(h5_file)) h5_file <- NULL
+    if (!is.null(backend)) {
+        package_check("GiottoDisk",
+            repository = "github:giotto-suite/GiottoDisk"
+        )
+        if (is.character(backend)) {
+            backend <- GiottoDisk::gDirSource(path = backend)
+        }
+    }
+
     # create minimum giotto
     gobject <- giotto(
         expression_feat = expression_feat,
         offset_file = offset_file,
         instructions = instructions,
         versions = .versions_info(),
-        h5_file = h5_file
+        source = backend
     )
 
 
     ## data.table vars
     cell_ID <- feat_ID <- NULL
 
-    # ## check if all optional packages are installed
-    # # TODO: update at the end
-    # # TODO: extract from suggest field of DESCRIPTION
-    # extra_packages <- c(
-    #     "scran", "MAST", "png", "tiff", "biomaRt",
-    #     "trendsceek", "multinet", "RTriangle", "FactoMineR"
-    # )
-    #
-    # pack_index <- extra_packages %in% rownames(installed.packages())
-    # extra_installed_packages <- extra_packages[pack_index]
-    # extra_not_installed_packages <- extra_packages[!pack_index]
-    #
-    # if (any(pack_index == FALSE) == TRUE) {
-    #     wrap_msg(
-    #         "Consider to install these (optional) packages to run all possible",
-    #         "Giotto commands for spatial analyses: ",
-    #         extra_not_installed_packages
-    #     )
-    #     wrap_msg(
-    #         "Giotto does not automatically install all these packages as they",
-    #         "are not absolutely required and this reduces the number of
-    #         dependencies"
-    #     )
-    # }
 
 
     ## if cores is not set, then set number of cores automatically, but with
     ## limit of 10
-    data.table::setDTthreads(threads = cores)
+    local_dt_threads(cores)
 
 
     ## spatial info ##
@@ -354,20 +350,6 @@ createGiottoObject <- function(expression,
             verbose = debug_msg
         )
         ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
-        ## evaluate if h5_file exists
-        if (!is.null(h5_file)) {
-            if (file.exists(h5_file)) {
-                wrap_msg("'", h5_file, "'",
-                    " file already exists and will be replaced",
-                    sep = ""
-                )
-                file.remove(h5_file)
-            } else {
-                wrap_msg("Initializing file ", "'", h5_file, "'", sep = "")
-            }
-        }
-
-        ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
         gobject <- setExpression(
             gobject = gobject,
             x = expression_data,
@@ -381,7 +363,7 @@ createGiottoObject <- function(expression,
 
 
         # Set up gobject cell_ID and feat_ID slots based on expression matrices
-        gobject <- init_cell_and_feat_IDs(gobject)
+        gobject <- .init_cell_and_feat_ids(gobject)
         # needed when initialize per step is FALSE
 
         if (verbose) message("--- finished expression data ---\n")
@@ -560,7 +542,7 @@ createGiottoObject <- function(expression,
                         )
                         # TODO Assign grid as the first spat_unit and feat_type.
                         # Assigment process will need to be improved later
-                        avail_spat_feats <- list_expression(gobject)
+                        avail_spat_feats <- .list_expression(gobject)
                         gobject <- setSpatialGrid(
                             gobject = gobject,
                             spat_unit = avail_spat_feats$spat_unit[[1]],
@@ -764,7 +746,7 @@ createGiottoObjectSubcellular <- function(
     ## if cores is not set, then set number of cores automatically,
     ## but with limit
     cores <- determine_cores(cores)
-    data.table::setDTthreads(threads = cores)
+    local_dt_threads(cores)
 
     if (!is.null(largeImages)) {
         deprecate_warn(
@@ -827,7 +809,7 @@ createGiottoObjectSubcellular <- function(
 
 
     if (verbose) message("3. Add centroid / spatial locations if available")
-    for (polygon_info in list_spatial_info_names(gobject)) {
+    for (polygon_info in .list_spatial_info_names(gobject)) {
         centroidsDT <- gobject@spatial_info[[polygon_info]]@spatVectorCentroids
         if (!is.null(centroidsDT)) {
             if (verbose) {
@@ -1303,7 +1285,10 @@ createGiottoObjectSubcellular <- function(
 #'
 #' Pre-constructed backed matrices (`HDF5Array`, `dbMatrix`, `tiledb_array`,
 #' `IterableMatrix`) may also be passed directly to `expression_data` and will
-#' be used as-is.
+#' be used as-is. If using {GiottoDisk}, expression values will be written to
+#' the configured backend format when set into the `giotto` object, so there
+#' is no need to construct a backed matrix upfront — pass a regular matrix and
+#' let the gsource vault handle persistence.
 #' @inheritParams data_access_params
 #' @param expression_data expression data. Accepts matrix-like data and
 #'   coercible `data.frame` formats (first column used as row names). A
@@ -1419,22 +1404,11 @@ createCellMetaObj <- function(metadata,
     )
 }
 
-
-#' @title create_cell_meta_obj
-#' @name create_cell_meta_obj
-#' @keywords internal
-#' @returns cell_meta_obj
-#'
-#' @export
 create_cell_meta_obj <- function(metaDT = NULL,
     col_desc = NA_character_,
     spat_unit = "cell",
     feat_type = "rna",
     provenance = NULL) {
-    deprecate_soft("3.3.0",
-        what = "create_cell_meta_obj()",
-        with = "createCellMetaObj()"
-    )
 
     if (is.null(col_desc)) col_desc <- NA_character_
 
@@ -1498,21 +1472,11 @@ createFeatMetaObj <- function(metadata,
     )
 }
 
-
-#' @title create_feat_meta_obj
-#' @name create_feat_meta_obj
-#' @keywords internal
-#' @returns feat_meta_obj
-#' @export
 create_feat_meta_obj <- function(metaDT = NULL,
     col_desc = NA_character_,
     spat_unit = "cell",
     feat_type = "rna",
     provenance = NULL) {
-    deprecate_soft("3.3.0",
-        what = "create_feat_meta_obj()",
-        with = "createFeatMetaObj()"
-    )
 
     if (is.null(col_desc)) col_desc <- NA_character_
 
@@ -1530,10 +1494,6 @@ create_feat_meta_obj <- function(metaDT = NULL,
         feat_type = feat_type
     ))
 }
-
-
-
-
 
 
 
@@ -1583,12 +1543,6 @@ createDimObj <- function(coordinates,
     )
 }
 
-
-#' @title create_dim_obj
-#' @name create_dim_obj
-#' @keywords internal
-#' @returns dim_obj
-#' @export
 create_dim_obj <- function(name = "test",
     reduction = "cells",
     reduction_method = NA_character_,
@@ -1598,10 +1552,6 @@ create_dim_obj <- function(name = "test",
     provenance = NULL,
     misc = NULL,
     my_rownames = NULL) {
-    deprecate_soft("3.3.0",
-        what = "create_dim_obj()",
-        with = "createDimObj()"
-    )
 
     if (is.null(reduction_method)) reduction_method <- NA_character_
 
@@ -1651,7 +1601,7 @@ create_dim_obj <- function(name = "test",
 #' x <- GiottoData::loadSubObjectMini("nnNetObj")
 #'
 #' createNearestNetObj(
-#'     network = slot(x, "igraph"), name = "sNN",
+#'     network = slot(x, "network"), name = "sNN",
 #'     nn_type = "sNN"
 #' )
 #' @export
@@ -1663,15 +1613,15 @@ createNearestNetObj <- function(name = "test",
     provenance = NULL,
     misc = NULL) {
     if (is.null(network)) {
-        igraph <- NULL
+        network <- NULL
     } else {
-        # convert igraph input to preferred format
-        igraph <- .evaluate_nearest_networks(network)
+        # convert input to canonical igraph form
+        network <- .evaluate_nearest_networks(network)
     }
 
     create_nn_net_obj(
         name = name,
-        igraph = igraph,
+        network = network,
         nn_type = nn_type,
         spat_unit = spat_unit,
         feat_type = feat_type,
@@ -1680,30 +1630,20 @@ createNearestNetObj <- function(name = "test",
     )
 }
 
-
-#' @title create_nn_net_obj
-#' @name create_nn_net_obj
-#' @keywords internal
-#' @returns nn_net_obj
-#' @export
 create_nn_net_obj <- function(name = "test",
     nn_type = NA_character_,
-    igraph = NULL,
+    network = NULL,
     spat_unit = "cell",
     feat_type = "rna",
     provenance = NULL,
     misc = NULL) {
-    deprecate_soft("3.3.0",
-        what = "create_nn_net_obj()",
-        with = "createNearestNetObj()"
-    )
 
     if (is.null(nn_type)) nn_type <- NA_character_
 
     new("nnNetObj",
         name = name,
         nn_type = nn_type,
-        igraph = igraph,
+        network = network,
         spat_unit = spat_unit,
         feat_type = feat_type,
         provenance = provenance,
@@ -1781,21 +1721,11 @@ createSpatLocsObj <- function(coordinates,
     )
 }
 
-
-#' @title create_spat_locs_obj
-#' @name create_spat_locs_obj
-#' @keywords internal
-#' @returns spat_locs_obj
-#' @export
 create_spat_locs_obj <- function(name = "test",
     coordinates = NULL,
     spat_unit = "cell",
     provenance = NULL,
     misc = NULL) {
-    deprecate_soft("3.3.0",
-        what = "create_spat_locs_obj()",
-        with = "createSpatLocsObj()"
-    )
 
     # DT vars
     cell_ID <- NULL
@@ -1835,10 +1765,11 @@ create_spat_locs_obj <- function(name = "test",
 
 #' @title Create S4 spatialNetworkObj
 #' @name createSpatNetObj
-#' @param network network data with connections, distances, and weightings
+#' @param network network as `igraph` (canonical) or `data.frame` with
+#'   `from`/`to` columns. Data.frame input is coerced to `data.table`.
 #' @param name name of spatialNetworkObj
-#' @param networkDT_before_filter (optional) unfiltered data.table  of
-#' network connections, distances, and weightings
+#' @param unfiltered (optional) unfiltered network — same accepted forms as
+#'   `network`. Stored for inspection.
 #' @param spat_unit spatial unit tag
 #' @param method method used to generate spatial network
 #' @param parameters (optional) additional method-specific parameters used
@@ -1852,11 +1783,11 @@ create_spat_locs_obj <- function(name = "test",
 #' @examples
 #' x <- GiottoData::loadSubObjectMini("spatialNetworkObj")
 #'
-#' createSpatNetObj(network = slot(x, "networkDT"), name = "Delaunay_network")
+#' createSpatNetObj(network = slot(x, "network"), name = "Delaunay_network")
 #' @export
 createSpatNetObj <- function(network,
     name = "test",
-    networkDT_before_filter = NULL,
+    unfiltered = NULL,
     method = NULL,
     spat_unit = "cell",
     provenance = NULL,
@@ -1865,15 +1796,18 @@ createSpatNetObj <- function(network,
     cellShapeObj = NULL,
     crossSectionObjects = NULL,
     misc = NULL) {
-    networkDT <- .evaluate_spatial_network(network)
+    network <- .evaluate_spatial_network(network)
+    if (!is.null(unfiltered)) {
+        unfiltered <- .evaluate_spatial_network(unfiltered)
+    }
 
     create_spat_net_obj(
         name = name,
         method = method,
         parameters = parameters,
         outputObj = outputObj,
-        networkDT = networkDT,
-        networkDT_before_filter = networkDT_before_filter,
+        network = network,
+        unfiltered = unfiltered,
         cellShapeObj = cellShapeObj,
         crossSectionObjects = crossSectionObjects,
         spat_unit = spat_unit,
@@ -1882,27 +1816,17 @@ createSpatNetObj <- function(network,
     )
 }
 
-
-#' @title create_spat_net_obj
-#' @name create_spat_net_obj
-#' @keywords internal
-#' @returns spat_net_obj
-#' @export
 create_spat_net_obj <- function(name = "test",
     method = NA_character_,
     parameters = NULL,
     outputObj = NULL,
-    networkDT = NULL,
-    networkDT_before_filter = NULL,
+    network = NULL,
+    unfiltered = NULL,
     cellShapeObj = NULL,
     crossSectionObjects = NULL,
     spat_unit = "cell",
     provenance = NULL,
     misc = NULL) {
-    deprecate_soft("3.3.0",
-        what = "create_spat_net_obj()",
-        with = "createSpatNetObj()"
-    )
 
     if (is.null(method)) method <- NA_character_
 
@@ -1911,8 +1835,8 @@ create_spat_net_obj <- function(name = "test",
         method = method,
         parameters = parameters,
         outputObj = outputObj,
-        networkDT = networkDT,
-        networkDT_before_filter = networkDT_before_filter,
+        network = network,
+        unfiltered = unfiltered,
         cellShapeObj = cellShapeObj,
         crossSectionObjects = crossSectionObjects,
         spat_unit = spat_unit,
@@ -1970,12 +1894,6 @@ createSpatEnrObj <- function(enrichment_data,
     )
 }
 
-
-#' @title create_spat_enr_obj
-#' @name create_spat_enr_obj
-#' @keywords internal
-#' @returns spat_enr_obj
-#' @export
 create_spat_enr_obj <- function(name = "test",
     method = NA_character_,
     enrichDT = NULL,
@@ -1983,10 +1901,6 @@ create_spat_enr_obj <- function(name = "test",
     feat_type = "rna",
     provenance = NULL,
     misc = NULL) {
-    deprecate_soft("3.3.0",
-        what = "create_spat_enr_obj()",
-        with = "createSpatEnrObj()"
-    )
 
     if (is.null(method)) method <- NA_character_
 
@@ -2050,11 +1964,6 @@ create_spat_grid_obj <- function(name = "test",
         misc = misc
     ))
 }
-
-
-
-
-
 
 
 #' @title Create feature network object
@@ -2318,9 +2227,12 @@ create_giotto_points_object <- function(feat_type = "rna",
 #' be the name of the spatial unit that they define. See [giotto_schema]
 #' @param calc_centroids logical. (default `FALSE`) calculate centroids for
 #' polygons
-#' @param make_valid logical. (default `FALSE`) Whether to run
-#' [terra::makeValid()] on the geometries. Setting this to `TRUE` may cause
-#' read-in polygon attribute information to become out of sync.
+#' @param make_valid logical. Whether to repair invalid geometries (such as
+#' self-intersecting outlines) with [terra::makeValid()]; valid ones are left
+#' as they are. Polygons that cannot be repaired into a polygon are dropped
+#' along with their attributes. Defaults to the `giotto.make_valid` option
+#' (`TRUE` when unset); `options(giotto.make_valid = FALSE)` turns it off for
+#' every reader.
 #' @param verbose be verbose
 #' @param \dots additional params to pass. For character method, params pass to
 #' SpatRaster or SpatVector methods, depending on whether x was a filepath to
@@ -2421,7 +2333,7 @@ setMethod(
     function(x,
         remove_background_polygon = TRUE,
         background_algo = "range",
-        make_valid = FALSE,
+        make_valid = getOption("giotto.make_valid", TRUE),
         verbose = TRUE,
         ...) {
         checkmate::assert_file_exists(x)
@@ -2474,8 +2386,15 @@ setMethod(
 #' @export
 setMethod(
     "createGiottoPolygon", signature("SpatVector"),
-    function(x, name = "cell", calc_centroids = FALSE, verbose = TRUE) {
-        res_list <- .evaluate_gpoly_spatvector(input_sv = x, verbose = verbose)
+    function(x,
+    name = "cell",
+    calc_centroids = FALSE,
+    make_valid = getOption("giotto.make_valid", TRUE),
+    verbose = TRUE) {
+        res_list <- .evaluate_gpoly_spatvector(input_sv = x,
+            make_valid = make_valid,
+            verbose = verbose
+        )
         spatvector <- res_list$spatvector
         unique_IDs <- res_list$unique_IDs
 
@@ -2552,7 +2471,7 @@ setMethod(
     skip_eval_dfr = FALSE,
     copy_dt = TRUE,
     verbose = TRUE,
-    make_valid = FALSE,
+    make_valid = getOption("giotto.make_valid", TRUE),
     ...) {
         createGiottoPolygonsFromDfr(
             segmdfr = x,
@@ -2562,6 +2481,7 @@ setMethod(
             skip_eval_dfr = skip_eval_dfr,
             copy_dt = copy_dt,
             verbose = verbose,
+            make_valid = make_valid,
             ...
         )
     }
@@ -2630,7 +2550,7 @@ createGiottoPolygonsFromMask <- function(
         remove_unvalid_polygons = TRUE,
         verbose = FALSE) {
     # data.table vars
-    x <- y <- geom <- part <- NULL
+    x <- y <- geom <- poly_idx <- NULL
 
     remove_unvalid_polygons <- as.logical(remove_unvalid_polygons)
 
@@ -2729,11 +2649,15 @@ createGiottoPolygonsFromMask <- function(
             # TODO ordering may be performed based on centroids xy instead of
             # converting the full polygon and then ordering on parts
             # May improve the speed
+            # `part` numbering restarts within each geom, so it is not unique
+            # when the mask holds more than one value. Index across the
+            # (geom, part) pairs instead so that each polygon gets its own ID.
+            spatVecDT[, poly_idx := .GRP, by = c("geom", "part")]
             if (is.null(poly_IDs)) {
-                spatVecDT[, part := naming_fun(ID_fmt, part)]
+                spatVecDT[, poly_idx := naming_fun(ID_fmt, poly_idx)]
             }
             g_polygon <- createGiottoPolygonsFromDfr(
-                segmdfr = spatVecDT[, .(x, y, part)]
+                segmdfr = spatVecDT[, .(x, y, poly_idx)]
             )
             if (!is.null(poly_IDs)) {
                 g_polygon@spatVector$poly_ID <- as.numeric(
@@ -2847,7 +2771,7 @@ createGiottoPolygonsFromDfr <- function(segmdfr,
     name = "cell",
     part_col = NULL,
     calc_centroids = FALSE,
-    make_valid = FALSE,
+    make_valid = getOption("giotto.make_valid", TRUE),
     verbose = TRUE,
     skip_eval_dfr = FALSE,
     copy_dt = TRUE) {
@@ -2896,7 +2820,7 @@ createGiottoPolygonsFromDfr <- function(segmdfr,
 createGiottoPolygonsFromGeoJSON <- function(GeoJSON,
     name = "cell",
     calc_centroids = FALSE,
-    make_valid = FALSE,
+    make_valid = getOption("giotto.make_valid", TRUE),
     remove_background_polygon = TRUE,
     background_algo = "range",
     verbose = TRUE) {

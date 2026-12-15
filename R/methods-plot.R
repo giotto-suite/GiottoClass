@@ -237,6 +237,12 @@ setMethod(
     function(x, point_size = 0, feats = NULL, raster = TRUE, 
         raster_size = 600, count = TRUE, sigma = NULL,
         ...) {
+        checkmate::assert_flag(raster)
+        checkmate::assert_flag(count)
+        checkmate::assert_numeric(sigma, len = 1L, null.ok = TRUE)
+        checkmate::assert_numeric(point_size, len = 1L)
+        checkmate::assert_integerish(raster_size)
+        checkmate::assert_character(feats, null.ok = TRUE)
         if (length(x@unique_ID_cache) == 0) {
             stop(wrap_txt("No geometries to plot"), call. = FALSE)
         }
@@ -305,10 +311,30 @@ setMethod(
 
 # * spatialNetworkObj ####
 
-#' @describeIn plot-generic Plot a spatialNetworkObj
+# A network holds edges between named vertices and no geometry of its own,
+# so it cannot draw itself -- the positions live in the spatial locations the
+# network was built over. Rather than guess at them, the one-argument method
+# says what is missing and the two-argument method takes it.
+
+#' @describeIn plot-generic Plot a spatialNetworkObj. Errors: a network has no
+#' coordinates of its own, so pass the matching `spatLocsObj` as `y`.
 #' @export
-setMethod("plot", signature(x = "spatialNetworkObj", y = "missing"), 
+setMethod("plot", signature(x = "spatialNetworkObj", y = "missing"),
         function(x, ...) {
+    stop("[plot] a spatialNetworkObj stores edges between named cells and no ",
+        "coordinates of its own, so it cannot be drawn alone. It requires the ",
+        "spatLocsObj it was built over, passed as `y`:\n",
+        "    plot(<spatialNetworkObj>, y = <spatLocsObj>)", call. = FALSE)
+})
+
+#' @describeIn plot-generic Plot a spatialNetworkObj against the
+#' `spatLocsObj` that supplies its coordinates. Edges with an endpoint absent
+#' from `y` are not drawn.
+#' @export
+setMethod("plot",
+        signature(x = "spatialNetworkObj", y = "spatLocsObj"),
+        function(x, y, ...) {
+    x <- .network_with_coords(x, y)
     l <- list(...)
     if (is.null(l$asp)) l$asp <- 1
     if (is.null(l$xlab)) l$xlab <- ""
@@ -333,8 +359,8 @@ setMethod("plot", signature(x = "spatialNetworkObj", y = "missing"),
         l$lty <- NULL
     }
     # find nodes
-    nodes <- unique(rbind(x[][, c("sdimx_begin", "sdimy_begin")],
-        x[][, c("sdimx_end", "sdimy_end")],
+    nodes <- unique(rbind(x[, c("sdimx_begin", "sdimy_begin")],
+        x[, c("sdimx_end", "sdimy_end")],
         use.names = FALSE
     ))
     if (nrow(nodes) > 10000L) {
@@ -343,8 +369,8 @@ setMethod("plot", signature(x = "spatialNetworkObj", y = "missing"),
     do.call(
         "plot", append(l, list(x = nodes$sdimx_begin, y = nodes$sdimy_begin)))
     graphics::segments(
-        x0 = x[]$sdimx_begin, y0 = x[]$sdimy_begin,
-        x1 = x[]$sdimx_end, y1 = x[]$sdimy_end,
+        x0 = x$sdimx_begin, y0 = x$sdimy_begin,
+        x1 = x$sdimx_end, y1 = x$sdimy_end,
         col = line_col, lty = line_type, lwd = line_width
     )
 })
@@ -600,7 +626,7 @@ setMethod("plot", signature(x = "affine2d", y = "missing"), function(x, ...) {
 
 .plot_giottoaffineimage <- function(x, maxcell = 5e5, ...) {
     pargs <- get_args_list(...)
-    gimg <- x@funs$realize_magick()
+    gimg <- .gaffine_realize(x)
     pargs$x <- gimg
     do.call(plot, args = pargs)
     # TODO things to be implemented for this pipeline:
@@ -641,7 +667,7 @@ setMethod("plot", signature(x = "affine2d", y = "missing"), function(x, ...) {
     a$data <- x[] # get data to plot
 
     # plot
-    if (isTRUE(raster)) {
+    if (raster) {
         a$size <- raster_size
         a$count <- count
         a$sigma <- sigma
@@ -737,7 +763,7 @@ setMethod("plot", signature(x = "affine2d", y = "missing"), function(x, ...) {
     r <- terra::rast(e, res = res) # create raster
     if (isTRUE(count)) rargs$fun <- "count"
     rargs$y <- r
-    rargs$x <- x[]
+    rargs$x <- x
     r <- do.call(terra::rasterize, args = rargs)
 
     # smoothing

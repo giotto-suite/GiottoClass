@@ -79,16 +79,6 @@ setMethod("ext", signature("giottoPoints"), function(x, ...) {
 
 #' @rdname ext
 #' @export
-setMethod("ext", signature("spatialNetworkObj"), function(x, ...) {
-    sdimx_begin <- sdimx_end <- sdimy_begin <- sdimy_end <- NULL # dt vars
-    terra::ext(c(
-        x[][, range(c(sdimx_begin, sdimx_end))],
-        x[][, range(c(sdimy_begin, sdimy_end))]
-    ))
-})
-
-#' @rdname ext
-#' @export
 setMethod("ext", signature("giottoLargeImage"), function(x, ...) {
     terra::ext(x@raster_object)
 })
@@ -146,15 +136,15 @@ setMethod("ext", signature("giotto"), function(x,
     )
 
     if (identical(spat_unit, ":all:")) {
-        has_poly <- length(list_spatial_info_names(x)) > 0
-        has_ctrs <- length(list_spatial_locations(x)$spat_unit) > 0
-        has_pnts <- length(list_feature_info(x)$feat_info) > 0
+        has_poly <- length(.list_spatial_info_names(x)) > 0
+        has_ctrs <- length(.list_spatial_locations(x)$spat_unit) > 0
+        has_pnts <- length(.list_feature_info(x)$feat_info) > 0
     } else {
-        has_poly <- spat_unit %in% list_spatial_info_names(x)
-        has_ctrs <- spat_unit %in% list_spatial_locations(x)$spat_unit
-        has_pnts <- feat_type %in% list_feature_info(x)$feat_info
+        has_poly <- spat_unit %in% .list_spatial_info_names(x)
+        has_ctrs <- spat_unit %in% .list_spatial_locations(x)$spat_unit
+        has_pnts <- feat_type %in% .list_feature_info(x)$feat_info
     }
-    has_imgs <- length(list_images_names(x)) > 0
+    has_imgs <- length(.list_images_names(x)) > 0
 
     if (sum(has_poly, has_ctrs, has_pnts) == 0) {
         vmsg(.v = verbose, "No spatial info in giotto object")

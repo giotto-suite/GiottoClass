@@ -19,6 +19,13 @@ createNearestNetwork(
   k = 30,
   minimum_shared = 5,
   top_shared = 3,
+  engine = c("dbscan", "hnsw"),
+  ef = 200,
+  snn_method = c("giotto", "jaccard"),
+  snn_prune = 1/15,
+  include_connectivity = FALSE,
+  include_jaccard = NULL,
+  keep_knn = TRUE,
   verbose = TRUE,
   ...
 )
@@ -52,6 +59,40 @@ createNearestNetwork(
 \item{minimum_shared}{minimum shared neighbors}
 
 \item{top_shared}{keep at ...}
+
+\item{engine}{character. kNN search backend. \code{"dbscan"} (default) is exact
+and single-threaded, and is the better choice on small data where it is
+also faster. \code{"hnsw"} uses an approximate HNSW index via \code{\link[=hnswKNN]{hnswKNN()}} --
+multithreaded and free of the kd-tree's degradation at PCA
+dimensionality, which is what makes it worth reaching for on large
+datasets. On 158,662 cells at \code{k = 30} it reproduced 99.995\% of the exact
+network's undirected edges in 11.8s against 79.9s. Requires
+\pkg{RcppHNSW}. An \code{"auto"} setting that picks by dataset size is planned.}
+
+\item{ef}{integer. \code{"hnsw"} only, ignored otherwise. Search beam width,
+default 200 -- the recall/speed dial. Higher values search more of the
+graph, moving the result closer to the exact \code{"dbscan"} answer at the cost
+of query time.}
+
+\item{snn_method, snn_prune}{for \code{type = "sNN"}, which pairs become
+edges: \code{"giotto"} (default) or \code{"jaccard"}, pruned below
+\code{snn_prune}. See \code{method} and \code{prune} in \code{\link[=sNNNetworkParam]{sNNNetworkParam()}}.}
+
+\item{include_connectivity}{logical. Add a \code{connectivity} column (UMAP's
+fuzzy neighbour graph) to the network and to the kNN kept with an sNN.
+See \emph{Edge weights} in \code{\link[=createNetwork]{createNetwork()}}.}
+
+\item{include_jaccard}{logical. Add a \code{jaccard} column (neighbour-set
+overlap). \code{NULL} (default): \code{TRUE} for \code{snn_method = "jaccard"},
+else \code{FALSE}. See \emph{Edge weights} in \code{\link[=createNetwork]{createNetwork()}}.}
+
+\item{keep_knn}{logical. For \code{type = "sNN"}, also store the kNN the sNN
+was built from, under \verb{kNN.<dim_reduction_to_use>}. Default \code{TRUE}. An
+sNN is a transform of a kNN and the kNN is the expensive half; keeping it
+costs one more edge table and lets anything else that needs the same
+neighbourhood -- \code{runUMAP()}, in particular -- use that graph instead of
+repeating an identical search. Only applies to the dimension-reduction
+path.}
 
 \item{verbose}{be verbose}
 
@@ -90,6 +131,9 @@ Output for sNN:
 \item \strong{rank:} ranking of pairwise cell neighbours
 }
 
+Either can also carry \strong{connectivity} and \strong{jaccard}
+(\code{include_connectivity}, \code{include_jaccard}).
+
 For sNN networks two additional parameters can be set:
 \itemize{
 \item \strong{minimum_shared:} minimum number of shared neighbours needed
@@ -97,6 +141,31 @@ For sNN networks two additional parameters can be set:
 irrespective of minimum_shared setting
 }
 }
+\section{Recorded inputs}{
+
+A stored network records the matrix it was searched on in
+\verb{@misc$nn_input}, so a later step can check that a graph it reuses was
+built from the same input. The name alone cannot say: \code{kNN.pca} is built
+from \emph{some} PCA, with \emph{some} dimensions. The record holds:
+\itemize{
+\item \strong{dim_reduction_to_use}, \strong{dim_reduction_name:} the reduction
+searched, or \code{NULL} when the network was built from expression values.
+\item \strong{dimensions_to_use:} the dimensions actually used, after dropping
+any the reduction does not have.
+\item \strong{expression_values}, \strong{feats_to_use:} set instead when
+\code{dim_reduction_to_use = NULL}. \code{feats_to_use} is the features used, or
+\code{NULL} for all of them.
+\item \strong{k:} neighbours searched per cell, after capping at the number of
+cells minus one.
+\item \strong{engine}, \strong{ef}, \strong{distance:} the search backend; \code{ef} is \code{NULL}
+unless \code{engine = "hnsw"}.
+}
+
+Under \code{keep_knn = TRUE} the kNN stored alongside an sNN carries the same
+record, since both come from one search. Networks created before the
+record existed have no \code{nn_input}.
+}
+
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
 

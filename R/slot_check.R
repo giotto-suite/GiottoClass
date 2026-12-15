@@ -67,8 +67,8 @@
     cell_ID <- spat_unit <- NULL
 
     # find available cell metadata
-    avail_cm <- list_cell_metadata(gobject)
-    g_su <- list_cell_id_names(gobject)
+    avail_cm <- .list_cell_metadata(gobject)
+    g_su <- .list_cell_id_names(gobject)
     used_su <- unique(avail_cm$spat_unit)
 
 
@@ -186,9 +186,9 @@
     feat_ID <- spat_unit <- feat_type <- NULL
 
     # find available feat metadata
-    avail_fm <- list_feat_metadata(gobject)
-    avail_ex <- list_expression(gobject)
-    g_ft <- list_feat_id_names(gobject)
+    avail_fm <- .list_feat_metadata(gobject)
+    avail_ex <- .list_expression(gobject)
+    g_ft <- .list_feat_id_names(gobject)
     used_ft <- unique(avail_fm$feat_type)
 
 
@@ -387,7 +387,7 @@
     cell_ID <- spat_unit <- name <- NULL
 
     # find available spatial locations
-    avail_sl <- list_spatial_locations(gobject)
+    avail_sl <- .list_spatial_locations(gobject)
     # avail_ex <- list_expression(gobject)
     # avail_si <- list_spatial_info(gobject)
 
@@ -488,8 +488,8 @@
     # DT vars
     spat_unit <- NULL
 
-    avail_sn <- list_spatial_networks(gobject = gobject)
-    avail_sl <- list_spatial_locations(gobject = gobject)
+    avail_sn <- .list_spatial_networks(gobject = gobject)
+    avail_sl <- .list_spatial_locations(gobject = gobject)
     used_su <- unique(avail_sn$spat_unit)
 
     # check hierarchical
@@ -547,8 +547,8 @@
     # DT vars
     spat_unit <- NULL
 
-    avail_se <- list_spatial_enrichments(gobject = gobject)
-    avail_sl <- list_spatial_locations(gobject = gobject)
+    avail_se <- .list_spatial_enrichments(gobject = gobject)
+    avail_sl <- .list_spatial_locations(gobject = gobject)
     used_su <- unique(avail_se$spat_unit)
 
     # check hierarchical
@@ -612,8 +612,8 @@
 
     # check that all spatIDs of coordinates setequals with gobject cell_ID
     # for the particular spat_unit
-    avail_dr <- list_dim_reductions(gobject = gobject)
-    avail_ex <- list_expression(gobject = gobject)
+    avail_dr <- .list_dim_reductions(gobject = gobject)
+    avail_ex <- .list_expression(gobject = gobject)
     used_su <- unique(avail_dr$spat_unit)
     used_su_ft <- unique(avail_dr[
         ,
@@ -720,8 +720,8 @@
     # DT vars
     spat_unit <- feat_type <- NULL
 
-    avail_nn <- list_nearest_networks(gobject = gobject)
-    avail_dr <- list_dim_reductions(gobject = gobject)
+    avail_nn <- .list_nearest_networks(gobject = gobject)
+    avail_dr <- .list_dim_reductions(gobject = gobject)
     used_su <- unique(avail_nn$spat_unit)
     used_su_ft <- unique(avail_nn[
         ,
@@ -785,12 +785,12 @@
     # DT vars
     spat_unit <- NULL
 
-    avail_sinfo <- list_spatial_info(gobject)
+    avail_sinfo <- .list_spatial_info(gobject)
     if (is.null(avail_sinfo)) {
         return(gobject)
     } # quit early if none available
 
-    avail_slocs <- list_spatial_locations(gobject)
+    avail_slocs <- .list_spatial_locations(gobject)
 
     common_su <- intersect(avail_sinfo$spat_info, avail_slocs$spat_unit)
 

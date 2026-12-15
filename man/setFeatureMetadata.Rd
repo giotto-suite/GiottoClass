@@ -2,18 +2,18 @@
 % Please edit documentation in R/slot_accessors.R
 \name{setFeatureMetadata}
 \alias{setFeatureMetadata}
-\alias{setFeatureMetadata,giotto-method}
+\alias{setFeatureMetadata,gAny-method}
 \title{Set feature metadata}
 \usage{
 setFeatureMetadata(gobject, x, spat_unit = NULL, feat_type = NULL, ...)
 
-\S4method{setFeatureMetadata}{giotto}(
+\S4method{setFeatureMetadata}{gAny}(
   gobject,
   x,
   spat_unit = NULL,
   feat_type = NULL,
   provenance = NULL,
-  verbose = TRUE,
+  verbose = NULL,
   initialize = TRUE,
   ...
 )
@@ -59,7 +59,7 @@ Other functions to set data in giotto object:
 \code{\link[=setDimReduction]{setDimReduction()}},
 \code{\link[=setExpression]{setExpression()}},
 \code{\link[=setFeatureInfo]{setFeatureInfo()}},
-\code{\link{setGiotto,giotto,giottoBinPoints-method}},
+\code{\link{setGiotto,gAny,giottoBinPoints-method}},
 \code{\link[=setGiottoImage]{setGiottoImage()}},
 \code{\link[=setMultiomics]{setMultiomics()}},
 \code{\link[=setNearestNetwork]{setNearestNetwork()}},

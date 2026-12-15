@@ -2,19 +2,19 @@
 % Please edit documentation in R/slot_accessors.R
 \name{setMultiomics}
 \alias{setMultiomics}
-\alias{setMultiomics,giotto-method}
+\alias{setMultiomics,gAny-method}
 \title{Set multiomics integration results}
 \usage{
 setMultiomics(gobject, x, spat_unit = NULL, feat_type = NULL, ...)
 
-\S4method{setMultiomics}{giotto}(
+\S4method{setMultiomics}{gAny}(
   gobject,
   x,
   spat_unit = NULL,
   feat_type = NULL,
   integration_method = "WNN",
   result_name = "theta_weighted_matrix",
-  verbose = TRUE,
+  verbose = NULL,
   ...,
   result = deprecated()
 )
@@ -65,7 +65,7 @@ Other functions to set data in giotto object:
 \code{\link[=setExpression]{setExpression()}},
 \code{\link[=setFeatureInfo]{setFeatureInfo()}},
 \code{\link[=setFeatureMetadata]{setFeatureMetadata()}},
-\code{\link{setGiotto,giotto,giottoBinPoints-method}},
+\code{\link{setGiotto,gAny,giottoBinPoints-method}},
 \code{\link[=setGiottoImage]{setGiottoImage()}},
 \code{\link[=setNearestNetwork]{setNearestNetwork()}},
 \code{\link[=setPolygonInfo]{setPolygonInfo()}},

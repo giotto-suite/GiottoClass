@@ -1,13 +1,16 @@
-
-
 #' @title saveGiotto
 #' @name saveGiotto
-#' @description Saves a Giotto object to a specific folder structure
+#' @description Saves a Giotto object to a specific folder structure.
+#'   Save location and behavior changes when the managed by a `gsource`
+#'   inheriting project manager (see [GiottoDisk::gsource] and
+#'   [GiottoDisk::gDirSource-class] for examples).
 #' @param gobject Giotto object
-#' @param foldername Folder name
+#' @param foldername Folder name, created inside `dir`. A single folder:
+#'   parent folders go in `dir`. (ignored when `gsource` is managed)
 #' @param dir Directory where to create the folder
-#' @param method method to save main object
-#' @param method_params additional method parameters for RDS or qs
+#'   (ignored when `gsource` is managed)
+#' @param method method to save main object: `"RDS"` or `"qs2"`
+#' @param method_params additional method parameters for RDS or qs2
 #' @param overwrite Overwrite existing folders
 #' @param export_image logical. Write out an image of the format specified by
 #' `image_filetype` when saving a `giottoLargeImage`.
@@ -19,20 +22,23 @@
 #' when saving. Dropping them can improve performance for large datasets.
 #' @param verbose be verbose
 #' @param ... additional parameters for \code{\link[terra]{writeRaster}}
-#' @returns Creates a directory with Giotto object information
+#' @returns The giotto object, invisibly. Save a backed object as
+#'   `g <- saveGiotto(g)`: the save can change it, adopting data into the
+#'   project and recording the snapshot it now matches. An in-memory object
+#'   is returned as given.
 #' @details Works together with \code{\link{loadGiotto}} to save and re-load
 #' Giotto objects. Additional method_params need to be provided as a list
-#' and will go to \code{\link[base]{saveRDS}} or \code{\link[qs]{qsave}}
+#' and will go to \code{\link[base]{saveRDS}} or \code{\link[qs2]{qs_save}}
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #'
-#' saveGiotto(gobject = g, dir = tempdir(), overwrite = TRUE)
+#' g <- saveGiotto(gobject = g, dir = tempdir(), overwrite = TRUE)
 #' @export
 saveGiotto <- function(
         gobject,
         foldername = "saveGiottoDir",
         dir = getwd(),
-        method = c("RDS", "qs"),
+        method = c("RDS", "qs2"),
         method_params = list(),
         overwrite = FALSE,
         export_image = TRUE,
@@ -40,13 +46,52 @@ saveGiotto <- function(
         include_feat_coord = TRUE,
         verbose = TRUE,
         ...) {
+    # resolved first: a backed object hands one method on to GiottoDisk
+    method <- match.arg(arg = method, choices = c("RDS", "qs2"))
+
+    if (!is.null(gobject@source)) {
+        return(GiottoDisk::snapshotSave(gobject@source, gobject,
+            method = method,
+            method_params = method_params,
+            overwrite = overwrite,
+            export_image = export_image,
+            verbose = verbose,
+            ...
+        ))
+    }
+
+    # An in-memory giottoMulti has no save path here. The externalization
+    # pass below walks ONE object's @spatial_info / @feat_info / @images to
+    # write terra objects out separately, which a multi does not have and
+    # which its children each need done for them. Without this it fails on
+    # the missing slot, which is true but says nothing; a multi needs a
+    # per-child export pass and a loader that agrees on the layout. A
+    # sourced multi is handled by the branch above. See #407.
+    if (inherits(gobject, "giottoMulti")) {
+        stop("[saveGiotto] an in-memory giottoMulti cannot be saved here: ",
+            "each child owns terra objects that need their own export pass. ",
+            "Save the children individually, or attach a source (see ",
+            "GiottoDisk::snapshotSave).", call. = FALSE)
+    }
+
+    # returned as given: the save below re-points images at files in a folder
+    # that is renamed into place afterwards
+    x <- gobject
+
     # check params
-    checkmate::assert_character(foldername)
+    checkmate::assert_string(foldername, min.chars = 1L)
+    # one folder inside `dir`: dir.create() below is recursive, so a separator
+    # would nest the save silently
+    if (grepl("[/\\\\]", foldername) || foldername %in% c(".", "..")) {
+        stop(sprintf(paste0(
+            "[saveGiotto] foldername '%s' must be a single folder name.\n",
+            "  Put parent folders in `dir`."
+        ), foldername), call. = FALSE)
+    }
     checkmate::assert_character(dir)
     checkmate::assert_list(method_params)
     checkmate::assert_character(image_filetype)
     overwrite <- as.logical(overwrite)
-    method <- match.arg(arg = method, choices = c("RDS", "qs"))
 
     ## set directory path and folder
     dir <- normalizePath(dir)
@@ -78,7 +123,7 @@ saveGiotto <- function(
 
     ## save spatVector objects related to feature information
     vmsg(.v = verbose, "1. Start writing feature information")
-    feat_info_names <- list_feature_info_names(gobject)
+    feat_info_names <- .list_feature_info_names(gobject)
 
     if (!is.null(feat_info_names)) {
         for (feat in feat_info_names) {
@@ -91,7 +136,7 @@ saveGiotto <- function(
 
     ## save spatVector objects related to spatial information
     if (verbose) wrap_msg("2. Start writing spatial information \n")
-    spat_info_names <- list_spatial_info_names(gobject)
+    spat_info_names <- .list_spatial_info_names(gobject)
 
     if (!is.null(spat_info_names)) {
         for (spatinfo in spat_info_names) {
@@ -105,7 +150,7 @@ saveGiotto <- function(
     ## save images
     vmsg(.v = verbose, "3. Start writing image information")
     # only `giottoLargeImages` need to be saved separately
-    image_names <- list_images_names(gobject, img_type = "largeImage")
+    image_names <- .list_images_names(gobject, img_type = "largeImage")
 
     if (!is.null(image_names) && export_image) {
         image_dir <- paste0(use_dir, "/", "Images")
@@ -153,25 +198,58 @@ saveGiotto <- function(
                 method_params
             )
         ),
-        "qs" = {
-            package_check(pkg_name = "qs", repository = "CRAN")
-            qsave_fun <- get("qsave", asNamespace("qs"))
+        "qs2" = {
+            package_check(pkg_name = "qs2", repository = "CRAN")
+            qs_save_fun <- get("qs_save", asNamespace("qs2"))
             do.call(
-                qsave_fun,
+                qs_save_fun,
                 args = c(
-                    x = gobject,
-                    file = paste0(use_dir, "/", "gobject.qs"),
+                    object = gobject,
+                    file = paste0(use_dir, "/", "gobject.qs2"),
                     method_params
                 )
             )
         }
     )
 
+    ## write provenance sidecars
+    # Lightroom-style: the payload above is untouched, the description of it
+    # sits beside it as greppable text. Never allowed to fail a save.
+    .save_sidecars(gobject, dir = use_dir, verbose = verbose)
+
     # effect overwrite
     if (do_overwrite) {
         unlink(x = final_dir, recursive = TRUE)
         file.rename(from = use_dir, to = final_dir)
     }
+    invisible(x)
+}
+
+
+# Write `manifest.json` (what the object is) and `history.ndjson` (why it
+# looks that way) next to a saved object. Both are derived, so a failure to
+# write one is a lost convenience, never lost data - hence the warning rather
+# than an error.
+.save_sidecars <- function(gobject, dir, verbose = TRUE) {
+    if (!requireNamespace("jsonlite", quietly = TRUE)) {
+        vmsg(
+            .v = verbose,
+            "{jsonlite} not installed: manifest sidecars not written"
+        )
+        return(invisible(FALSE))
+    }
+    tryCatch(
+        {
+            objManifest(gobject, file = file.path(dir, "manifest.json"))
+            objHistory(gobject, file = file.path(dir, "history.ndjson"))
+            invisible(TRUE)
+        },
+        error = function(e) {
+            warning("manifest sidecars not written: ",
+                conditionMessage(e), call. = FALSE)
+            invisible(FALSE)
+        }
+    )
 }
 
 
@@ -184,14 +262,15 @@ saveGiotto <- function(
 #' @param load_params additional parameters for loading or reading giotto object
 #' @param reconnect_giottoImage (default = TRUE) whether to attempt
 #' reconnection of magick based image objects
-#' @param python_path (optional) manually set your python path
+#' @param python_path (optional) a python path to keep in the instructions;
+#' Python is not started on load
 #' @param init_gobject logical. Whether to initialize the `giotto` object after
 #' loading. (default = TRUE)
 #' @param verbose be verbose
 #' @details Works together with \code{\link{saveGiotto}} to save and re-load
 #' Giotto objects.
 #' Additional load_params need to be provided as a list and will
-#' go to \code{\link[base]{readRDS}} or \code{\link[qs]{qread}}
+#' go to \code{\link[base]{readRDS}} or \code{\link[qs2]{qs_read}}
 #' You can set the python path, alternatively it will look for an existing
 #' Giotto python environment.
 #' @returns Giotto object
@@ -207,7 +286,8 @@ loadGiotto <- function(path_to_folder,
     reconnect_giottoImage = TRUE,
     python_path = NULL,
     init_gobject = TRUE,
-    verbose = TRUE) {
+    verbose = TRUE,
+    ...) {
     # data.table vars
     img_type <- NULL
 
@@ -217,79 +297,83 @@ loadGiotto <- function(path_to_folder,
     if (!file.exists(path_to_folder)) {
         stop("path_to_folder does not exist \n")
     }
-
+  
     ## 1. load giotto object
-    gobject <- .load_gobject_core(
-        path_to_folder = path_to_folder,
-        load_params = load_params,
-        verbose = verbose
-    )
-
-    ### ### spatial information loading ### ###
-    # terra vector objects are serialized as .shp files.
-    # These .shp files have to be read back in and then the relevant objects
-    # in the giotto object need to be regenerated.
-
-    ## 2. read in spatial features
-    gobject <- .load_giotto_feature_info(
-        gobject = gobject,
-        path_to_folder = path_to_folder,
-        verbose = verbose
-    )
-
-
-    ## 3. read in spatial polygons
-    gobject <- .load_giotto_spatial_info(
-        gobject = gobject,
-        path_to_folder = path_to_folder,
-        verbose = verbose
-    )
-
-
-    ## 4. images
-    # compatibility for pre-v0.3.0
-    gobject <- .update_image_slot(gobject) # merge largeImages slot to images
-    gobject <- .load_giotto_images(
-        gobject = gobject,
-        path_to_folder = path_to_folder,
-        verbose = verbose
-    )
-
-    if (isTRUE(reconnect_giottoImage) && length(gobject[["images"]]) > 0) {
-        imglist <- lapply(gobject[["images"]], reconnect)
-        gobject <- setGiotto(gobject, imglist,
-            verbose = FALSE, initialize = FALSE
-        )
+    src <- FALSE
+    if (requireNamespace("GiottoDisk", quietly = TRUE)) {
+        # detect if managed source. Return FALSE if not, src object if TRUE
+        src <- GiottoDisk::resolveSource(path_to_folder)
     }
-
-
-    ## 5. Update python path (do not initialize yet)
-    # ***if python should be used...***
-    if (isTRUE(getOption("giotto.use_conda", TRUE))) {
-        identified_python_path <- set_giotto_python_path(
-            python_path = python_path,
-            verbose = verbose,
-            initialize = TRUE
+    if (isFALSE(src)) {
+        gobject <- .load_gobject_core(
+            path_to_folder = path_to_folder,
+            load_params = load_params,
+            verbose = verbose
         )
-        vmsg(.v = verbose, .is_debug = TRUE, identified_python_path)
-        gobject <- changeGiottoInstructions(
+      
+          ### ### spatial information loading ### ###
+        # terra vector objects are serialized as .shp files.
+        # These .shp files have to be read back in and then the relevant objects
+        # in the giotto object need to be regenerated.
+
+        ## 2. read in spatial features
+        gobject <- .load_giotto_feature_info(
             gobject = gobject,
-            params = c("python_path"),
-            new_values = c(identified_python_path),
-            init_gobject = FALSE
+            path_to_folder = path_to_folder,
+            verbose = verbose
+        )
+
+
+        ## 3. read in spatial polygons
+        gobject <- .load_giotto_spatial_info(
+            gobject = gobject,
+            path_to_folder = path_to_folder,
+            verbose = verbose
         )
     } else {
-        # ***if python is not needed...***
-        instr <- instructions(gobject)
-        instr["python_path"] <- list(NULL)
-        instructions(gobject, initialize = FALSE) <- instr
+        # a project written by an older GiottoDisk is migrated to the layout
+        # the installed one reads before anything is loaded from it
+        src <- GiottoDisk::sourceUpdate(src, verbose = verbose)
+        gobject <- GiottoDisk::snapshotLoad(src, 
+            load_params = load_params,
+            verbose = verbose,
+            ...
+        )
     }
 
-    ## 6. overallocate for data.tables
-    # (data.tables when read from disk have a truelength of 0)
-    gobject <- .giotto_alloc_dt(gobject)
 
-    ## 7. initialize
+    ## 4. images and data.table overallocation
+    # A multi's images live in its children, which are giottos and take the
+    # same steps a loaded giotto does. Its own getters return combined,
+    # namespaced reads, so its joint slots are overallocated in place rather
+    # than read and set back.
+    if (inherits(gobject, "giottoMulti")) {
+        gobject@objects <- lapply(gobject@objects, function(child) {
+            child <- .load_gobject_images(child,
+                path_to_folder = path_to_folder,
+                reconnect_giottoImage = reconnect_giottoImage,
+                verbose = verbose
+            )
+            .giotto_alloc_dt(child)
+        })
+        gobject <- .gm_alloc_dt(gobject)
+    } else {
+        gobject <- .load_gobject_images(gobject,
+            path_to_folder = path_to_folder,
+            reconnect_giottoImage = reconnect_giottoImage,
+            verbose = verbose
+        )
+        # (data.tables when read from disk have a truelength of 0)
+        gobject <- .giotto_alloc_dt(gobject)
+    }
+
+    ## 5. Python is not started on load (tools run in worker sessions,
+    ## GiottoUtils::py_run()); a given python_path is only kept
+    instr <- instructions(gobject)
+    instr["python_path"] <- list(python_path)
+    instructions(gobject, initialize = FALSE) <- instr
+
+    ## 6. initialize
     if (isTRUE(init_gobject)) {
         gobject <- initialize(gobject)
     }
@@ -340,6 +424,7 @@ setMethod(".save_external", signature("giottoPoints"), function(x, dir,
 })
 setMethod(".save_external", signature("giottoBinPoints"), function(x, dir,
     verbose = NULL, ...) {
+    if (.gbp_is_backed(x)) return() # stores stay in the backend
     dir <- file.path(dir, "Features")
     if (!dir.exists(dir)) dir.create(dir)
     vmsg(.v = verbose, "For feature: ", objName(x))
@@ -410,6 +495,7 @@ setMethod(".load_external", signature("giottoPoints"), function(x, dir, ...) {
     x
 })
 setMethod(".load_external", signature("giottoBinPoints"), function(x, dir, ...) {
+    if (.gbp_is_backed(x)) return(x)
     dir <- file.path(dir, "Features")
     if (!dir.exists(dir)) return(x)
     name_fmt <- paste0(objName(x), "_feature_%s")
@@ -430,9 +516,27 @@ setMethod(".load_external", signature("SpatVector"), function(x, name_fmt, dir,
         sprintf("[%s] %s", oname, basename(fname_shp))
     )
     sv <- terra::vect(fname_shp)
-    if (read_colnames) {
-        sv_names <- data.table::fread(input = fname_txt, header = FALSE)[["V1"]]
-        names(sv) <- sv_names
+    if (read_colnames && file.exists(fname_txt)) {
+        # an empty names file records a SpatVector that had no attributes.
+        # `fread()` cannot read a zero byte file.
+        sv_names <- character()
+        if (file.size(fname_txt) > 0L) {
+            sv_names <- data.table::fread(
+                input = fname_txt, header = FALSE
+            )[["V1"]]
+        }
+        if (length(sv_names) == 0L) {
+            # GDAL adds a placeholder "FID" field when a shapefile is written
+            # with an empty attribute table. Drop it again.
+            terra::values(sv) <- NULL
+        } else if (length(sv_names) != ncol(sv)) {
+            stop(sprintf(
+                "[%s] %s: %d saved column names for %d attributes",
+                oname, basename(fname_shp), length(sv_names), ncol(sv)
+            ), call. = FALSE)
+        } else {
+            names(sv) <- sv_names
+        }
     }
     sv
 })
@@ -456,24 +560,9 @@ setMethod(".load_external", signature("SpatVector"), function(x, name_fmt, dir,
         vmsg(.v = verbose, "more than 1 giotto object was found
         skip loading giotto object")
     } else {
-        # pick a reading function
-        read_fun <- NULL
-        if (grepl(".RDS", x = gobject_file)) { # .RDS file
-            read_fun <- "readRDS"
-            full_path <- file.path(path_to_folder, "gobject.RDS")
-        }
-        if (grepl(".qs", x = gobject_file)) { # .qs file
-            package_check(pkg_name = "qs", repository = "CRAN")
-            read_fun <- get("qread", asNamespace("qs"))
-            full_path <- file.path(path_to_folder, "gobject.qs")
-        }
-
-        if (is.null(read_fun)) { # unrecognized file
-            stop(
-                "object is not a recognized save format.\n ",
-                ".RDS, .qs are supported\n"
-            )
-        }
+        # pick a reading function by the file's extension
+        read_fun <- .gobject_read_fun(gobject_file)
+        full_path <- file.path(path_to_folder, gobject_file)
 
         # read in the object
         gobject <- do.call(
@@ -516,6 +605,42 @@ setMethod(".load_external", signature("SpatVector"), function(x, name_fmt, dir,
     return(gobject)
 }
 
+
+.load_gobject_images <- function(gobject, path_to_folder,
+    reconnect_giottoImage, verbose = NULL) {
+    # compatibility for pre-v0.3.0
+    gobject <- .update_image_slot(gobject) # merge largeImages slot to images
+    gobject <- .load_giotto_images(
+        gobject = gobject,
+        path_to_folder = path_to_folder,
+        verbose = verbose
+    )
+
+    if (isTRUE(reconnect_giottoImage) && length(gobject[["images"]]) > 0) {
+        imglist <- lapply(gobject[["images"]], reconnect)
+        gobject <- setGiotto(gobject, imglist,
+            verbose = FALSE, initialize = FALSE
+        )
+    }
+    gobject
+}
+
+# Overallocate the data.tables in a giottoMulti's joint slots.
+.gm_alloc_dt <- function(x) {
+    alloc <- function(o) {
+        if (is.list(o)) return(lapply(o, alloc))
+        if (inherits(o, "gdtData") && data.table::is.data.table(o[])) {
+            o[] <- data.table::setalloccol(o[])
+        }
+        o
+    }
+    for (s in c("cell_metadata", "feat_metadata", "spatial_enrichment")) {
+        if (!is.null(methods::slot(x, s))) {
+            methods::slot(x, s) <- alloc(methods::slot(x, s))
+        }
+    }
+    x
+}
 
 # the actual reconnection step is done through reconnect() after this step now
 # .update_giotto_image() <- this is NEEDED for legacy structure support
@@ -563,4 +688,17 @@ setMethod(".load_external", signature("SpatVector"), function(x, name_fmt, dir,
     }
 
     return(gobject)
+}
+
+# Reader for a saved gobject file, by its extension
+.gobject_read_fun <- function(file) {
+    switch(sub("^.*[.]", "", basename(file)),
+        "RDS" = , "rds" = readRDS,
+        "qs2" = {
+            package_check(pkg_name = "qs2", repository = "CRAN")
+            get("qs_read", asNamespace("qs2"))
+        },
+        stop("[loadGiotto] ", basename(file), " is not a recognized save ",
+            "format. .RDS and .qs2 are supported", call. = FALSE)
+    )
 }

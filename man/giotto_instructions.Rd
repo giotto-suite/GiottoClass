@@ -6,13 +6,13 @@
 \alias{instructions}
 \alias{instructions<-}
 \alias{instructions,missing,missing-method}
-\alias{instructions,giotto,missing-method}
-\alias{instructions,giotto,character-method}
+\alias{instructions,gAny,missing-method}
+\alias{instructions,gAny,character-method}
 \alias{instructions,giottoInstructions,character-method}
-\alias{instructions<-,giotto,missing,missing-method}
-\alias{instructions<-,giotto,missing,logical-method}
-\alias{instructions<-,giotto,character,missing-method}
-\alias{instructions<-,giotto,character,logical-method}
+\alias{instructions<-,gAny,missing,missing-method}
+\alias{instructions<-,gAny,missing,logical-method}
+\alias{instructions<-,gAny,character,missing-method}
+\alias{instructions<-,gAny,character,logical-method}
 \alias{instructions<-,giottoInstructions,character,ANY-method}
 \title{Giotto instructions}
 \usage{
@@ -35,26 +35,27 @@ createGiottoInstructions(
 
 \S4method{instructions}{missing,missing}(gobject, param, ...)
 
-\S4method{instructions}{giotto,missing}(gobject)
+\S4method{instructions}{gAny,missing}(gobject)
 
-\S4method{instructions}{giotto,character}(gobject, param)
+\S4method{instructions}{gAny,character}(gobject, param)
 
 \S4method{instructions}{giottoInstructions,character}(gobject, param)
 
-\S4method{instructions}{giotto,missing,missing}(gobject, initialize) <- value
+\S4method{instructions}{gAny,missing,missing}(gobject, initialize) <- value
 
-\S4method{instructions}{giotto,missing,logical}(gobject, initialize) <- value
+\S4method{instructions}{gAny,missing,logical}(gobject, initialize) <- value
 
-\S4method{instructions}{giotto,character,missing}(gobject, param, initialize) <- value
+\S4method{instructions}{gAny,character,missing}(gobject, param, initialize) <- value
 
-\S4method{instructions}{giotto,character,logical}(gobject, param, initialize) <- value
+\S4method{instructions}{gAny,character,logical}(gobject, param, initialize) <- value
 
 \S4method{instructions}{giottoInstructions,character,ANY}(gobject, param) <- value
 }
 \arguments{
-\item{python_path}{path to python binary to use or directory one level
-up from the \code{env} directory (similar to output of
-\code{reticulate::miniconda_path()})}
+\item{python_path}{path to a python executable, kept in the instructions.
+Python is not started here: Python tools run in worker R sessions with
+their own environments (\code{GiottoUtils::py_run()}); to use an own Python
+set \code{options(giotto.py_python =)}}
 
 \item{show_plot}{print plot to console, default = TRUE}
 
@@ -81,8 +82,7 @@ plots}
 
 \item{fiji_path}{path to fiji executable}
 
-\item{no_python_warn}{turn off warning that no compatible python env has
-been detected}
+\item{no_python_warn}{not used: no python environment is looked for}
 
 \item{gobject}{giotto object}
 

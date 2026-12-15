@@ -276,7 +276,7 @@ combineToMultiPolygon <- function(x, groups, name = NULL) {
     # overlap each other. This is fine when the polys are independent, however,
     # when they are combined as a multipolygon, they become self intersecting
     # geometry and thus not allowed.
-    multi_sv <- terra::makeValid(multi_sv)
+    multi_sv <- .make_valid(multi_sv)
 
     giottoPolygon(
         spatVector = multi_sv,
@@ -1012,7 +1012,7 @@ addSpatialCentroidLocationsLayer <- function(gobject,
 
     if (return_gobject == TRUE) {
         # spatial location
-        spat_locs_names <- list_spatial_locations_names(gobject,
+        spat_locs_names <- .list_spatial_locations_names(gobject,
             spat_unit = poly_info
         )
         if (spat_loc_name %in% spat_locs_names) {
@@ -1125,7 +1125,7 @@ addSpatialCentroidLocations <- function(gobject,
         ))
     }
 
-    potential_polygon_names <- list_spatial_info_names(gobject)
+    potential_polygon_names <- .list_spatial_info_names(gobject)
 
     return_list <- list()
 

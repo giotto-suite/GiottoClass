@@ -7,6 +7,7 @@
 \alias{[,giotto,missing,gIndex,missing-method}
 \alias{[,giotto,gIndex,gIndex,missing-method}
 \alias{[,giotto,missing,missing,missing-method}
+\alias{subset,giottoView-method}
 \alias{subset,giotto-method}
 \title{Subset a \code{giotto} object}
 \usage{
@@ -18,6 +19,17 @@
 
 \S4method{[}{giotto,missing,missing,missing}(x, i, j, ..., drop = TRUE)
 
+\S4method{subset}{giottoView}(
+  x,
+  subset,
+  spat_unit = NULL,
+  feat_type = NULL,
+  negate = FALSE,
+  quote = TRUE,
+  samples = NULL,
+  ...
+)
+
 \S4method{subset}{giotto}(
   x,
   subset,
@@ -27,6 +39,8 @@
   feat_type = NULL,
   negate = FALSE,
   quote = TRUE,
+  samples = NULL,
+  view = NULL,
   ...
 )
 }
@@ -39,11 +53,6 @@ subset param}
 \item{drop}{not used}
 
 \item{subset}{Logical expression evaluated in expression values}
-
-\item{feat_ids, i}{character vector. Feature IDs to subset the object for.}
-
-\item{cell_ids, j}{character vector. Cell/spatial IDs to subset the object
-for.}
 
 \item{spat_unit}{character. Controls which spatial unit to pull subsetting
 information from when using \code{cell_ids}/\code{j} and \code{subset} params. However,
@@ -59,6 +68,16 @@ are selected}
 \code{substitute()}. Set this to \code{FALSE} when calling from a function, although
 that may not be recommended since NSE output can be unexpected when not used
 interactively.}
+
+\item{samples}{\code{character}. Children (or group names) of a \code{giottoMulti}
+to keep, recorded as a sample step on the view. Only valid together with
+\verb{view = } on a \code{giotto}, or on a \code{giottoView} directly: a \code{giotto} has one
+sample, so there is nothing to narrow eagerly.}
+
+\item{feat_ids, i}{character vector. Feature IDs to subset the object for.}
+
+\item{cell_ids, j}{character vector. Cell/spatial IDs to subset the object
+for.}
 }
 \value{
 giotto object

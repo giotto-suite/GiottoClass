@@ -5,8 +5,9 @@
 \alias{svkey-class}
 \title{Spatial Value Key}
 \description{
-A metaprogramming object that references a set of information to get
-from a \code{giotto} object when used as \code{svkey@get(gobject)}.
-Referenced data will be retrieved as a \code{data.table} via \code{\link[=spatValues]{spatValues()}}
+A \link[=gkey-class]{gkey} plus the values to read from where it points: \code{feats}.
+Read with \code{\link[=spatValues]{spatValues()}}, or as \code{svkey@get(gobject)}. Referenced data will
+be retrieved as a \code{data.table}. Unlike a \code{gkey}, it may leave its slot out
+and search, and may name several spatial units.
 }
 \keyword{internal}

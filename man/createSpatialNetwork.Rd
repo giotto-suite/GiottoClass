@@ -2,7 +2,7 @@
 % Please edit documentation in R/spatial_structures.R
 \name{createSpatialNetwork}
 \alias{createSpatialNetwork}
-\title{Create spatial network}
+\title{Create spatial centroid connectivity network}
 \usage{
 createSpatialNetwork(
   gobject,
@@ -11,8 +11,8 @@ createSpatialNetwork(
   feat_type = NULL,
   spat_loc_name = NULL,
   dimensions = "all",
-  method = c("Delaunay", "kNN"),
-  delaunay_method = c("deldir", "delaunayn_geometry", "RTriangle"),
+  method = c("Delaunay", "kNN", "radius"),
+  delaunay_method = c("delaunayn_geometry", "deldir", "RTriangle"),
   maximum_distance_delaunay = "auto",
   options = "Pp",
   Y = TRUE,
@@ -22,9 +22,11 @@ createSpatialNetwork(
   knn_method = "dbscan",
   k = 4,
   maximum_distance_knn = NULL,
+  radius = NULL,
   verbose = FALSE,
   return_gobject = TRUE,
   output = c("spatialNetworkObj", "data.table"),
+  space = NULL,
   ...
 )
 }
@@ -41,10 +43,16 @@ createSpatialNetwork(
 
 \item{dimensions}{which spatial dimensions to use (default = all)}
 
-\item{method}{which method to use to create a spatial
-network. (default = Delaunay)}
+\item{method}{which method to use to create a spatial network. One of
+\code{"Delaunay"} (default), \code{"kNN"}, or \code{"radius"}. \code{"radius"} connects every
+pair of cells closer together than \code{radius}, so unlike kNN it gives dense
+regions more neighbours than sparse ones.}
 
-\item{delaunay_method}{method to use to generate Delaunay network}
+\item{delaunay_method}{method to use to generate Delaunay network. All
+three give the identical triangulation; \code{"delaunayn_geometry"} is far faster
+above a few thousand points (0.94 s vs ~363 s at 200,000) and is the only
+one that handles 3D. It is the default. See the \emph{Choosing a Delaunay backend}
+section of \code{\link[=createSpatialDelaunayNetwork]{createSpatialDelaunayNetwork()}}.}
 
 \item{maximum_distance_delaunay}{distance cutoff for nearest neighbors to
 consider for Delaunay network. If "auto", "upper whisker" value of the
@@ -73,12 +81,27 @@ final triangulation from the output.}
 \item{maximum_distance_knn}{distance cutoff for nearest neighbors to consider
 for kNN network}
 
+\item{radius}{(radius) distance cutoff, in the units of the spatial
+locations. Every pair of cells within this distance of each other is
+connected. Required when \code{method = "radius"}.}
+
 \item{verbose}{be verbose}
 
 \item{return_gobject}{logical. return giotto object (default = TRUE)}
 
 \item{output}{character. Object type to return spatial network as when
 \code{return_gobject = FALSE}. (default: 'spatialNetworkObj')}
+
+\item{space}{(\code{giottoMulti} only) \code{character(1)}. Name of a coordinate
+frame recorded on the object, or \code{NULL} (default) for each sample's own
+native frame. The frame decides the job: every sample it covers gets a
+network built in that frame's coordinates, written into its own
+\verb{@spatial_network} slot — so this mutates the wrapped children.
+
+This is \strong{not} a sample selector. An artifact generator takes none,
+because once the rows are in a slot nothing downstream can tell which
+the selector admitted (see \code{adr/0006}). To build over a subset of
+samples, record a space over them, or subset with \code{mg[...]} first.}
 
 \item{\dots}{Additional parameters for the selected function}
 }

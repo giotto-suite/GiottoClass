@@ -96,7 +96,11 @@ evaluate_input <- function(type, x, ...) {
 
     accepted_classes <- c(
         "Matrix", "DelayedMatrix", "dbMatrix", "IterableMatrix",
-        "tiledb_array", "ScaledMatrix"
+        "tiledb_array", "ScaledMatrix",
+        # GiottoDisk's streaming expression backend; passed through
+        # unchanged so exprObj-wrapping in normalizeGiotto / convenience
+        # readers preserves the lazy parquet recipe.
+        "parquetExprStore"
     )
   
     # Main decision tree for converting inputmatrix
@@ -452,7 +456,9 @@ evaluate_input <- function(type, x, ...) {
 
 #' @title Evaluate spatial network
 #' @name .evaluate_spatial_network
-#' @description function to evaluate a spatial network
+#' @description function to evaluate a spatial network. Accepts an
+#'   `igraph` (canonical) or a `data.frame`-shaped edge table with at
+#'   least `from`/`to` columns.
 #' @keywords internal
 #' @noRd
 .evaluate_spatial_network <- function(spatial_network) {
@@ -461,27 +467,29 @@ evaluate_input <- function(type, x, ...) {
         return(spatial_network)
     }
 
+    # igraph is the canonical in-memory form
+    if (inherits(spatial_network, "igraph")) {
+        return(spatial_network)
+    }
+
+    # disk-backed networks (e.g. parquetEdgeStore from GiottoDisk's
+    # setter auto-write or sourceAdopt path) are already validated at
+    # write time; pass through unchanged.
+    if (inherits(spatial_network, "dataStore")) {
+        return(spatial_network)
+    }
+
+    # data.frame-shaped fallback (legacy + edge-table inputs)
     if (!inherits(spatial_network, "data.frame")) {
-        .gstop("The spatial network must be a data.frame(-like) object")
+        .gstop("The spatial network must be an igraph or data.frame(-like) object")
     }
     if (!inherits(spatial_network, "data.table")) {
         spatial_network <- data.table::setDT(spatial_network)
     }
-
-    netw_names <- colnames(spatial_network)
-    required_cols <- c(
-        "from", "to",
-        "sdimx_begin", "sdimy_begin",
-        "sdimx_end", "sdimy_end",
-        "distance", "weight"
-    )
-
-    missing_cols <- required_cols[!required_cols %in% netw_names]
-
+    missing_cols <- setdiff(c("from", "to"), colnames(spatial_network))
     if (length(missing_cols) > 0) {
         .gstop("missing columns: ", list(missing_cols))
     }
-
     return(spatial_network)
 }
 
@@ -628,6 +636,11 @@ evaluate_input <- function(type, x, ...) {
 
     if (inherits(nn_network, "nnNetObj")) {
         nn_network[] <- .evaluate_nearest_networks(nn_network = nn_network[])
+        return(nn_network)
+    } else if (inherits(nn_network, "dataStore")) {
+        # disk-backed networks (e.g. parquetEdgeStore from GiottoDisk's
+        # setter auto-write or sourceAdopt path) are already validated
+        # at write time; pass through unchanged.
         return(nn_network)
     } else if (inherits(nn_network, "igraph")) {
         v_attr <- igraph::vertex_attr_names(nn_network)
@@ -781,6 +794,73 @@ evaluate_input <- function(type, x, ...) {
 
 
 #' @keywords internal
+#' @param x polygons SpatVector
+#' @param verbose be verbose
+#' @return SpatVector with geometries and attributes still aligned
+#' @noRd
+.make_valid <- function(x, verbose = NULL) {
+    if (terra::geomtype(x) != "polygons") return(terra::makeValid(x))
+    n_in <- nrow(x)
+    if (n_in == 0L) return(x)
+
+    # `makeValid()` returns valid geometries unchanged, so only the invalid
+    # ones (and empty ones, which report no area) are repaired, and put back
+    # in their original order
+    a <- .planar_area(x)
+    bad <- !terra::is.valid(x) | is.na(a) | a <= 0
+    if (!any(bad)) return(x)
+    if (!all(bad)) {
+        x$.mv_row <- seq_len(n_in)
+        out <- rbind(x[!bad], .make_valid(x[bad], verbose = verbose))
+        out <- out[order(out$.mv_row)]
+        out$.mv_row <- NULL
+        return(out)
+    }
+
+    # `makeValid()` discards any geometry that GEOS repairs into a
+    # non-polygonal result (a degenerate ring becomes a LINESTRING) without
+    # discarding its attribute row, which shifts every attribute after the
+    # first drop onto the wrong polygon. `buffer = TRUE` instead routes to
+    # `buffer(x, 0)`, which is 1:1 and returns those geometries as empty, so
+    # they can be removed with `[` and their attributes follow.
+    # This is only used to find them: `buffer(0)` keeps a single lobe of a
+    # self-intersection where `makeValid()` correctly keeps both, so the
+    # repair itself is still done by `makeValid()` below.
+    probe <- terra::makeValid(x, buffer = TRUE)
+    keep <- if (nrow(probe) == n_in) {
+        # planar, and avoids the unknown crs warning on stripped-crs polys
+        terra::crs(probe) <- "local"
+        a <- terra::expanse(probe)
+        !is.na(a) & a > 0 # empty geometries report NaN
+    } else if (nrow(probe) == 0L) {
+        # `buffer(x, 0)` returns nothing at all when every geometry collapses
+        rep(FALSE, n_in)
+    } else {
+        stop(sprintf(
+            "[makeValid] cannot determine which polygons are degenerate (%d of %d probed)",
+            nrow(probe), n_in
+        ), call. = FALSE)
+    }
+
+    if (!all(keep)) {
+        dropped <- if ("poly_ID" %in% names(x)) x$poly_ID[!keep] else which(!keep)
+        vmsg(.v = verbose, sprintf(
+            "[makeValid] %d degenerate polygon(s) dropped: %s",
+            sum(!keep), toString(utils::head(dropped, 5L))
+        ))
+    }
+
+    out <- terra::makeValid(x[keep])
+    if (nrow(out) != nrow(terra::values(out))) {
+        stop("[makeValid] geometries dropped, attributes are out of sync",
+            call. = FALSE
+        )
+    }
+    out
+}
+
+
+#' @keywords internal
 #' @param input_sv SpatVector to evaluate
 #' @param verbose be verbose
 #' @return list of SpatVector and unique_IDs
@@ -799,7 +879,11 @@ evaluate_input <- function(type, x, ...) {
     # strip crs info
     terra::set.crs(input_sv, NULL)
     # ensure valid
-    if (make_valid) input_sv <- terra::makeValid(input_sv)
+    if (make_valid) input_sv <- .make_valid(input_sv, verbose = verbose)
+    # nothing left to evaluate (every geometry was degenerate)
+    if (nrow(input_sv) == 0L) {
+        return(list(spatvector = input_sv, unique_IDs = character()))
+    }
 
     col_classes <- vapply(
         sample(x = input_sv, size = 1L),
@@ -838,10 +922,7 @@ evaluate_input <- function(type, x, ...) {
     sv_names[[poly_ID_col]] <- "poly_ID"
     terra::set.names(input_sv, sv_names)
     unique_names <- make.unique(terra::values(input_sv)[[poly_ID_col]])
-    # only select as many names as there are poly geometries.
-    # With `makeValid()`, if a polygon is lost due to the process, the
-    # attributes table length ends up being longer than the number of geoms.
-    input_sv[[poly_ID_col]] <- unique_names[seq_len(nrow(input_sv))]
+    input_sv[[poly_ID_col]] <- unique_names
 
     unique_IDs <- NULL
     if (col_classes[[poly_ID_col]] != "character") {
@@ -991,9 +1072,22 @@ evaluate_input <- function(type, x, ...) {
     unique_IDs <- spatial_info[, unique(poly_ID)]
 
     # 4. create spatvector
+    # `sort_geom` groups the vertices of each polygon together. Without it,
+    # input whose rows are ordered by coordinate rather than by poly_ID
+    # generates more geometries than there are attributes.
     spatial_info <- .dt_to_spatvector_polygon(spatial_info,
-        include_values = TRUE
+        include_values = TRUE,
+        sort_geom = TRUE
     )
+
+    # the other input types are made valid by `.evaluate_gpoly_spatvector()`
+    # before they return. table input never reaches it, so it is done here.
+    if (make_valid) {
+        spatial_info <- .make_valid(spatial_info, verbose = verbose)
+        # re-derive: `unique_IDs` was taken from the input table above, before
+        # any degenerate geometry was dropped
+        unique_IDs <- unique(terra::values(spatial_info)$poly_ID)
+    }
 
     return_list <- list(
         spatvector = spatial_info,

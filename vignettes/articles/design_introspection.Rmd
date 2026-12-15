@@ -1,0 +1,279 @@
+---
+title: "Introspection: design"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Introspection: design}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  eval = FALSE
+)
+```
+
+This article is the contributor-facing record of how code finds out what an
+object holds and fetches it without a branch per slot: the keys walk of
+`objManifest()`, the general getter `getGiotto()`, the subobject key `gkey`,
+and the `key =` selector the analysis verbs share. The decisions and the
+alternatives rejected are in adr/0011 (the walk), adr/0012 (`getGiotto()` and
+the key) and adr/0013 (the verbs). The `giottoMulti` rules the walk follows are
+in `design_gmulti.Rmd`, adr/0008 (reads), adr/0009 (writes) and adr/0010
+(mapping).
+
+## Layering
+
+```
+objManifest(detail = "keys")       what exists, or can be assembled
+  |-- output = "data.table"        the keys as a table
+  |-- getGiotto()                  resolve keys to one subobject
+  |     `-- gkey                   keys as a value; string form shared with GiottoLens
+  |           `-- verb(x, param, key = )
+objManifest(detail = "contents")   what each subobject holds (IDs, names, dims)
+  |-- spatValues() search
+  `-- GiottoLens catalog
+objManifest(detail = "full")       fingerprints: snapshots, manifestDiff()
+```
+
+One walk, dispatched on the object's class, answers every "what is in here"
+question. A class with different reading rules states them once, in its method.
+
+## The keys walk
+
+```r
+objManifest(x, slots = NULL, spat_unit = NULL, feat_type = NULL, name = NULL,
+            ..., detail = c("full", "contents", "keys"),
+            output = c("gmanifest", "json", "data.table"))
+```
+
+| `detail` | a record holds | cost |
+|---|---|---|
+| `"keys"` | slot, class, `keys` | reads tags only |
+| `"contents"` | + feature / cell IDs, column names, dims | reads cached IDs and names, no hashing |
+| `"full"` | + fingerprints, `levels`, summary block | hashes every payload |
+
+`slots =` limits the walk, and the keys filter its records (`...` takes
+`reduction`, `reduction_method` and `nn_type`); a record without a filtered key
+is left out. Every level returns the same `gmanifest` shape, and
+the manifest records which level it is, so `manifestDiff()` never reads missing
+fingerprints as removed content. `output = "data.table"` gives one row per
+record: `slot`, the key columns, `class`, and on a multi `source` and `sample`.
+
+- **Keys are positions.** A record's `keys` are where the subobject sits in the
+  slot's nesting, which is what a getter fetches by. A record whose own tags
+  disagree is flagged; only a direct slot assignment under mismatched keys
+  produces one. The full manifest checks; the table output, a lookup by
+  position, does not.
+- **The keys level reads tags only.** It never touches a store, so its cost
+  follows the number of subobjects, not their size.
+- **`"contents"` uses what is cached.** Feature IDs and column names usually
+  come from a store's cached ID lists; a field that would need a store query is
+  marked unread rather than run.
+
+## On a `giottoMulti`
+
+A multi's records describe the multi's own content: what its getters return.
+
+| `source` | slots | found from | fetched by |
+|---|---|---|---|
+| `"stored"` | every joint slot | the joint slot's nesting | the multi's getter, directly |
+| `"assemblable"` | `@expression`, `@cell_metadata`, `@feat_metadata` | `@mapping` and the children's keys | the multi's getter, which assembles |
+| `"sample"` | spatial locations, polygons, points, images, per-sample spatial networks | each child's keys for those slots; `sample` is an attribute | the multi's getter, one entry per sample in `sample::id` |
+
+A stored record shadows an assemblable one with the same keys, as the getter
+reads a populated joint slot first.
+
+**Assemblable records** follow the assembly rules without assembling:
+
+- Handles come from `@mapping` only; a handle it does not declare has no record
+  (adr/0010).
+- The contributors are the samples the mapping keys with a name rather than
+  `NA` on every axis of the combination. A contributor whose child cannot produce
+  its item is flagged on the record, since the read errors on it.
+- The record carries its feature type's join from `@mapping`. At the
+  `"contents"` level the feature IDs are the intersection over contributors
+  under `"inner"`, and the union with the `measured_<sample>` columns under
+  `"outer"`. Cell metadata columns are always the union.
+
+**Derived joint slots** (`@dimension_reduction`, `@nn_network`,
+`@spatial_enrichment`, and a `@spatial_network` built over a `combinedSpace`)
+hold what was computed or set on the multi. They have no assembler, so they are
+`"stored"` or absent; a joint network's cross-sample edges do not exist until an
+analysis step builds them.
+
+**A child's own content in a joint-type slot is not a record.** A child's PCA is
+fitted to that sample alone and keeps local IDs; the multi's PCA is one basis
+over every cell. A child's nearest-neighbour network has only within-sample
+edges. They are different objects, not narrowings of the multi's, and stay
+internal (adr/0008).
+
+**`"sample"` records** are content that belongs to one sample by definition
+(`design_gmulti.Rmd`, *What does not live at the parent*). The multi has no slot
+for it, so its getters return one entry per sample. A spatial network built
+natively or over a `perSampleSpace` is written into each child and read back the
+same way.
+
+### What narrows a record's contents
+
+`samples =` narrows the multi's own output; it never reaches a child's own
+content.
+
+| slot | `samples = "a"` returns |
+|---|---|
+| expression, cell metadata | the joint object narrowed to `a`'s cells |
+| spatial locations, polygons, points, images | the per-sample entries narrowed to `a` |
+| dimension reductions, nearest networks, enrichments | the joint result narrowed to `a`'s cells (adr/0008) |
+
+The frozen subset (`@cell_ID` / `@feat_ID`) is applied by every getter, so
+`"contents"` reports IDs after it, in `sample::id` form. Views are not applied:
+a view is a read-time setting, and what a read under it leaves out says nothing
+about what exists. Defaults follow *Combined defaults* in `design_gmulti.Rmd`.
+
+### Spaces
+
+Only one kind of space changes what a read returns (adr/0006):
+
+| read or build | result |
+|---|---|
+| `getSpatialLocations(mg)`, or under a `perSampleSpace` | one entry per sample |
+| `getSpatialLocations(mg, space = <combinedSpace>)` | one object over the members, `sample::id` IDs |
+| a network built over a `combinedSpace` | stored on the multi, named with the space as prefix, `@parameters$space` set |
+| a network built natively or over a `perSampleSpace` | written into each child |
+
+- A `combinedSpace` folds spatial locations at read time. That adds no record:
+  the spatial-locations record lists the combined spaces it folds under
+  (`combined_in`), and only those where every member carries the item.
+  `.gm_fused_spatlocs()` returns a smaller fold when a member's read fails, so
+  the walk checks membership itself.
+- Polygons, points and images do not fold under any space.
+- A network reports its frame as an attribute. The name prefix already keys it,
+  and a frame may key a name but never a spatial unit (adr/0006).
+
+The multi's walk is tested by round trip: every record comes back through
+`getGiotto()` and through its typed getter.
+
+## `getGiotto()`
+
+```r
+getGiotto(gobject, slot = NULL, spat_unit = NULL, feat_type = NULL,
+          name = NULL, ..., key = NULL,
+          view = NULL, space = NULL, samples = NULL)
+```
+
+`...` takes the remaining manifest keys (`reduction`, `reduction_method`,
+`nn_type`), named as the typed getters name them. `key` takes their place;
+separate keys given beside it take precedence over its own, as a setter's
+arguments do over a subobject's tags. A verb passes on only the `spat_unit`
+and `feat_type` its caller gave, so its defaults never override a key. `view`, `space` and `samples` are read-time
+settings, applied as the typed getter applies them. On a `giotto`,
+`getGiotto()` fetches the subobject and applies `view` and `space` itself with
+the step the getters end with (`.apply_view_space()`), so every key of one call
+shares one resolve of the view. On a `giottoMulti` they go to the getter, which
+resolves the view at the parent and narrows samples by it.
+
+1. Run the keys walk, limited to `slot` when given.
+2. Fill `spat_unit` / `feat_type` from the object's defaults.
+3. Keep the records whose keys match everything passed.
+4. Matches in one slot: fetch through its getter, which chooses among several
+   by its default, as `getExpression(g)` does. None: error, listing what
+   exists. Matches in several slots: error, listing the candidates and the key
+   that separates them ("`raw` matches expression and spatial_locs; pass
+   `slot =`").
+
+One item across a multi's samples is one match; `samples =` narrows it. `name`
+accepts the `sample::name` shorthand, parsed into `samples =` before resolution
+(adr/0008), so it narrows the read and never selects a different record.
+
+`getGiotto()` fetches through the typed getter for the record's slot and never
+reads a slot itself, so narrowing, `sample::` namespacing, assembly and store
+handling stay where they are. It is the read counterpart of `setGiotto()`.
+
+## `gkey`
+
+A `gkey` is a record's identity as a value: `slot` plus the record's keys. It is
+a small S4 class with `as.list()` for JSON, and `svkey` extends it with `feats`,
+the values to read from where it points. It carries no `view`, `space` or
+`samples`, so one subobject is one key and a key can be read under any setting;
+a consumer that must remember a reading stores the key and the settings side by
+side. It refuses a name containing `::`.
+
+Both are built from the same params. Besides the record's keys, the name params
+of `spatValues()` each name a subobject in one slot and imply it:
+
+| param | slot | field |
+|---|---|---|
+| `expression_values` | expression | `name` |
+| `spat_loc_name` | spatial_locs | `name` |
+| `spat_enr_name` | spatial_enrichment | `name` |
+| `poly_info` | spatial_info | `name` |
+| `dim_reduction_to_use`, `dim_reduction_name` | dimension_reduction | `reduction_method`, `name` |
+| `nn_network_to_use`, `network_name` | nn_network | `nn_type`, `name` |
+| `spatial_network_name` | spatial_network | `name` |
+
+They let a caller name an input without knowing slot names. Params that imply
+different slots are an error. A key may leave the slot out, to be searched for
+in every slot. A `gkey` names one spatial unit, since a search runs in one; an
+`svkey` may name several, each searched in turn and the values stacked.
+
+One key gives one result and a list of keys one result per key: `getGiotto()`
+returns a subobject, or a list of them, as `spatValues()` returns one table per
+`svkey` and joins a list's.
+
+**One lookup narrows for every key.** It keeps the records a key matches, in a
+given slot order. `getGiotto()` needs exactly one. `spatValues()` takes the
+records of each slot it searches, in its order, and does only the last step
+itself: matching `feats` against their feature IDs or columns, first from the
+contents level and then from the subobject. Of several records matching in one
+slot, it reads the one holding the most feats, counted from the contents level,
+and the getter's default on a tie; `getGiotto()`, with no feats to count, takes
+the getter's default.
+
+**`spatValues()` plans before it reads.** Every key of a call is searched first,
+from the contents level, to its target: the first slot with a match that can
+hold its feats, and what reading it fetches. Keys with the same target are read
+together: one fetch, narrowed to their feats, the view applied once, one table,
+from which each key takes its columns and its own match rule. A key the read
+does not satisfy, because its names could not be counted or the getter erred,
+searches on from the next slot. The view and space reach the values at the
+subobject, after it is narrowed to the feats, through the getters' own step;
+`space` changes only coordinates, so only spatial locations are read in it, by
+their getter. In the lookup, `spat_unit` and
+`feat_type` narrow only the records keyed by them, given or defaulted, so a
+`feat_type` does not rule out spatial locations; the other fields name a
+subobject and rule out records without them. A polygon set's name is its
+`spat_unit`.
+
+**A key is a template.** Params given beside a key, to `getGiotto()`, a verb or
+`spatValues()`, take precedence field by field, since a stored key may be
+stale. A param naming another slot replaces the key's slot and drops the fields
+that only meant something there.
+
+Its string form is the GiottoLens item key without the item:
+`@slot/feat_type/name/method`, percent-encoded. With the item it is a value key,
+so one key space covers both.
+
+## The verbs
+
+Each verb's object-level method takes `key =` for its primary input, the same
+argument `getGiotto()` takes:
+
+```r
+processData(g, normParam("log"),
+    key = gkey(slot = "expression", name = "raw"))
+clusterData(g, clusterParam("leiden_igraph"),
+    key = gkey(slot = "nn_network", nn_type = "sNN", name = "sNN.pca"))
+createNetwork(g, kNNNetworkParam(),
+    key = gkey(slot = "dimension_reduction", name = "pca"))
+```
+
+`key` defaults to `NULL`, resolved to the method's default input: for example
+expression `raw` for normalization, normalized expression for a bluster method,
+`sNN.pca` for graph clustering, `pca` for a kNN. The name params each verb
+already had (`expression_values =`, `dim_reduction_name =`, ...) stay and refine
+the key; one naming another slot starts from that slot's default instead. A
+verb that also reads other subobjects keeps a named argument for each
+(`network =`, `groups =`), each accepting a key. Named workflow wrappers such as
+`normalizeGiotto()` and `doLeidenCluster()` sit on top of the verbs.

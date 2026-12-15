@@ -13,6 +13,9 @@ list_feat_id_names(gobject)
 vector with names of available sets of feat_IDs
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Use \code{\link[=objManifest]{objManifest()}} with
+\code{output = "data.table"} instead, which lists every slot.
+
 lists the available feat id names In effect, these names are the
 feat_types and feature info in the gobject
 }

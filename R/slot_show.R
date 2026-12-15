@@ -25,7 +25,7 @@ showGiottoExpression <- function(gobject, nrows = 4, ncols = 4) {
     if (is.null(gobject)) stop("A giotto object needs to be provided \n")
 
     # 2. get availability matrix
-    available_data <- list_expression(gobject = gobject)
+    available_data <- .list_expression(gobject = gobject)
     if (is.null(available_data)) {
         cat("No expression data available \n")
     } else {
@@ -132,7 +132,7 @@ showGiottoCellMetadata <- function(gobject,
     if (is.null(gobject)) stop("A giotto object needs to be provided \n")
 
     # 2. get availability matrix
-    available_data <- list_cell_metadata(gobject = gobject)
+    available_data <- .list_cell_metadata(gobject = gobject)
     if (is.null(available_data)) {
         cat("No cell metadata available \n")
     } else {
@@ -221,7 +221,7 @@ showGiottoFeatMetadata <- function(gobject,
     if (is.null(gobject)) stop("A giotto object needs to be provided \n")
 
     # 2. get availability matrix
-    available_data <- list_feat_metadata(gobject = gobject)
+    available_data <- .list_feat_metadata(gobject = gobject)
     if (is.null(available_data)) {
         cat("No feature metadata available \n")
     } else {
@@ -311,7 +311,7 @@ showGiottoSpatLocs <- function(gobject,
     if (is.null(gobject)) stop("A giotto object needs to be provided \n")
 
     # 2. get availability matrix
-    available_data <- list_spatial_locations(gobject = gobject)
+    available_data <- .list_spatial_locations(gobject = gobject)
     if (is.null(available_data)) {
         cat("No spatial locations available \n")
     } else {
@@ -429,7 +429,7 @@ showGiottoSpatEnrichments <- function(gobject,
 
     if (is.null(gobject)) stop("A giotto object needs to be provided \n")
 
-    available_data <- list_spatial_enrichments(gobject = gobject)
+    available_data <- .list_spatial_enrichments(gobject = gobject)
 
     if (is.null(available_data)) cat("No spatial enrichments available \n")
 
@@ -489,7 +489,7 @@ showGiottoDimRed <- function(gobject,
     if (is.null(gobject)) stop("A giotto object needs to be provided \n")
 
     # 2. Get availability matrix
-    available_data <- list_dim_reductions(gobject)
+    available_data <- .list_dim_reductions(gobject)
     if (is.null(available_data)) {
         cat("No dimensional reductions available \n")
     } else {
@@ -640,7 +640,7 @@ showGiottoNearestNetworks <- function(gobject,
     if (is.null(gobject)) stop("A giotto object needs to be provided \n")
 
     # 2. get availability matrix
-    available_data <- list_nearest_networks(gobject)
+    available_data <- .list_nearest_networks(gobject)
     if (is.null(available_data)) {
         cat("No nearest neighbor networks available \n")
     } else {
@@ -753,7 +753,7 @@ showGiottoNearestNetworks <- function(gobject,
 showGiottoSpatialInfo <- function(gobject) {
     if (is.null(gobject)) stop("A giotto object needs to be provided \n")
 
-    available_data <- list_spatial_info(gobject = gobject)
+    available_data <- .list_spatial_info(gobject = gobject)
     if (is.null(available_data)) cat("No spatial info available \n")
 
     for (info in available_data$spat_info) {
@@ -780,7 +780,7 @@ showGiottoSpatialInfo <- function(gobject) {
 showGiottoFeatInfo <- function(gobject) {
     if (is.null(gobject)) stop("A giotto object needs to be provided \n")
 
-    available_data <- list_feature_info(gobject = gobject)
+    available_data <- .list_feature_info(gobject = gobject)
     if (is.null(available_data)) cat("No feature info available \n")
 
     for (info in available_data$feat_info) {
@@ -818,7 +818,7 @@ showGiottoSpatNetworks <- function(gobject,
     if (is.null(gobject)) stop("A giotto object needs to be provided \n")
 
     # 2. Get availability matrix
-    available_data <- list_spatial_networks(gobject = gobject)
+    available_data <- .list_spatial_networks(gobject = gobject)
     if (is.null(available_data)) {
         cat("No spatial networks are available \n")
     } else {
@@ -925,7 +925,7 @@ showGiottoSpatGrids <- function(gobject,
     if (is.null(gobject)) stop("A giotto object needs to be provided \n")
 
     # 2. get availability matrix
-    available_data <- list_spatial_grids(gobject = gobject)
+    available_data <- .list_spatial_grids(gobject = gobject)
     if (is.null(available_data)) {
         cat("No available spatial grids \n")
     } else {
@@ -1029,7 +1029,7 @@ showGrids <- function(...) {
 showGiottoImageNames <- function(gobject) {
     if (is.null(gobject)) stop("A giotto object needs to be provided \n")
 
-    available_data <- list_images(gobject = gobject)
+    available_data <- .list_images(gobject = gobject)
     if (is.null(available_data)) cat("No available images \n")
 
     for (image_type in unique(available_data$img_type)) {

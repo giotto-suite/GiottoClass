@@ -28,7 +28,14 @@ setMethod(
     "spin", signature(x = "giotto"),
     function(
         x, angle, x0 = NULL, y0 = NULL, spat_unit = ":all:",
-        feat_type = ":all:") {
+        feat_type = ":all:", space = NULL) {
+        # Indirect-usage path: `space = <name|giottoSpace>` records the
+        # transform as a recipe step rather than eagerly mutating
+        # subobjects. See methods-space.R for the helper.
+        if (!is.null(space)) {
+            return(.record_space_on_gobject(x, space, "spin",
+                list(angle = angle, x0 = x0, y0 = y0)))
+        }
         a <- list(angle = angle, x0 = x0, y0 = y0)
 
         checkmate::assert_character(spat_unit)
@@ -200,7 +207,7 @@ setMethod("spin", signature("giottoAffineImage"), function(x, angle = NULL, x0 =
     # update affine
     x@affine <- do.call(spin, args = a)
 
-    return(initialize(x))
+    return(initialize(x, .keep_stats = TRUE))
 })
 
 #' @rdname spin
@@ -212,9 +219,10 @@ setMethod("spin", signature("affine2d"), function(x, angle = NULL, x0 = NULL, y0
     if (is.null(y0)) a$y0 <- NULL
     # update linear
     r <- radians(angle)
-    rotate_m <- matrix(c(cos(r), sin(r), -sin(r), cos(r)), nrow = 2L)
+    # spin() turns clockwise for positive angles
+    rotate_m <- matrix(c(cos(r), -sin(r), sin(r), cos(r)), nrow = 2L)
     old_aff <- new_aff <- x@affine
-    .aff_linear_2d(new_aff) <- .aff_linear_2d(new_aff) %*% rotate_m
+    .aff_linear_2d(new_aff) <- rotate_m %*% .aff_linear_2d(new_aff)
 
     ## calc shifts ##
     # create dummy

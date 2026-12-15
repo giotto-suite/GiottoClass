@@ -2,7 +2,7 @@
 % Please edit documentation in R/slot_accessors.R
 \name{setNearestNetwork}
 \alias{setNearestNetwork}
-\alias{setNearestNetwork,giotto-method}
+\alias{setNearestNetwork,gAny-method}
 \title{Set nearest neighbor network}
 \usage{
 setNearestNetwork(
@@ -14,7 +14,7 @@ setNearestNetwork(
   ...
 )
 
-\S4method{setNearestNetwork}{giotto}(
+\S4method{setNearestNetwork}{gAny}(
   gobject,
   x,
   spat_unit = NULL,
@@ -22,7 +22,7 @@ setNearestNetwork(
   name = NULL,
   nn_type = "sNN",
   provenance = NULL,
-  verbose = TRUE,
+  verbose = NULL,
   initialize = TRUE,
   ...
 )
@@ -73,7 +73,7 @@ Other functions to set data in giotto object:
 \code{\link[=setExpression]{setExpression()}},
 \code{\link[=setFeatureInfo]{setFeatureInfo()}},
 \code{\link[=setFeatureMetadata]{setFeatureMetadata()}},
-\code{\link{setGiotto,giotto,giottoBinPoints-method}},
+\code{\link{setGiotto,gAny,giottoBinPoints-method}},
 \code{\link[=setGiottoImage]{setGiottoImage()}},
 \code{\link[=setMultiomics]{setMultiomics()}},
 \code{\link[=setPolygonInfo]{setPolygonInfo()}},

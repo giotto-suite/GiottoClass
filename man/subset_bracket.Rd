@@ -175,10 +175,10 @@ Select rows (i) and cols (j) from giotto S4 exprMat slot
 Return \code{exprMat} slot Matrix object from giotto S4
 
 
-Return \code{spatNetData} slot network data.table object from giotto S4
+Return \code{spatNetData} \code{network} slot (an igraph) from giotto S4
 
 
-Return \code{nnData} slot igraph object from giotto S4
+Return \code{nnData} \code{network} slot (an igraph) from giotto S4
 
 
 Return \code{enrData} slot enrichment data.table object from giotto S4

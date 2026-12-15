@@ -2,7 +2,7 @@
 % Please edit documentation in R/slot_accessors.R
 \name{setSpatialEnrichment}
 \alias{setSpatialEnrichment}
-\alias{setSpatialEnrichment,giotto-method}
+\alias{setSpatialEnrichment,gAny-method}
 \title{Set spatial enrichment}
 \usage{
 setSpatialEnrichment(
@@ -14,14 +14,14 @@ setSpatialEnrichment(
   ...
 )
 
-\S4method{setSpatialEnrichment}{giotto}(
+\S4method{setSpatialEnrichment}{gAny}(
   gobject,
   x,
   spat_unit = NULL,
   feat_type = NULL,
   name = NULL,
   provenance = NULL,
-  verbose = TRUE,
+  verbose = NULL,
   initialize = TRUE,
   ...
 )
@@ -70,7 +70,7 @@ Other functions to set data in giotto object:
 \code{\link[=setExpression]{setExpression()}},
 \code{\link[=setFeatureInfo]{setFeatureInfo()}},
 \code{\link[=setFeatureMetadata]{setFeatureMetadata()}},
-\code{\link{setGiotto,giotto,giottoBinPoints-method}},
+\code{\link{setGiotto,gAny,giottoBinPoints-method}},
 \code{\link[=setGiottoImage]{setGiottoImage()}},
 \code{\link[=setMultiomics]{setMultiomics()}},
 \code{\link[=setNearestNetwork]{setNearestNetwork()}},

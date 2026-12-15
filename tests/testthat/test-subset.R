@@ -28,9 +28,9 @@ test_that("subsetGiotto can subset all spat_units", {
     )
 
     # get availability tables
-    avail_ex <- list_expression(g)
-    avail_cm <- list_cell_metadata(g)
-    avail_sl <- list_spatial_locations(g)
+    avail_ex <- .list_expression(g)
+    avail_cm <- .list_cell_metadata(g)
+    avail_sl <- .list_spatial_locations(g)
 
     # expression
     for (ex_i in seq(nrow(avail_ex))) {
@@ -81,8 +81,8 @@ test_that("subsetGiotto can subset feat_type", {
     )
 
     # get availability tables
-    avail_ex <- list_expression(g)
-    avail_fm <- list_feat_metadata(g)
+    avail_ex <- .list_expression(g)
+    avail_fm <- .list_feat_metadata(g)
 
     # expression
     for (ex_i in seq(nrow(avail_ex))) {
@@ -137,9 +137,9 @@ test_that("subsetGiottoLocs works on one spat_unit", {
     )
 
     spat_unit <- activeSpatUnit(g)
-    avail_sl <- list_spatial_locations(g, spat_unit = spat_unit)
-    avail_ex <- list_expression(g, spat_unit = spat_unit)
-    avail_enr <- list_spatial_enrichments(g, spat_unit = spat_unit)
+    avail_sl <- .list_spatial_locations(g, spat_unit = spat_unit)
+    avail_ex <- .list_expression(g, spat_unit = spat_unit)
+    avail_enr <- .list_spatial_enrichments(g, spat_unit = spat_unit)
 
     for (sl_i in seq(nrow(avail_sl))) {
         sl <- getSpatialLocations(
@@ -221,6 +221,25 @@ test_that("Subsetting multiple spatial units works", {
 
 
 
+# giottoPolygon ####
+
+test_that("giottoPolygon subset by cell ID keeps the kept polygons' overlaps", {
+    gpoly <- updateGiottoPolygonObject(
+        GiottoData::loadSubObjectMini("giottoPolygon")
+    )
+    skip_if(length(overlaps(gpoly)) == 0L, "polygon mini has no overlaps")
+    ids <- spatIDs(gpoly)[1:3]
+
+    for (sub in list(gpoly[ids], subset(gpoly, cell_ids = ids))) {
+        expect_setequal(spatIDs(sub), ids)
+        for (feat in setdiff(names(sub@overlaps), "intensity")) {
+            expect_true(all(sub@overlaps[[feat]]@spat_ids %in% ids))
+        }
+    }
+})
+
+
+
 # subsetGiottoSubcellular ####
 
 test_that("subsetGiotto leaves feature types it does not subset untouched", {
@@ -244,4 +263,20 @@ test_that("subsetGiotto leaves feature types it does not subset untouched", {
         sub_g[["feat_info", "NegControlProbe"]][[1]],
         g2[["feat_info", "NegControlProbe"]][[1]]
     )
+})
+
+test_that("subsetGiotto drops multiomics results when it removes cells", {
+    su <- activeSpatUnit(g)
+    ids <- spatIDs(g, spat_unit = su)
+    gm <- setMultiomics(g, x = list(rna = stats::setNames(seq_along(ids), ids)),
+        spat_unit = su, feat_type = "rna_protein", result_name = "w_rna",
+        verbose = FALSE)
+    expect_warning(sub_g <- subsetGiotto(gm, spat_unit = su,
+        cell_ids = ids[1:6]), "multiomics\\s+results\\s+of\\s+spat_unit")
+    expect_null(sub_g@multiomics[[su]])
+    expect_no_warning(all_g <- subsetGiotto(gm, spat_unit = su,
+        cell_ids = ids))
+    expect_identical(all_g@multiomics, gm@multiomics)
+    f_g <- subsetGiotto(gm, feat_ids = sub_feat_ids)
+    expect_identical(f_g@multiomics, gm@multiomics)
 })

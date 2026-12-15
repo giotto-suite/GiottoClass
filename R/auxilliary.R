@@ -31,13 +31,13 @@ pDataDT <- function(gobject,
     )
 
 
-    if (!inherits(gobject, c("ExpressionSet", "SCESet", "seurat", "giotto"))) {
+    if (!inherits(gobject, c("ExpressionSet", "SCESet", "seurat", "gAny"))) {
         stop("only works with ExpressionSet (-like) objects")
     }
 
     if (inherits(gobject, c("ExpressionSet", "SCESet"))) {
         return(data.table::as.data.table(Biobase::pData(gobject)))
-    } else if (inherits(gobject, "giotto")) {
+    } else if (inherits(gobject, "gAny")) {
         if (is.null(match.call(expand.dots = TRUE)$output)) {
             output <- "data.table"
         } else {
@@ -82,9 +82,9 @@ fDataDT <- function(gobject,
         feat_type = feat_type
     )
 
-    if (!inherits(gobject, c("ExpressionSet", "SCESet", "giotto"))) {
+    if (!inherits(gobject, c("ExpressionSet", "SCESet", "gAny"))) {
         stop("only works with ExpressionSet (-like) objects")
-    } else if (inherits(gobject, "giotto")) {
+    } else if (inherits(gobject, "gAny")) {
         if (is.null(match.call(expand.dots = TRUE)$output)) {
             output <- "data.table"
         } else {
@@ -123,6 +123,12 @@ fDataDT <- function(gobject,
 #' @param cluster_column `character`. Cell metaadata column to map annotation
 #'  values based on.
 #' @param name new name for annotation column
+#' @param replace logical. Only consulted when the target `name` column
+#' already exists. `TRUE` (default) replaces it outright, so a row whose
+#' cluster value is `NA` or unmapped becomes `NA`. `FALSE` merges: a row the
+#' new mapping resolves is overwritten, a row it yields `NA` for keeps its
+#' existing value, which is what makes iterative annotation refinement
+#' possible.
 #' @returns `giotto` object
 #' @details You need to specify which (cluster) column you want to annotate
 #' and you need to provide an annotation vector like this:
@@ -133,6 +139,13 @@ fDataDT <- function(gobject,
 #'   \item{3. provide original cluster names to previous vector,
 #'   e.g. names(cell_types) = c(2, 1, 3)}
 #' }
+#'
+#' `NA` values in `cluster_column` are tolerated and carry through to the
+#' new annotation column as `NA` -- common on a `giottoMulti`, where joint
+#' `@cell_metadata` keeps the full population while the analysis pool is
+#' narrower. A cluster value with no entry in `annotation_vector` also
+#' becomes `NA`, and both it and any unused `annotation_vector` key are
+#' reported rather than raised.
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #'
@@ -157,7 +170,8 @@ annotateGiotto <- function(gobject,
     feat_type = NULL,
     annotation_vector = NULL,
     cluster_column = NULL,
-    name = "cell_types") {
+    name = "cell_types",
+    replace = TRUE) {
     # Set feat_type and spat_unit
     spat_unit <- set_default_spat_unit(
         gobject = gobject,
@@ -169,8 +183,7 @@ annotateGiotto <- function(gobject,
         feat_type = feat_type
     )
 
-    # data.table: set global variable
-    temp_cluster_name <- NULL
+    checkmate::assert_flag(replace)
 
     if (is.null(annotation_vector) || is.null(cluster_column)) {
         stop("\n You need to provide both a named annotation vector and
@@ -185,49 +198,57 @@ annotateGiotto <- function(gobject,
         copy_obj = TRUE
     )
 
-    # 1. verify if cluster column exist
+    # 1. verify if cluster column exists
     if (!cluster_column %in% colnames(cell_metadata[])) {
         stop("\n Cluster column is not found in cell metadata \n")
     }
 
-    # 2. verify if each cluster has an annotation
+    # 2. typo protection -- report clusters with no mapping, and
+    # annotation_vector keys matching no cluster, without interrupting.
+    # An NA cluster value is not an unannotated cluster: it is a cell the
+    # clustering never placed. Joint @cell_metadata on a giottoMulti keeps
+    # the full population while the analysis pool (PCA / nnNet / clustering)
+    # is narrower, so NAs are expected there and pass through as NA.
     uniq_names <- names(annotation_vector)
     uniq_clusters <- unique(cell_metadata[][[cluster_column]])
+    uniq_clusters <- uniq_clusters[!is.na(uniq_clusters)]
     missing_annotations <- uniq_clusters[!uniq_clusters %in% uniq_names]
     no_matching_annotations <- uniq_names[!uniq_names %in% uniq_clusters]
-
-    # stop if not all clusters in cluster column got a mapped annotation value
-    if (length(missing_annotations) > 0) {
+    if (length(missing_annotations) > 0L) {
         wrap_msg(
-            "Not all clusters have an accompanying annotation in the
-            annotation_vector: \n", "These names are missing: ",
-            as.character(missing_annotations), "\n",
-            "These annotations have no match: ",
-            as.character(no_matching_annotations)
+            "Some clusters have no entry in annotation_vector and will be",
+            "set to NA in the new column: ",
+            paste(as.character(missing_annotations), collapse = ", ")
         )
-        stop("Annotation interrupted \n")
+    }
+    if (length(no_matching_annotations) > 0L) {
+        wrap_msg(
+            "Some annotation_vector keys do not match any cluster value",
+            "and will be ignored: ",
+            paste(as.character(no_matching_annotations), collapse = ", ")
+        )
     }
 
+    # 3. map. `vec[NA_character_]` is NA and so is `vec[<unknown key>]`, so
+    # the lookup carries both cases through without a per-row `by =` walk.
+    new_vals <- unname(annotation_vector[
+        as.character(cell_metadata[][[cluster_column]])
+    ])
 
-    # 3. remove previous annotation name if it's the same
-    # but only if new name is not the same as cluster to be used
-    if (name %in% colnames(cell_metadata[])) {
-        wrap_msg('annotation name "', name,
-            '" was already used and will be overwritten',
-            sep = ""
-        )
-
-        cell_metadata[][, temp_cluster_name := annotation_vector[[
-            as.character(get(cluster_column))
-        ]], by = seq_len(nrow(cell_metadata[]))]
-        cell_metadata[][, (name) := NULL]
+    # 4. write. Full clobber by default; merge when an existing column is
+    # being refined rather than replaced.
+    if (name %in% colnames(cell_metadata[]) && isFALSE(replace)) {
+        existing <- cell_metadata[][[name]]
+        cell_metadata[][, (name) := ifelse(is.na(new_vals), existing, new_vals)]
     } else {
-        cell_metadata[][, temp_cluster_name := annotation_vector[[
-            as.character(get(cluster_column))
-        ]], by = seq_len(nrow(cell_metadata[]))]
+        if (name %in% colnames(cell_metadata[])) {
+            wrap_msg('annotation name "', name,
+                '" was already used and will be overwritten',
+                sep = ""
+            )
+        }
+        cell_metadata[][, (name) := new_vals]
     }
-
-    data.table::setnames(cell_metadata[], old = "temp_cluster_name", new = name)
     ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
     gobject <- setGiotto(gobject, cell_metadata,
         verbose = FALSE, initialize = FALSE
@@ -511,12 +532,16 @@ addCellMetadata <- function(gobject,
     # the key-based merge path regardless of the caller's by_column value.
     # Positional cbind is fragile whenever input row order doesn't match
     # cell_metadata row order; the key-based path is safe by construction.
-    # When no key column is present the original positional path still
-    # runs, but with a warning so callers can opt in to safe alignment.
+    # With no key column a single giotto keeps the positional path for
+    # back-compat (warning only); a giottoMulti refuses, because joint
+    # @cell_metadata row order carries no guarantee worth falling back on.
     has_key <- column_cell_ID %in% colnames(new_metadata)
     if (has_key) {
         by_column <- TRUE
     } else if (!isTRUE(by_column)) {
+        if (inherits(gobject, "giottoMulti")) {
+            .gm_refuse_positional_metadata("addCellMetadata", column_cell_ID)
+        }
         warning("addCellMetadata: input has no '", column_cell_ID,
             "' column / names; falling back to positional cbind. Pass a ",
             "named vector or a table with a '", column_cell_ID,
@@ -640,7 +665,7 @@ addFeatMetadata <- function(gobject,
     # 1. check hierarchical slots
     # Expression information must first exist in the gobject for the
     # corresponding metadata information to be added.
-    avail_ex <- list_expression(
+    avail_ex <- .list_expression(
         gobject = gobject,
         spat_unit = spat_unit,
         feat_type = feat_type
@@ -710,12 +735,17 @@ addFeatMetadata <- function(gobject,
     # the key-based merge path regardless of the caller's by_column value.
     # Positional cbind is fragile whenever input row order doesn't match
     # feat_metadata row order; the key-based path is safe by construction.
-    # When no key column is present the original positional path still
-    # runs, but with a warning so callers can opt in to safe alignment.
+    # Same discipline as addCellMetadata. The feature axis drifts less than
+    # the cell axis -- joint @feat_metadata is deduped by feat_ID -- but a
+    # present key still wins over positional cbind, and a giottoMulti still
+    # has no row order to fall back on.
     has_key <- column_feat_ID %in% colnames(new_metadata)
     if (has_key) {
         by_column <- TRUE
     } else if (!isTRUE(by_column)) {
+        if (inherits(gobject, "giottoMulti")) {
+            .gm_refuse_positional_metadata("addFeatMetadata", column_feat_ID)
+        }
         warning("addFeatMetadata: input has no '", column_feat_ID,
             "' column / names; falling back to positional cbind. Pass a ",
             "named vector or a table with a '", column_feat_ID,
@@ -1020,13 +1050,23 @@ calculateMetaTable <- function(gobject,
     }
 
     # data.table variables
-    uniq_ID <- NULL
+    uniq_ID <- variable <- value <- NULL
 
-    ## get metadata and create unique groups
-    metadata <- data.table::copy(pDataDT(
-        gobject,
-        feat_type = feat_type, spat_unit = spat_unit
-    ))
+    ## groups, from cell metadata only -- an unscoped lookup searches
+    ## expression first, so a metadata column sharing a feature's name would
+    ## silently return that feature
+    metadata <- spatValues(gobject,
+        feats = metadata_cols,
+        spat_unit = spat_unit,
+        feat_type = feat_type,
+        slot = "cell_metadata",
+        verbose = FALSE
+    )
+    missing_cols <- setdiff(metadata_cols, colnames(metadata))
+    if (length(missing_cols)) {
+        stop("[calculateMetaTable] `metadata_cols` not found in cell metadata: ",
+            paste(missing_cols, collapse = ", "), call. = FALSE)
+    }
     if (length(metadata_cols) > 1) {
         metadata[, uniq_ID := paste(.SD, collapse = "-"),
             by = seq_len(nrow(metadata)), .SDcols = metadata_cols
@@ -1034,16 +1074,9 @@ calculateMetaTable <- function(gobject,
     } else {
         metadata[, uniq_ID := get(metadata_cols)]
     }
-
-    ## possible groups
-    possible_groups <- unique(metadata[, metadata_cols, with = FALSE])
-    if (length(metadata_cols) > 1) {
-        possible_groups[, uniq_ID := paste(.SD, collapse = "-"),
-            by = seq_len(nrow(possible_groups)), .SDcols = metadata_cols
-        ]
-    } else {
-        possible_groups[, uniq_ID := get(metadata_cols)]
-    }
+    # first-appearance order, which the output keeps
+    possible_groups <- unique(metadata[, c(metadata_cols, "uniq_ID"),
+        with = FALSE])
 
     ## get expression data
     values <- match.arg(
@@ -1061,35 +1094,37 @@ calculateMetaTable <- function(gobject,
         output = "matrix"
     )
     if (!is.null(selected_feats)) {
-        expr_values <- expr_values[rownames(expr_values) %in% selected_feats, ]
-    }
-
-    ## summarize unique groups (average)
-    result_list <- list()
-
-    for (row in seq_len(nrow(possible_groups))) {
-        uniq_identifiier <- possible_groups[row][["uniq_ID"]]
-        selected_cell_IDs <- metadata[uniq_ID == uniq_identifiier][["cell_ID"]]
-        sub_expr_values <- expr_values[
-            ,
-            colnames(expr_values) %in% selected_cell_IDs
+        expr_values <- expr_values[
+            rownames(expr_values) %in% selected_feats, ,
+            drop = FALSE
         ]
-
-        if (is.vector(sub_expr_values) == FALSE) {
-            subvec <- rowMeans_flex(sub_expr_values)
-        } else {
-            subvec <- sub_expr_values
-        }
-        result_list[[row]] <- subvec
     }
-    finaldt <- data.table::as.data.table(do.call("rbind", result_list))
-    possible_groups_res <- cbind(possible_groups, finaldt)
-    possible_groups_res_melt <- data.table::melt.data.table(
-        possible_groups_res,
-        id.vars = c(metadata_cols, "uniq_ID")
+
+    ## per-group means in one grouped featStats call, which disk backends
+    ## stream in a single pass. `stats = "sum"` asks for the means only.
+    labels <- stats::setNames(
+        as.character(metadata$uniq_ID), metadata$cell_ID
+    )
+    st <- analyzeData(expr_values, new("featStatsParam", param = list()),
+        groups = labels, stats = "sum"
     )
 
-    return(possible_groups_res_melt)
+    ## long format, feature by feature. A group with no cells in the matrix
+    ## has no row in `st`; its mean over zero cells is NaN, as before.
+    feats <- rownames(expr_values)
+    n_grp <- nrow(possible_groups)
+    grp <- as.character(possible_groups$uniq_ID)
+    hit <- match(
+        paste(rep(grp, times = length(feats)), rep(feats, each = n_grp),
+            sep = "\r"),
+        paste(st$group, st$feats, sep = "\r")
+    )
+    out <- possible_groups[rep(seq_len(n_grp), times = length(feats))]
+    out[, variable := factor(rep(feats, each = n_grp), levels = feats)]
+    out[, value := st$mean_expr[hit]]
+    out[is.na(hit), value := NaN]
+
+    return(out[])
 }
 
 
@@ -1188,7 +1223,10 @@ calculateMetaTableCells <- function(gobject,
 #' @param feat_clusters numerical vector with features as names
 #' @param stat statistical transformation to calculate across the cluster
 #' features per cell to get the metafeature value. Provided defaults are
-#' "mean", 'sum', "max", and "min". If a function  is supplied instead,
+#' "mean", "zmean", "sum", "max", and "min". "zmean" averages the features
+#' after scaling each to mean 0 and standard deviation 1 across cells, so
+#' highly expressed features do not dominate the score; features without
+#' variance are left out. If a function is supplied instead,
 #' it will be run via `apply(MARGIN = 2)` across the expression matrix to
 #' calculate  the metafeature value.
 #' @param rescale_to numeric vector of length 2. (optional) New maximum and
@@ -1311,7 +1349,7 @@ createMetafeats <- function(gobject,
     feat_type = NULL,
     expression_values = c("normalized", "scaled", "custom"),
     feat_clusters,
-    stat = c("mean", "sum", "max", "min"),
+    stat = c("mean", "zmean", "sum", "max", "min"),
     rescale_to = NULL,
     name = paste0("metafeat_", ifelse(is.function(stat), "custom", stat)),
     return_gobject = TRUE,
@@ -1334,12 +1372,13 @@ createMetafeats <- function(gobject,
         }
     }
 
-    preset_stats <- c("mean", "sum", "max", "min")
+    preset_stats <- c("mean", "zmean", "sum", "max", "min")
     if (is.character(stat)) {
         # preset stat_fun
         stat <- match.arg(stat, choices = preset_stats)
         stat_fun <- switch(stat,
             "mean" = colMeans_flex,
+            "zmean" = .colmeans_z,
             "sum" = colSums_flex,
             "max" = function(x) apply(x, MARGIN = 2L, FUN = max),
             "min" = function(x) apply(x, MARGIN = 2L, FUN = min),
@@ -1394,7 +1433,13 @@ createMetafeats <- function(gobject,
     )
 
     ## calculate metafeat ##
-    res_final <- if (is.vector(feat_clusters)) {
+    # mean and sum are a product of the expression with a features x modules
+    # weight matrix: one pass over the values for all modules, which is what
+    # lets a disk-backed store score them without a pass per module
+    res_final <- if (is.character(stat) && stat %in% c("mean", "sum")) {
+        .calc_metafeat_proj(feat_clusters, expr_values,
+            mean = identical(stat, "mean"))
+    } else if (is.vector(feat_clusters)) {
         do.call(.calc_metafeat_vec, args = calc_args)
     } else if (inherits(feat_clusters, "data.frame")) {
         do.call(.calc_metafeat_dt, args = calc_args)
@@ -1423,7 +1468,7 @@ createMetafeats <- function(gobject,
 
     if (isTRUE(return_gobject)) {
         ## enrichment scores
-        spenr_names <- list_spatial_enrichments_names(
+        spenr_names <- .list_spatial_enrichments_names(
             gobject = gobject,
             spat_unit = spat_unit,
             feat_type = feat_type
@@ -1454,6 +1499,40 @@ createMetafeats <- function(gobject,
     }
 }
 
+
+# mean or sum of each module's features per cell, as crossprod(W, expr):
+# W holds each feature's weight (1, or `w`) in its module's column. Features
+# absent from `expr_values` are skipped, as the per-module loop does.
+.calc_metafeat_proj <- function(x, expr_values, mean = TRUE) {
+    clus <- feat <- w <- NULL  # NSE
+    tab <- if (is.vector(x)) {
+        data.table::data.table(clus = unname(x), feat = names(x), w = 1)
+    } else if (inherits(x, "data.frame")) {
+        tab <- data.table::as.data.table(x)
+        if (!"w" %in% names(tab)) tab[, w := 1]
+        tab[, list(clus, feat, w)]
+    } else {
+        stop(wrap_txtf(
+            "`feat_clusters` is neither a vector nor a data.frame-like input",
+            errWidth = TRUE
+        ), call. = FALSE)
+    }
+    clusters <- mixedsort(unique(tab$clus))
+    tab <- tab[feat %in% rownames(expr_values)]
+    tab <- tab[!duplicated(tab[, list(clus, feat)])]
+    feats <- unique(tab$feat)
+    W <- matrix(0, nrow = length(feats), ncol = length(clusters))
+    W[cbind(match(tab$feat, feats), match(tab$clus, clusters))] <- tab$w
+    scores <- as.matrix(Matrix::crossprod(W,
+        expr_values[feats, , drop = FALSE]))
+    if (mean) {
+        n <- tabulate(match(tab$clus, clusters), nbins = length(clusters))
+        scores <- scores / n
+    }
+    res <- data.table::as.data.table(t(scores))
+    colnames(res) <- as.character(clusters)
+    res
+}
 
 # `x` should be a vector (numeric or character) with names.
 # The metafeatures/clusters are defined by the numerical values
@@ -1528,6 +1607,18 @@ createMetafeats <- function(gobject,
     return(res_final)
 }
 
+# column means of the rows scaled to mean 0, sd 1; rows without variance
+# are left out
+.colmeans_z <- function(x) {
+    x <- as.matrix(x)
+    sdv <- matrixStats::rowSds(x)
+    keep <- is.finite(sdv) & sdv > 0
+    if (!any(keep)) return(rep(NA_real_, ncol(x)))
+    z <- (x[keep, , drop = FALSE] - rowMeans(x[keep, , drop = FALSE])) /
+        sdv[keep]
+    colMeans(z)
+}
+
 # rescale a numeric vector input to a new min and max
 # values are zeroed before scaling
 .rescalev <- function(x, rmin, rmax) {
@@ -1535,7 +1626,8 @@ createMetafeats <- function(gobject,
     xmin <- rx[1L]
     xmax <- rx[2L]
     if (xmax == xmin) {
-        return(mean(rmin, rmax)) # return midpoint of rescaled range
+        # midpoint of the rescaled range, for every value
+        return(rep(mean(c(rmin, rmax)), length(x)))
     }
 
     # zero values
@@ -1571,7 +1663,7 @@ createMetafeats <- function(gobject,
     spat_unit <- feat_type <- name <- NULL
 
     # metadata
-    avail_cm <- list_cell_metadata(gobject)
+    avail_cm <- .list_cell_metadata(gobject)
     if (!is.null(avail_cm)) {
         for (cm_i in seq(nrow(avail_cm))) {
             cm <- getCellMetadata(
@@ -1593,7 +1685,7 @@ createMetafeats <- function(gobject,
         }
     }
 
-    avail_fm <- list_feat_metadata(gobject)
+    avail_fm <- .list_feat_metadata(gobject)
     if (!is.null(avail_fm)) {
         for (fm_i in seq(nrow(avail_fm))) {
             fm <- getFeatureMetadata(
@@ -1616,7 +1708,7 @@ createMetafeats <- function(gobject,
     }
 
     # spatlocs
-    avail_sl <- list_spatial_locations(gobject)
+    avail_sl <- .list_spatial_locations(gobject)
     if (!is.null(avail_sl)) {
         for (sl_i in seq(nrow(avail_sl))) {
             sl <- getSpatialLocations(
@@ -1639,7 +1731,7 @@ createMetafeats <- function(gobject,
     }
 
     # spatial enrichment
-    avail_se <- list_spatial_enrichments(gobject)
+    avail_se <- .list_spatial_enrichments(gobject)
     if (!is.null(avail_se)) {
         for (se_i in seq(nrow(avail_se))) {
             se <- getSpatialEnrichment(
@@ -1662,35 +1754,8 @@ createMetafeats <- function(gobject,
         }
     }
 
-    # spatial network
-    avail_sn <- list_spatial_networks(gobject)
-    if (!is.null(avail_sn)) {
-        for (sn_i in seq(nrow(avail_sn))) {
-            sn <- getSpatialNetwork(
-                gobject = gobject,
-                spat_unit = avail_sn[sn_i, spat_unit],
-                name = avail_sn[sn_i, name],
-                output = "spatialNetworkObj"
-            )
-            if (!is.null(slot(sn, "networkDT_before_filter"))) {
-                slot(sn, "networkDT_before_filter") <- data.table::setalloccol(
-                    slot(sn, "networkDT_before_filter")
-                )
-            }
-            if (!is.null(sn[])) {
-                sn[] <- data.table::setalloccol(sn[])
-                gobject <- setSpatialNetwork(
-                    gobject = gobject,
-                    x = sn,
-                    verbose = FALSE,
-                    initialize = FALSE
-                )
-            }
-        }
-    }
-
     # spatial grid
-    avail_sg <- list_spatial_grids(gobject)
+    avail_sg <- .list_spatial_grids(gobject)
     if (!is.null(avail_sg)) {
         for (sg_i in seq(nrow(avail_sg))) {
             sg <- getSpatialGrid(
@@ -1712,4 +1777,185 @@ createMetafeats <- function(gobject,
         }
     }
     return(gobject)
+}
+
+
+# subobject narrowing ####
+
+#' Narrow a subobject to a surviving set of cell and/or feature IDs.
+#'
+#' Single source of truth for which axis of each subobject class is cell-keyed
+#' and which is feature-keyed. `NULL` for either argument means "no narrowing
+#' on that axis"; a class with no such axis passes through untouched.
+#'
+#' Two narrowing channels share this. The eager one records a surviving set on
+#' a `giottoMulti`'s `@cell_ID` / `@feat_ID` and applies it when a
+#' shared-domain getter reads a joint slot (`.gm_apply_view()`). The recipe
+#' one resolves a view lazily and applies it per subobject via
+#' `resolveRecipe()`. They differ in where the ID set comes from, not in how
+#' a given class is filtered — so that part lives here rather than in both.
+#'
+#' In-memory only: a backed subobject is materialized to be filtered. A
+#' coordinator that can push the filter into its storage should do that
+#' instead of calling this.
+#' @keywords internal
+#' @noRd
+#' Narrow a terraVectData ID cache alongside the geometry it describes.
+#'
+#' `NA_character_` is the "not computed" sentinel and must survive as-is —
+#' overwriting it with a narrowed set would claim a cache that was never
+#' built.
+#' @noRd
+.narrow_id_cache <- function(cache, keep) {
+    if (length(cache) == 1L && is.na(cache)) return(cache)
+    cache[cache %in% keep]
+}
+
+.narrow_subobject <- function(x, cells = NULL, feats = NULL) {
+    if (is.null(cells) && is.null(feats)) return(x)
+
+    if (inherits(x, "exprObj")) {
+        mat <- x[]
+        if (!is.null(cells)) {
+            mat <- mat[, colnames(mat) %in% cells, drop = FALSE]
+        }
+        if (!is.null(feats)) {
+            mat <- mat[rownames(mat) %in% feats, , drop = FALSE]
+        }
+        x[] <- mat
+        return(x)
+    }
+
+    if (inherits(x, c("cellMetaObj", "spatEnrObj"))) {
+        if (!is.null(cells)) {
+            cell_ID <- NULL # data.table NSE
+            x[] <- x[][cell_ID %in% cells]
+        }
+        return(x)
+    }
+
+    if (inherits(x, "featMetaObj")) {
+        if (!is.null(feats)) {
+            feat_ID <- NULL # data.table NSE
+            x[] <- x[][feat_ID %in% feats]
+        }
+        return(x)
+    }
+
+    if (inherits(x, "dimObj")) {
+        if (!is.null(cells)) {
+            coords <- x@coordinates
+            x@coordinates <- coords[rownames(coords) %in% cells, , drop = FALSE]
+        }
+        return(x)
+    }
+
+    if (inherits(x, "nnNetObj")) {
+        net <- x@network
+        if (!is.null(cells)) {
+            if (igraph::is_igraph(net)) {
+                keep <- names(igraph::V(net)) %in% cells
+                x@network <- igraph::induced_subgraph(
+                    net, igraph::V(net)[keep])
+            } else {
+                # A backed carrier narrows itself: `[` over a vertex-ID set
+                # is defined as the induced subgraph there too, and stays
+                # lazy -- so the narrowed network keeps its backing instead
+                # of being read into memory to answer this. These used to be
+                # passed through untouched, which is worse than erroring: the
+                # caller got a network still holding every cell it had before
+                # the subset, with nothing to say so.
+                x@network <- net[cells]
+            }
+        }
+        return(x)
+    }
+
+    # spatial classes (cell axis) — used by the giottoMulti per-child
+    # output filter (.gm_narrow_child_outputs); IDs here are child-local
+
+    if (inherits(x, "spatLocsObj")) {
+        if (!is.null(cells)) {
+            cell_ID <- NULL # data.table NSE
+            x[] <- x[][cell_ID %in% cells]
+        }
+        return(x)
+    }
+
+    if (inherits(x, "spatialNetworkObj")) {
+        net <- x@network
+        # Narrow the graph directly when it is one. Going through the edge
+        # table instead round-trips igraph -> DT -> igraph and loses every
+        # vertex that has no surviving edge, so a narrowed network would
+        # silently report fewer nodes than cells that survived. Same shape
+        # as the nnNetObj branch above; the DT path stays for a @network
+        # that is not an igraph (a dataStore on a backed object).
+        if (!is.null(cells) && igraph::is_igraph(net)) {
+            keep <- names(igraph::V(net)) %in% cells
+            x@network <- igraph::induced_subgraph(net, igraph::V(net)[keep])
+            return(x)
+        }
+        if (!is.null(cells) && !data.table::is.data.table(net)) {
+            # backed carrier -- see the nnNetObj branch above
+            x@network <- net[cells]
+            return(x)
+        }
+        if (!is.null(cells)) {
+            from <- to <- NULL # NSE
+            x[] <- x[][from %in% cells & to %in% cells]
+        }
+        return(x)
+    }
+
+    if (inherits(x, "giottoPolygon")) {
+        if (!is.null(cells)) {
+            sv <- x@spatVector
+            if (inherits(sv, "SpatVector")) {
+                keep <- terra::values(sv)$poly_ID %in% cells
+                x@spatVector <- sv[keep, ]
+            } else {
+                # a backed geometry store narrows lazily, through its own
+                # subset method
+                poly_ID <- NULL # NSE
+                x@spatVector <- subset(sv, poly_ID %in% cells)
+            }
+            if (!is.null(x@spatVectorCentroids)) {
+                cv <- x@spatVectorCentroids
+                keep_c <- terra::values(cv)$poly_ID %in% cells
+                x@spatVectorCentroids <- cv[keep_c, ]
+            }
+            # The cache is what spatIDs() reads, so leaving it alone makes
+            # a narrowed polygon report IDs its geometry no longer has.
+            x@unique_ID_cache <- .narrow_id_cache(x@unique_ID_cache, cells)
+        }
+        return(x)
+    }
+
+    # spatial class (feature axis) — giottoPoints geometries key on
+    # feat_ID, so the narrowing axis is features, not cells
+
+    if (inherits(x, "giottoPoints")) {
+        if (!is.null(feats)) {
+            sv <- x@spatVector
+            keep <- terra::values(sv)$feat_ID %in% feats
+            x@spatVector <- sv[keep, ]
+            x@unique_ID_cache <- .narrow_id_cache(x@unique_ID_cache, feats)
+        }
+        return(x)
+    }
+
+    # bare SpatVector — what getPolygonInfo / getFeatureInfo return when not
+    # wrapped as giotto classes. The ID column names the axis: poly_ID is
+    # cell-keyed, feat_ID is feature-keyed.
+    if (inherits(x, "SpatVector")) {
+        vals <- terra::values(x)
+        if (!is.null(cells) && "poly_ID" %in% names(vals)) {
+            x <- x[vals$poly_ID %in% cells, ]
+        } else if (!is.null(feats) && "feat_ID" %in% names(vals)) {
+            x <- x[vals$feat_ID %in% feats, ]
+        }
+        return(x)
+    }
+
+    x
 }

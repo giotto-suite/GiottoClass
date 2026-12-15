@@ -8,6 +8,23 @@ NULL
 setGeneric("spatIDs", function(x, ...) standardGeneric("spatIDs"))
 setGeneric("spatIDs<-", function(x, ..., value) standardGeneric("spatIDs<-"))
 setGeneric("featIDs", function(x, ...) standardGeneric("featIDs"))
+# Methods and documentations found in methods-remapCellIDs.R
+# `prefix` is checked here, once for every method, including the store
+# methods other packages register.
+setGeneric("remapCellIDs",
+    function(x, y, prefix, ...) {
+        if (missing(prefix)) {
+            stop("[remapCellIDs] `prefix` is required", call. = FALSE)
+        }
+        checkmate::assert_string(prefix, min.chars = 1L)
+        if (grepl(.gm_id_sep, prefix, fixed = TRUE)) {
+            stop("[remapCellIDs] `prefix` cannot contain '", .gm_id_sep, "'",
+                call. = FALSE)
+        }
+        standardGeneric("remapCellIDs")
+    },
+    signature = c("x", "y")
+)
 
 ## instructions ####
 # Methods and documentations found in methods-instructions.R
@@ -50,6 +67,14 @@ setGeneric(
 # Some objects may operate base on on-disk files.
 setGeneric("reconnect", function(x, ...) standardGeneric("reconnect"))
 
+# copy() S4 generic ####
+setGeneric("copy",
+    function(x) standardGeneric("copy"),
+    useAsDefault = data.table::copy
+)
+
+# lazy operations ####
+setGeneric("doDeferred", function(x, ...) standardGeneric("doDeferred"))
 
 # Object Characteristics ####
 
@@ -62,38 +87,14 @@ if (!isGeneric("dim")) setOldClass("dim")
 if (!isGeneric("colnames")) setOldClass("colnames")
 if (!isGeneric("rownames")) setOldClass("rownames")
 
-
-# copy() S4 generic ####
-setGeneric("copy",
-    function(x) standardGeneric("copy"),
-    useAsDefault = data.table::copy
-)
-
-
-# lazy operations ####
-setGeneric("doDeferred", function(x, ...) standardGeneric("doDeferred"))
-
-
-
-# spatial operations ####
-setGeneric(
-    "calculateOverlap",
-    function(x, y, ...) standardGeneric("calculateOverlap")
-)
-setGeneric(
-    "overlapToMatrix",
-    function(x, ...) standardGeneric("overlapToMatrix")
-)
-
 #' @title Data Processing
 #' @name processData
-#' @description Generic for processing an object containing measured values.
-#' Specific methods should be defined for this generic to
-#' perform pre or post processing specific to a data class type. No methods
-#' are exported from \pkg{GiottoClass}. The methods, which may
-#' differ depending on the input data, are attached from other packages which
-#' focus on analyses and/or alternative data representations with specific ways
-#' to implement those analyses.
+#' @description Generic for processing an object containing measured values
+#' into the same shape: a matrix in, a matrix out, or a `giotto` object whose
+#' input is processed and written back. On an object, `key =` names the input
+#' (see [gkey()]) and defaults to what the method has always read. Methods
+#' for analyses are attached from other packages which focus on analyses
+#' and/or alternative data representations.
 #' @param x a data object
 #' @param param a [processParam-class] inheriting object
 #' @param ... additional arguments, for use in specific methods
@@ -114,6 +115,85 @@ setGeneric("processData", function(x, param, ...) standardGeneric("processData")
 #' @returns Clustering results. Exact outputs may depend on param settings
 #' @export
 setGeneric("clusterData", function(x, param, ...) standardGeneric("clusterData"))
+#' @title Data Analysis
+#' @name analyzeData
+#' @description Generic for analyzing an object containing measured values,
+#' producing computed outputs or summary statistics about the data rather than
+#' transforming it. Specific methods should be defined for this generic to
+#' perform analyses specific to a data class type. \pkg{GiottoClass} provides
+#' the arithmetic summaries other packages build on ([featStatsParam-class],
+#' [cellStatsParam-class]) and [labelProportionsParam-class]. Methods that
+#' embody an analysis choice, or that implement these for alternative data
+#' representations, are attached from other packages.
+#' @param x a data object
+#' @param param a [analyzeParam-class] inheriting object
+#' @param ... additional arguments, for use in specific methods
+#' @returns A \code{data.table} of computed values or summary statistics
+#' @export
+setGeneric("analyzeData", function(x, param, ...) standardGeneric("analyzeData"))
+#' @title Data Filter
+#' @name filterData
+#' @description Generic for filtering an object containing measured values,
+#' producing a selection (typically a list of IDs to keep) rather than
+#' transformed data or summary statistics. Specific methods should be
+#' defined for this generic to perform filtering specific to a data class
+#' type. No methods are exported from \pkg{GiottoClass}. The methods, which
+#' may differ depending on the input data, are attached from other packages
+#' which focus on filtering and/or alternative data representations with
+#' specific ways to implement those filters.
+#' @param x a data object
+#' @param param a [filterParam-class] inheriting object
+#' @param ... additional arguments, for use in specific methods
+#' @returns A selection (typically a list of character ID vectors)
+#' @export
+setGeneric("filterData", function(x, param, ...) standardGeneric("filterData"))
+#' @title Data Reduction
+#' @name reduceData
+#' @description Generic for reducing an object containing measured values
+#' to a lower-dimensional decomposition or embedding (PCA, UMAP, tSNE,
+#' ...), distinct from [processData()] (same-shape transform),
+#' [analyzeData()] (summary stats), and [filterData()] (selection).
+#' Specific methods should be defined for this generic to perform
+#' reductions specific to a data class type. No methods are exported from
+#' \pkg{GiottoClass}. The methods, which may differ depending on the input
+#' data, are attached from other packages which focus on reduction methods
+#' and/or alternative data representations with specific ways to implement
+#' those reductions.
+#' @param x a data object
+#' @param param a [reduceParam-class] inheriting object
+#' @param ... additional arguments, for use in specific methods
+#' @returns A decomposition (typically a list of matrices/vectors,
+#' e.g. `list(u, d, v, sdev, eigenvalues)` for PCA)
+#' @export
+setGeneric("reduceData", function(x, param, ...) standardGeneric("reduceData"))
+#' @title Create a Network
+#' @name createNetwork
+#' @description Generic for constructing a network (graph) from
+#' coordinates, features, or an embedding. Methods dispatch on the input
+#' data class and a [networkParam-class]-inheriting object that selects
+#' the algorithm (kNN, sNN, Delaunay, ...). Part of the `create<Noun>`
+#' object-construction family. Distinct from analysis-stage operations
+#' such as [processData()], [filterData()], [reduceData()], and
+#' [analyzeData()].
+#' @param x a data object (matrix, [spatLocsObj-class], [dimObj-class],
+#' [giotto-class], or a GiottoDisk `fileStore`)
+#' @param param a [networkParam-class]-inheriting object
+#' @param ... additional arguments, for use in specific methods
+#' @returns A network. Concrete type depends on the Param's `output` slot
+#' and any supplied `backend`: `"data.table"` of edges, `igraph`, or a
+#' GiottoDisk `parquetEdgeStore`.
+#' @export
+setGeneric("createNetwork", function(x, param, ...) standardGeneric("createNetwork"))
+
+# spatial operations ####
+setGeneric(
+    "calculateOverlap",
+    function(x, y, ...) standardGeneric("calculateOverlap")
+)
+setGeneric(
+    "overlapToMatrix",
+    function(x, ...) standardGeneric("overlapToMatrix")
+)
 
 # Methods and documentations found in methods-spatShift.R
 
@@ -157,6 +237,23 @@ setGeneric("featType<-", function(x, ..., value) standardGeneric("featType<-"))
 ## objName() generic ####
 setGeneric("objName", function(x) standardGeneric("objName"))
 setGeneric("objName<-", function(x, value) standardGeneric("objName<-"))
+
+## objManifest() generic ####
+# Documentation and methods found in manifest.R
+setGeneric("objManifest", function(x, ...) standardGeneric("objManifest"))
+
+## objHistory() generic ####
+# Documentation and methods found in function_logging.R
+setGeneric("objHistory", function(x, ...) standardGeneric("objHistory"))
+
+## methodCitation() generic ####
+# Documentation and methods found in citations.R
+setGeneric("methodCitation", function(x, ...) standardGeneric("methodCitation"))
+
+## fingerprint_data() generic ####
+# Documentation and methods found in manifest.R
+setGeneric("fingerprint_data",
+    function(x, ...) standardGeneric("fingerprint_data"))
 
 ## setGiotto() generic ####
 setGeneric("setGiotto", function(gobject, x, ...) standardGeneric("setGiotto"))

@@ -6,11 +6,12 @@
 \usage{
 createSpatialDelaunayNetwork(
   gobject,
-  name = "Delaunay_network",
+  name = NULL,
+  default_name = "Delaunay_network",
   spat_unit = NULL,
   feat_type = NULL,
   spat_loc_name = NULL,
-  method = c("deldir", "delaunayn_geometry", "RTriangle"),
+  method = c("delaunayn_geometry", "deldir", "RTriangle"),
   dimensions = "all",
   maximum_distance = "auto",
   minimum_k = 0,
@@ -21,6 +22,7 @@ createSpatialDelaunayNetwork(
   verbose = TRUE,
   return_gobject = TRUE,
   output = c("spatialNetworkObj", "data.table"),
+  space = NULL,
   ...
 )
 }
@@ -28,6 +30,11 @@ createSpatialDelaunayNetwork(
 \item{gobject}{giotto object}
 
 \item{name}{name for spatial network (default = 'delaunay_network')}
+
+\item{default_name}{name to fall back on when \code{name} is \code{NULL}, before the
+coordinate frame is prefixed. Exists so that one composition site can
+serve every entry point while each keeps its own spelling; callers do not
+normally set it.}
 
 \item{spat_unit}{spatial unit}
 
@@ -69,6 +76,17 @@ final triangulation from the output.}
 \item{output}{character. Object type to return spatial network as when
 \code{return_gobject = FALSE}. (default: 'spatialNetworkObj')}
 
+\item{space}{(\code{giottoMulti} only) \code{character(1)}. Name of a coordinate
+frame recorded on the object, or \code{NULL} (default) for each sample's own
+native frame. The frame decides the job: every sample it covers gets a
+network built in that frame's coordinates, written into its own
+\verb{@spatial_network} slot — so this mutates the wrapped children.
+
+This is \strong{not} a sample selector. An artifact generator takes none,
+because once the rows are in a slot nothing downstream can tell which
+the selector admitted (see \code{adr/0006}). To build over a subset of
+samples, record a space over them, or subset with \code{mg[...]} first.}
+
 \item{\dots}{Other additional parameters}
 }
 \value{
@@ -83,6 +101,34 @@ Creates a spatial Delaunay network as explained
 in \code{\link[geometry]{delaunayn}} (default), \code{\link[deldir]{deldir}},
 or \code{\link[RTriangle]{triangulate}}.
 }
+\section{Choosing a Delaunay backend}{
+
+All three backends compute the same exact triangulation -- on 50,000 uniform
+points each returns the identical 149,978 edges -- so the choice is purely
+one of implementation speed, and \code{deldir} is by a wide margin the slowest:\tabular{lll}{
+   points \tab \code{deldir} \tab \code{delaunayn_geometry} \cr
+   20,000 \tab 3.7 s \tab 0.14 s \cr
+   50,000 \tab 21.1 s \tab 0.20 s \cr
+   200,000 \tab ~363 s \tab 0.94 s \cr
+}
+
+
+\code{"delaunayn_geometry"} is the default. It is also the only backend that
+handles 3D. \code{deldir} is in Suggests and must be installed to use it.
+
+Three caveats. Where points are exactly cocircular, as on a square grid of
+bins, the triangulation is not unique and the backends can choose different
+diagonals (about 17\% of edges on a 100 x 100 grid); pass \code{method = "deldir"}
+to reproduce a network built before geometry became the default. Qhull
+can also struggle with exactly cocircular input -- a grid-aligned platform
+such as Visium -- in which case pass
+\code{options = "Qbb Qc Qz"}; a 10,000-point exact grid worked with the default
+\code{"Pp"} in testing, but the failure mode is degenerate input rather than
+size. And \code{deldir} peaks around 2.9 GB of memory at 200,000 points against
+\code{geometry}'s 0.24 GB, so on a large section it is the memory, not just the
+wait, that bites.
+}
+
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
 

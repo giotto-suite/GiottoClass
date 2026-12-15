@@ -10,7 +10,18 @@ setClassUnion("nullOrList", c("NULL", "list"))
 setClassUnion("nullOrInstructions", c("nullOrList", "giottoInstructions"))
 setClassUnion("nullOrDatatable", c("NULL", "data.table"))
 setClassUnion("nullOrLogical", c("NULL", "logical"))
-# see zzz.R for allMatrix
+
+#' @title allMatrix
+#' @name allMatrix-class
+#' @aliases allMatrix
+#' @description
+#' Class union of the matrix representations that expression-type methods
+#' dispatch on: base `matrix` and \pkg{Matrix} classes, plus `DelayedArray`
+#' and \pkg{BPCells} `IterableMatrix` when those packages are installed. The
+#' optional members are added at load time (see `zzz.R`), so this package
+#' does not depend on either.
+#' @exportClass allMatrix
+setClassUnion("allMatrix", members = c("matrix", "Matrix"))
 
 #' @title gIndex
 #' @description
@@ -19,6 +30,31 @@ setClassUnion("nullOrLogical", c("NULL", "logical"))
 #' @keywords internal
 #' @noRd
 setClassUnion("gIndex", c("numeric", "logical", "character"))
+
+# ** gAny Class ####
+#' @title gAny virtual class
+#' @description
+#' Base extension point for giotto-compatible analysis objects. Acts purely as
+#' a dispatch tag, so shared-domain methods (expression, dim reduction, NN
+#' networks, cell metadata, etc.) are written once via
+#' `setMethod("foo", "gAny", ...)` and apply to every container that opts in.
+#'
+#' Defines no slots. A subclass is free to represent shared concepts however it
+#' likes, and `gAny`-level methods reach them through accessor generics rather
+#' than direct slot access. That is what lets a container participate in the
+#' shared-domain API without inheriting `giotto`'s spatial slots — and without
+#' spatial-domain methods silently falling through to slots it does not have.
+#' An unimplemented method fails loudly via no-method dispatch instead.
+#'
+#' Exported so that analysis packages can attach their container-level
+#' methods to `gAny` too, covering `giotto` and `giottoMulti` with one method.
+#' @name gAny-class
+#' @keywords internal
+#' @exportClass gAny
+setClass(
+    "gAny",
+    contains = "VIRTUAL"
+)
 
 # ** giottoSubobject Class ####
 #' @keywords internal
@@ -140,11 +176,11 @@ setClass("nnData",
     contains = "VIRTUAL",
     slots = list(
         nn_type = "character",
-        igraph = "ANY"
+        network = "ANY"
     ),
     prototype = methods::prototype(
         nn_type = NA_character_,
-        igraph = NULL
+        network = NULL
     )
 )
 
@@ -158,16 +194,16 @@ setClass("spatNetData",
         method = "character",
         parameters = "ANY",
         outputObj = "ANY",
-        networkDT = "nullOrDatatable",
-        networkDT_before_filter = "nullOrDatatable",
+        network = "ANY",
+        unfiltered = "ANY",
         cellShapeObj = "ANY"
     ),
     prototype = methods::prototype(
         method = NA_character_,
         parameters = NULL,
         outputObj = NULL,
-        networkDT = NULL,
-        networkDT_before_filter = NULL,
+        network = NULL,
+        unfiltered = NULL,
         cellShapeObj = NULL
     )
 )

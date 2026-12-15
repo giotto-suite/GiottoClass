@@ -8,7 +8,7 @@ saveGiotto(
   gobject,
   foldername = "saveGiottoDir",
   dir = getwd(),
-  method = c("RDS", "qs"),
+  method = c("RDS", "qs2"),
   method_params = list(),
   overwrite = FALSE,
   export_image = TRUE,
@@ -21,13 +21,15 @@ saveGiotto(
 \arguments{
 \item{gobject}{Giotto object}
 
-\item{foldername}{Folder name}
+\item{foldername}{Folder name, created inside \code{dir}. A single folder:
+parent folders go in \code{dir}. (ignored when \code{gsource} is managed)}
 
-\item{dir}{Directory where to create the folder}
+\item{dir}{Directory where to create the folder
+(ignored when \code{gsource} is managed)}
 
-\item{method}{method to save main object}
+\item{method}{method to save main object: \code{"RDS"} or \code{"qs2"}}
 
-\item{method_params}{additional method parameters for RDS or qs}
+\item{method_params}{additional method parameters for RDS or qs2}
 
 \item{overwrite}{Overwrite existing folders}
 
@@ -47,18 +49,24 @@ when saving. Dropping them can improve performance for large datasets.}
 \item{...}{additional parameters for \code{\link[terra]{writeRaster}}}
 }
 \value{
-Creates a directory with Giotto object information
+The giotto object, invisibly. Save a backed object as
+\code{g <- saveGiotto(g)}: the save can change it, adopting data into the
+project and recording the snapshot it now matches. An in-memory object
+is returned as given.
 }
 \description{
-Saves a Giotto object to a specific folder structure
+Saves a Giotto object to a specific folder structure.
+Save location and behavior changes when the managed by a \code{gsource}
+inheriting project manager (see \link[GiottoDisk:gsource]{GiottoDisk::gsource} and
+\link[GiottoDisk:gDirSource-class]{GiottoDisk::gDirSource} for examples).
 }
 \details{
 Works together with \code{\link{loadGiotto}} to save and re-load
 Giotto objects. Additional method_params need to be provided as a list
-and will go to \code{\link[base]{saveRDS}} or \code{\link[qs]{qsave}}
+and will go to \code{\link[base]{saveRDS}} or \code{\link[qs2]{qs_save}}
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
 
-saveGiotto(gobject = g, dir = tempdir(), overwrite = TRUE)
+g <- saveGiotto(gobject = g, dir = tempdir(), overwrite = TRUE)
 }

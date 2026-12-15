@@ -15,6 +15,9 @@ list_spatial_locations_names(gobject, spat_unit = NULL)
 vector with names of available spatial locations
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Use \code{\link[=objManifest]{objManifest()}} with
+\code{output = "data.table"} instead, which lists every slot.
+
 lists the available spatial location names for a given spatial
 unit
 }

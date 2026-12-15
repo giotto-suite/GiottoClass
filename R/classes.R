@@ -41,6 +41,20 @@ NULL
     return(gobject)
 }
 
+.gsource <- function(gobject) {
+    if (is.null(attr(gobject, "source"))) {
+        return(NULL)
+    }
+    gobject@source
+}
+
+`.gsource<-` <- function(gobject, value) {
+    if (!inherits(value, "gsource")) {
+        stop("Backend source manager must extend class `gsource`\n", call. = FALSE)
+    }
+    gobject@source <- value
+    gobject
+}
 
 #' @title Update giotto object
 #' @name updateGiottoObject
@@ -125,6 +139,40 @@ updateGiottoObject <- function(gobject) {
     # GiottoClass 0.4.12 adds @misc slot
     if (.gversion(gobject) < numeric_version("0.4.12")) {
         attr(gobject, "misc") <- list()
+    }
+    
+    # GiottoClass 0.5.1 adds @source slot
+    if (.gversion(gobject) < "0.5.1") {
+        gobject <- .update_source_slot(gobject)
+    }
+
+    # GiottoClass 0.6.0 renames spatNetData / nnData slots and switches
+    # spatialNetworkObj storage to igraph (canonical). Migrate any
+    # legacy serialized subobjects to the new schema + canonical form.
+    if (.gversion(gobject) < "0.6.0") {
+        gobject <- .update_network_slots(gobject)
+    }
+
+    # GiottoClass 0.7.0 adds @view (subset/narrowing recipes) and @spaces
+    # (coordinate-frame recipes). A legacy object deserializes with both
+    # filled from the class prototype; these normalise attribute presence,
+    # mirroring `.update_source_slot()`. Idempotent, so the pre-0.7.0 gate
+    # can run on an object saved by a 0.6.x build without harm.
+    if (.gversion(gobject) < "0.7.0") {
+        gobject <- .update_view_slot(gobject)
+        gobject <- .update_spaces_slot(gobject)
+    }
+
+    # GiottoClass 0.7.27 adds bin geometry (@bin_width, @bin_offset,
+    # @bin_overlap) to giottoBinPoints
+    if (.gversion(gobject) < "0.7.27") {
+        gobject <- .update_binpoints_slots(gobject)
+    }
+
+    # GiottoClass 0.8.0 stores affine matrices pre-multiplied (column
+    # vectors); earlier objects hold the transposed linear block
+    if (.gversion(gobject) < "0.8.0") {
+        gobject <- .update_affine_layout(gobject)
     }
 
     # -------------------------------------------------------------------------#
@@ -215,7 +263,7 @@ updateGiottoObject <- function(gobject) {
         ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
     }
 
-    # finally, set updated version number
+    # set updated version number
     .gversion(gobject) <- packageVersion("GiottoClass")
 
     return(gobject)
@@ -264,7 +312,181 @@ updateGiottoObject <- function(gobject) {
     return(x)
 }
 
+# for updating pre-0.5.1 objects
+.update_source_slot <- function(x) {
+    checkmate::assert_class(x, "giotto")
+    attr(x, "source") <- list() # init slot
+    x@source <- NULL
+    x
+}
 
+# for updating pre-0.7.0 objects: add the @view slot that holds slotted
+# giottoView (subset/narrowing) recipes.
+#
+# Only initializes a slot that is genuinely absent, rather than blanket
+# assigning NULL like the pre-0.5.1 `@source` migration: a migration should
+# not destroy content it does not recognise. No released version carries
+# these slots, so today the two are equivalent -- but any object that does
+# reach here holding recipes would otherwise lose them on `loadGiotto()`.
+.update_view_slot <- function(x) {
+    checkmate::assert_class(x, "giotto")
+    if (is.null(attr(x, "view", exact = TRUE))) {
+        attr(x, "view") <- list() # init slot
+        x@view <- NULL
+    }
+    x
+}
+
+# for updating pre-0.7.0 objects: add the @spaces slot that holds slotted
+# giottoSpace (coordinate-frame) recipes. Same non-destructive contract as
+# `.update_view_slot()`.
+.update_spaces_slot <- function(x) {
+    checkmate::assert_class(x, "giotto")
+    if (is.null(attr(x, "spaces", exact = TRUE))) {
+        attr(x, "spaces") <- list() # init slot
+        x@spaces <- NULL
+    }
+    x
+}
+
+# for updating pre-0.8.0 objects: affine images and recorded `affine` space
+# steps move from the post-multiply layout to the pre-multiply one. Geometry
+# is unchanged; only the stored linear block is transposed.
+.update_affine_layout <- function(x) {
+    for (i in seq_along(x@images)) {
+        if (inherits(x@images[[i]], "giottoAffineImage")) {
+            aff <- .affine2d_from_post(x@images[[i]]@affine)
+            x@images[[i]]@affine <- aff
+            # loadGiotto() initializes images before the object, which
+            # caches an extent from the unconverted matrix
+            x@images[[i]]@extent <- .ext_to_num_vec(
+                ext(affine(.bound_poly(ext(aff@anchor)), aff)))
+        }
+    }
+    x@spaces <- .update_spaces_affine_layout(x@spaces)
+    x
+}
+
+.update_spaces_affine_layout <- function(spaces) {
+    if (length(spaces) == 0L) return(spaces)
+    lapply(spaces, function(sp) {
+        sp@steps <- lapply(sp@steps, .update_space_step_affine_layout)
+        sp
+    })
+}
+
+# A recorded matrix was read post-multiplied unless the call said
+# `pre_multiply = TRUE`; an explicit choice is left as recorded.
+.update_space_step_affine_layout <- function(step) {
+    if (!identical(step$op, "affine")) return(step)
+    y <- step$args$y
+    if (inherits(y, "affine2d")) {
+        step$args$y <- .affine2d_from_post(y)
+    } else if (is.matrix(y) && is.null(step$args$pre_multiply)) {
+        y[seq(2), seq(2)] <- t(y[seq(2), seq(2)])
+        step$args$y <- y
+    }
+    step
+}
+
+.affine2d_from_post <- function(x) {
+    m <- x@affine
+    m[seq(2), seq(2)] <- t(m[seq(2), seq(2)])
+    x@affine <- m
+    initialize(x)
+}
+
+# for updating pre-0.6.0 objects: slot renames on spatNetData / nnData
+# plus DT -> igraph canonicalization of spatialNetworkObj content.
+# Legacy data sits at attr() level under the OLD slot names because R's
+# S4 deserialization preserves an object's stored representation even
+# when the class definition has changed.
+.update_network_slots <- function(gobject) {
+    checkmate::assert_class(gobject, "giotto")
+    sn_list <- gobject[["spatial_network"]]
+    if (length(sn_list) > 0) {
+        sn_list <- lapply(sn_list, .migrate_spatnet_obj)
+        gobject <- setGiotto(gobject, sn_list, initialize = FALSE)
+    }
+    nn_list <- gobject[["nn_network"]]
+    if (length(nn_list) > 0) {
+        nn_list <- lapply(nn_list, .migrate_nn_net_obj)
+        gobject <- setGiotto(gobject, nn_list, initialize = FALSE)
+    }
+    gobject
+}
+
+# Fill the bin geometry slots of giottoBinPoints saved before they existed
+# with the class defaults: width unknown, point at the bin centre, "inside".
+.update_binpoints_slots <- function(gobject) {
+    fi <- attr(gobject, "feat_info")
+    if (!length(fi)) return(gobject)
+    is_bp <- vapply(fi, methods::is, logical(1L), "giottoBinPoints")
+    for (k in which(is_bp)) {
+        bp <- fi[[k]]
+        defaults <- list(bin_width = NA_real_, bin_offset = c(0, 0),
+            bin_overlap = "inside")
+        for (s in names(defaults)) {
+            if (!methods::.hasSlot(bp, s)) attr(bp, s) <- defaults[[s]]
+        }
+        fi[[k]] <- bp
+    }
+    attr(gobject, "feat_info") <- fi
+    gobject
+}
+
+# True if `obj` already exposes `slot_name` via the new class def
+# (legacy objects error on @-access of renamed slots).
+.has_new_slot <- function(obj, slot_name) {
+    tryCatch({
+        slot(obj, slot_name)
+        TRUE
+    }, error = function(e) FALSE)
+}
+
+# Convert a legacy spatial-network data.table (with coord columns) into
+# an undirected igraph carrying only distance/weight edge attributes.
+.legacy_spatnet_dt_to_igraph <- function(dt) {
+    if (is.null(dt) || !inherits(dt, "data.frame")) return(dt)
+    cols <- intersect(c("from", "to", "distance", "weight"), names(dt))
+    igraph::graph_from_data_frame(
+        as.data.frame(dt)[, cols, drop = FALSE],
+        directed = FALSE
+    )
+}
+
+.migrate_spatnet_obj <- function(sn) {
+    if (.has_new_slot(sn, "network")) return(sn) # idempotent
+    old_net <- attr(sn, "networkDT", exact = TRUE)
+    old_unf <- attr(sn, "networkDT_before_filter", exact = TRUE)
+    create_spat_net_obj(
+        name = sn@name,
+        method = sn@method,
+        parameters = sn@parameters,
+        outputObj = sn@outputObj,
+        network = .legacy_spatnet_dt_to_igraph(old_net),
+        unfiltered = .legacy_spatnet_dt_to_igraph(old_unf),
+        cellShapeObj = sn@cellShapeObj,
+        crossSectionObjects = sn@crossSectionObjects,
+        spat_unit = sn@spat_unit,
+        provenance = sn@provenance,
+        misc = sn@misc
+    )
+}
+
+.migrate_nn_net_obj <- function(nn) {
+    if (.has_new_slot(nn, "network")) return(nn) # idempotent
+    old_ig <- attr(nn, "igraph", exact = TRUE)
+    create_nn_net_obj(
+        name = nn@name,
+        nn_type = nn@nn_type,
+        network = old_ig,
+        spat_unit = nn@spat_unit,
+        feat_type = nn@feat_type,
+        provenance = nn@provenance,
+        misc = nn@misc
+    )
+}
 
 
 
@@ -295,7 +517,12 @@ updateGiottoObject <- function(gobject) {
 #' @slot parameters slot to save parameters that have been used
 #' @slot instructions slot for global function instructions
 #' @slot offset_file offset file used to stitch together image fields
-#' @slot versions giotto object metadata and versioning info
+#' @slot versions giotto object metadata and versioning info: the producing
+#' GiottoClass version, the object's uid (see [objUID()]) and `snapshot`, the
+#' tag of the snapshot the object was last loaded from or saved as, set by
+#' a backend such as GiottoDisk (`NULL` until then). An object combined from
+#' others, by [joinGiottoObjects()] or [createGiottoMulti()], holds the tags
+#' of all of them until it is saved.
 #' @slot join_info information about joined Giotto objects
 #' @slot multiomics multiomics integration results
 #' @slot h5_file path to h5 file
@@ -329,6 +556,7 @@ updateGiottoObject <- function(gobject) {
 #' @exportClass giotto
 giotto <- setClass(
     "giotto",
+    contains = "gAny",
     slots = c(
         expression = "nullOrList",
         expression_feat = "nullOrChar",
@@ -351,9 +579,11 @@ giotto <- setClass(
         versions = "list",
         join_info = "ANY",
         multiomics = "ANY",
+        source = "ANY",
+        view = "nullOrList",
+        spaces = "nullOrList",
         h5_file = "ANY",
         misc = "list"
-        # mirai = 'list'
     ),
     prototype = list(
         expression = NULL,
@@ -377,9 +607,11 @@ giotto <- setClass(
         versions = .versions_info(),
         join_info = NULL,
         multiomics = NULL,
+        source = NULL,
+        view = NULL,
+        spaces = NULL,
         h5_file = NULL,
         misc = list()
-        # mirai = list()
     )
 
     # validity = check_giotto_obj
@@ -889,11 +1121,10 @@ spatLocsObj <- setClass("spatLocsObj",
     #   errors = c(errors, msg)
     # }
 
-    if (is.null(object@networkDT) && is.null(object@networkDT_before_filter)) {
-        msg <- "No data in either networkDT or networkDT_before_filter slots.\n
-        This object contains no network information.\n"
-        errors <- c(errors, msg)
-    }
+    # An empty spatialNetworkObj is a valid intermediate state during
+    # construction or migration from legacy schema. Substantive content
+    # checks live in the constructors and the migration step in
+    # updateGiottoObject().
 
     if (length(errors) == 0) TRUE else errors
 }

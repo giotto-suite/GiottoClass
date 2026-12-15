@@ -2,7 +2,7 @@
 % Please edit documentation in R/slot_accessors.R
 \name{setDimReduction}
 \alias{setDimReduction}
-\alias{setDimReduction,giotto-method}
+\alias{setDimReduction,gAny-method}
 \title{Set dimension reduction data}
 \usage{
 setDimReduction(
@@ -14,7 +14,7 @@ setDimReduction(
   ...
 )
 
-\S4method{setDimReduction}{giotto}(
+\S4method{setDimReduction}{gAny}(
   gobject,
   x,
   spat_unit = NULL,
@@ -23,7 +23,7 @@ setDimReduction(
   reduction = c("cells", "feats"),
   reduction_method = c("pca", "umap", "tsne"),
   provenance = NULL,
-  verbose = TRUE,
+  verbose = NULL,
   initialize = TRUE,
   ...
 )
@@ -76,7 +76,7 @@ Other functions to set data in giotto object:
 \code{\link[=setExpression]{setExpression()}},
 \code{\link[=setFeatureInfo]{setFeatureInfo()}},
 \code{\link[=setFeatureMetadata]{setFeatureMetadata()}},
-\code{\link{setGiotto,giotto,giottoBinPoints-method}},
+\code{\link{setGiotto,gAny,giottoBinPoints-method}},
 \code{\link[=setGiottoImage]{setGiottoImage()}},
 \code{\link[=setMultiomics]{setMultiomics()}},
 \code{\link[=setNearestNetwork]{setNearestNetwork()}},

@@ -24,7 +24,10 @@
 #' mean_flex(m)
 #' @export
 mean_flex <- function(x, ...) {
-    if (inherits(x, "HDF5Matrix")) {
+    if (inherits(x, "IterableMatrix")) {
+        s <- sum(colSums(x))
+        return(s / (nrow(x) * ncol(x)))
+    } else if (inherits(x, "HDF5Matrix")) {
         return(Matrix::mean(x, ...))
     } else if (inherits(x, "dgCMatrix")) {
         return(Matrix::mean(x, ...)) # replace with sparseMatrixStats
@@ -51,7 +54,9 @@ mean_flex <- function(x, ...) {
 #' rowSums_flex(m)
 #' @export
 rowSums_flex <- function(mymatrix, ...) {
-    if (inherits(mymatrix, "DelayedArray")) {
+    if (inherits(mymatrix, "IterableMatrix")) {
+        return(rowSums(mymatrix))
+    } else if (inherits(mymatrix, "DelayedArray")) {
         return(DelayedMatrixStats::rowSums2(mymatrix, ...))
     } else if (inherits(mymatrix, "dgCMatrix")) {
         return(Matrix::rowSums(mymatrix, ...)) # replace with sparseMatrixStats
@@ -60,7 +65,31 @@ rowSums_flex <- function(mymatrix, ...) {
     } else if (inherits(mymatrix, "dbMatrix")) {
         return(dbMatrix::rowSums(mymatrix, ...))
     } else {
-        temp_matrix <- as.matrix(mymatrix)
+        # Try the carrier's own method before densifying: the branches
+        # above name their carriers one by one, so a class with a
+        # streaming rowSums() -- a disk-backed store -- would otherwise be
+        # materialized to answer a question it can answer by scanning.
+        # The densifying path stays for carriers that have no method.
+        first_err <- NULL
+        out <- tryCatch(
+            rowSums(mymatrix, ...),
+            error = function(e) {
+                first_err <<- e
+                NULL
+            }
+        )
+        if (!is.null(out)) return(out)
+
+        temp_matrix <- tryCatch(
+            as.matrix(mymatrix),
+            error = function(e) {
+                stop("rowSums_flex() could not reduce an object of class ",
+                    paste(class(mymatrix), collapse = "/"), ".",
+                    "\n  rowSums():   ", conditionMessage(first_err),
+                    "\n  as.matrix(): ", conditionMessage(e),
+                    call. = FALSE)
+            }
+        )
         temp_res <- matrixStats::rowSums2(temp_matrix, ...)
         names(temp_res) <- rownames(temp_matrix)
         return(temp_res)
@@ -81,7 +110,9 @@ rowSums_flex <- function(mymatrix, ...) {
 #' rowMeans_flex(m)
 #' @export
 rowMeans_flex <- function(mymatrix, ...) {
-    if (inherits(mymatrix, "DelayedArray")) {
+    if (inherits(mymatrix, "IterableMatrix")) {
+        return(rowMeans(mymatrix))
+    } else if (inherits(mymatrix, "DelayedArray")) {
         return(DelayedMatrixStats::rowMeans2(mymatrix, ...))
     } else if (inherits(mymatrix, "dgCMatrix")) {
         return(Matrix::rowMeans(mymatrix, ...)) # replace with sparseMatrixStats
@@ -90,7 +121,31 @@ rowMeans_flex <- function(mymatrix, ...) {
     } else if (inherits(mymatrix, "dbMatrix")) {
         return(dbMatrix::rowMeans(mymatrix, ...))
     } else {
-        temp_matrix <- as.matrix(mymatrix)
+        # Try the carrier's own method before densifying: the branches
+        # above name their carriers one by one, so a class with a
+        # streaming rowMeans() -- a disk-backed store -- would otherwise be
+        # materialized to answer a question it can answer by scanning.
+        # The densifying path stays for carriers that have no method.
+        first_err <- NULL
+        out <- tryCatch(
+            rowMeans(mymatrix, ...),
+            error = function(e) {
+                first_err <<- e
+                NULL
+            }
+        )
+        if (!is.null(out)) return(out)
+
+        temp_matrix <- tryCatch(
+            as.matrix(mymatrix),
+            error = function(e) {
+                stop("rowMeans_flex() could not reduce an object of class ",
+                    paste(class(mymatrix), collapse = "/"), ".",
+                    "\n  rowMeans():   ", conditionMessage(first_err),
+                    "\n  as.matrix(): ", conditionMessage(e),
+                    call. = FALSE)
+            }
+        )
         temp_res <- matrixStats::rowMeans2(temp_matrix, ...)
         names(temp_res) <- rownames(temp_matrix)
         return(temp_res)
@@ -111,7 +166,9 @@ rowMeans_flex <- function(mymatrix, ...) {
 #' colSums_flex(m)
 #' @export
 colSums_flex <- function(mymatrix, ...) {
-    if (inherits(mymatrix, "DelayedArray")) {
+    if (inherits(mymatrix, "IterableMatrix")) {
+        return(colSums(mymatrix))
+    } else if (inherits(mymatrix, "DelayedArray")) {
         return(DelayedMatrixStats::colSums2(mymatrix, ...))
     } else if (inherits(mymatrix, "dgCMatrix")) {
         return(Matrix::colSums(mymatrix, ...)) # replace with sparseMatrixStats
@@ -120,7 +177,31 @@ colSums_flex <- function(mymatrix, ...) {
     } else if (inherits(mymatrix, "dbMatrix")) {
         return(dbMatrix::colSums(mymatrix, ...))
     } else {
-        temp_matrix <- as.matrix(mymatrix)
+        # Try the carrier's own method before densifying: the branches
+        # above name their carriers one by one, so a class with a
+        # streaming colSums() -- a disk-backed store -- would otherwise be
+        # materialized to answer a question it can answer by scanning.
+        # The densifying path stays for carriers that have no method.
+        first_err <- NULL
+        out <- tryCatch(
+            colSums(mymatrix, ...),
+            error = function(e) {
+                first_err <<- e
+                NULL
+            }
+        )
+        if (!is.null(out)) return(out)
+
+        temp_matrix <- tryCatch(
+            as.matrix(mymatrix),
+            error = function(e) {
+                stop("colSums_flex() could not reduce an object of class ",
+                    paste(class(mymatrix), collapse = "/"), ".",
+                    "\n  colSums():   ", conditionMessage(first_err),
+                    "\n  as.matrix(): ", conditionMessage(e),
+                    call. = FALSE)
+            }
+        )
         temp_res <- matrixStats::colSums2(temp_matrix, ...)
         names(temp_res) <- colnames(temp_matrix)
         return(temp_res)
@@ -141,7 +222,9 @@ colSums_flex <- function(mymatrix, ...) {
 #' colMeans_flex(m)
 #' @export
 colMeans_flex <- function(mymatrix, ...) {
-    if (inherits(mymatrix, "DelayedArray")) {
+    if (inherits(mymatrix, "IterableMatrix")) {
+        return(colMeans(mymatrix))
+    } else if (inherits(mymatrix, "DelayedArray")) {
         return(DelayedMatrixStats::colMeans2(mymatrix, ...))
     } else if (inherits(mymatrix, "dgCMatrix")) {
         return(Matrix::colMeans(mymatrix, ...)) # replace with sparseMatrixStats
@@ -150,7 +233,31 @@ colMeans_flex <- function(mymatrix, ...) {
     } else if (inherits(mymatrix, "dbMatrix")) {
         return(dbMatrix::colMeans(mymatrix, ...))
     } else {
-        temp_matrix <- as.matrix(mymatrix)
+        # Try the carrier's own method before densifying: the branches
+        # above name their carriers one by one, so a class with a
+        # streaming colMeans() -- a disk-backed store -- would otherwise be
+        # materialized to answer a question it can answer by scanning.
+        # The densifying path stays for carriers that have no method.
+        first_err <- NULL
+        out <- tryCatch(
+            colMeans(mymatrix, ...),
+            error = function(e) {
+                first_err <<- e
+                NULL
+            }
+        )
+        if (!is.null(out)) return(out)
+
+        temp_matrix <- tryCatch(
+            as.matrix(mymatrix),
+            error = function(e) {
+                stop("colMeans_flex() could not reduce an object of class ",
+                    paste(class(mymatrix), collapse = "/"), ".",
+                    "\n  colMeans():   ", conditionMessage(first_err),
+                    "\n  as.matrix(): ", conditionMessage(e),
+                    call. = FALSE)
+            }
+        )
         temp_res <- matrixStats::colMeans2(temp_matrix, ...)
         names(temp_res) <- colnames(temp_matrix)
         return(temp_res)
@@ -172,7 +279,9 @@ colMeans_flex <- function(mymatrix, ...) {
 t_flex <- function(mymatrix) {
     if (inherits(mymatrix, "DelayedArray")) {
         return(DelayedArray::t(mymatrix))
-    } else if (inherits(mymatrix, "dgCMatrix")) {
+    } else if (inherits(mymatrix, "IterableMatrix")) {
+        return(t(mymatrix))
+    }else if (inherits(mymatrix, "dgCMatrix")) {
         return(Matrix::t(mymatrix)) # replace with sparseMatrixStats
     } else if (inherits(mymatrix, "Matrix")) {
         return(Matrix::t(mymatrix))
@@ -183,9 +292,37 @@ t_flex <- function(mymatrix) {
     } else if (inherits(mymatrix, "spatialNetworkObj")) {
         return(t(mymatrix))
     } else {
-        mymatrix <- as.matrix(mymatrix)
-        mymatrix <- base::t(mymatrix)
-        return(mymatrix)
+        # Try the carrier's own `t()` before densifying. The branches above
+        # name their carriers one by one, which means a class that defines a
+        # perfectly good `t()` -- a disk-backed store, say -- still fell
+        # through to `as.matrix()` and was materialized to answer a question
+        # it could have answered lazily. Dispatching first lets such a class
+        # work without another branch here, and leaves the densifying path
+        # for carriers that genuinely have no transpose.
+        #
+        # The first error is kept: if the fallback fails too, it is almost
+        # always the more informative of the two, and reporting only the
+        # `as.matrix()` failure would point at the wrong step.
+        first_err <- NULL
+        out <- tryCatch(
+            t(mymatrix),
+            error = function(e) {
+                first_err <<- e
+                NULL
+            }
+        )
+        if (!is.null(out)) return(out)
+
+        tryCatch(
+            base::t(as.matrix(mymatrix)),
+            error = function(e) {
+                stop("t_flex() could not transpose an object of class ",
+                    paste(class(mymatrix), collapse = "/"), ".",
+                    "\n  t():          ", conditionMessage(first_err),
+                    "\n  as.matrix():  ", conditionMessage(e),
+                    call. = FALSE)
+            }
+        )
     }
 }
 

@@ -8,9 +8,11 @@
 \alias{as.data.table.giottoPoints}
 \alias{as.data.frame.overlapPointDT}
 \alias{as.data.frame.overlapIntensityDT}
+\alias{as.data.table.spatialNetworkObj}
+\alias{as.data.table.nnNetObj}
 \title{Coerce to data.table}
 \usage{
-\method{as.data.table}{giottoBinPoints}(x, geom, ...)
+\method{as.data.table}{giottoBinPoints}(x, geom, bin_id = FALSE, ...)
 
 \method{as.data.table}{SpatVector}(
   x,
@@ -28,6 +30,10 @@
 \method{as.data.frame}{overlapPointDT}(x, ...)
 
 \method{as.data.frame}{overlapIntensityDT}(x, ...)
+
+\method{as.data.table}{spatialNetworkObj}(x, ...)
+
+\method{as.data.table}{nnNetObj}(x, ...)
 }
 \arguments{
 \item{x}{The object to coerce}
@@ -35,6 +41,8 @@
 \item{geom}{character or NULL. If not NULL, either "XY", "WKT", or "HEX", to
 get the geometry included in coordinates of each point or vertex,
 Well-Known-Text or hexadecimal notation.}
+
+\item{bin_id}{giottoBinPoints: add the bin each row belongs to (\code{bin_ID})}
 
 \item{\dots}{additional arguments to pass}
 

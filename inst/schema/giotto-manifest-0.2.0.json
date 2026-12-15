@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://giotto-suite.github.io/schema/giotto-manifest-0.2.0.json",
+  "title": "Giotto object manifest",
+  "description": "Machine-readable inventory of a giotto object, emitted by GiottoClass::objManifest(output = \"json\"). Derived from the object on demand, never stored on it. Companion document: history.ndjson, one operation per line, from objHistory(output = \"ndjson\").",
+  "type": "object",
+  "required": ["schema_version", "generated_by", "object", "summary", "slots"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "0.2.0"
+    },
+    "generated_by": {
+      "type": "string",
+      "description": "Package and version that wrote this document."
+    },
+    "generated_at": {
+      "type": "string",
+      "description": "ISO 8601 UTC. Excluded from diffs."
+    },
+    "detail": {
+      "type": "string",
+      "enum": ["contents", "keys"],
+      "description": "objManifest(detail = ): how much each record reads. Absent for a full manifest, the only level that carries fingerprints; manifestDiff() compares fingerprints only between two full manifests."
+    },
+    "object": {
+      "type": "object",
+      "required": ["class"],
+      "properties": {
+        "uid": {
+          "type": ["string", "null"],
+          "description": "Minted once at object creation and carried through renames, copies and save/load. Null for objects created before uids existed."
+        },
+        "class": { "type": "string" },
+        "source": {
+          "type": ["string", "null"],
+          "description": "Class of the object's backing source. Null when the object is held in memory."
+        },
+        "versions": {
+          "type": "object",
+          "description": "Contents of the object's versions slot, as strings.",
+          "additionalProperties": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "description": "Read first. Everything under slots is the detail this indexes.",
+      "properties": {
+        "spat_units": {
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        },
+        "feat_types": {
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        },
+        "n_cells": {
+          "type": "object",
+          "description": "Cell count per spat_unit.",
+          "additionalProperties": { "type": "integer" }
+        },
+        "n_features": {
+          "type": "object",
+          "description": "Feature count per feat_type.",
+          "additionalProperties": { "type": "integer" }
+        },
+        "has_images": { "type": "boolean" },
+        "has_spatial_info": { "type": "boolean" },
+        "has_feat_info": { "type": "boolean" },
+        "has_spatial_network": { "type": "boolean" },
+        "has_dim_reduction": { "type": "boolean" },
+        "has_nn_network": { "type": "boolean" },
+        "has_spatial_enrichment": { "type": "boolean" },
+        "is_joined": { "type": "boolean" },
+        "n_history_steps": { "type": "integer" }
+      }
+    },
+    "slots": {
+      "type": "object",
+      "description": "One entry per non-empty giotto slot, holding one record per subobject in that slot. `view` and `spaces` hold one record per recipe, keyed by its name. A record carries the keys that retrieve it under `keys`. Records are sorted by those keys, so the document is canonical and diffs are stable.",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/leaf"
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Fields that could not be READ (an accessor errored), as the record's identity (slot then its key values, dot-joined) followed by the field name. A field that reads cleanly and is simply absent is omitted rather than listed here."
+    }
+  },
+  "$defs": {
+    "leaf": {
+      "type": "object",
+      "description": "One subobject, or for cell_ID / feat_ID one id set. Carries its keys, its form (class, dtype, method) and its content fingerprint; sizes and extents are not reported, since they cost a scan on disk-backed payloads. Fields beyond the keys and class are class-specific and are omitted when not applicable.",
+      "required": ["keys"],
+      "properties": {
+        "keys": {
+          "type": "object",
+          "description": "The record's identity, and nothing else: the accessor arguments that retrieve it, in this order, and only the ones that apply. Pass them to the slot's getter as named arguments.",
+          "additionalProperties": false,
+          "properties": {
+            "reduction": { "type": "string" },
+            "spat_unit": { "type": "string" },
+            "feat_type": { "type": "string" },
+            "reduction_method": { "type": "string" },
+            "nn_type": { "type": "string" },
+            "name": { "type": "string" }
+          }
+        },
+        "class": { "type": "string" },
+        "provenance": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "dtype": { "type": "string" },
+        "columns": {
+          "description": "For metadata, one entry per column keyed by the column name; for spatial locations, enrichment and dim reductions, the column names (a dim reduction's are its components).",
+          "oneOf": [
+            {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "dtype": { "type": "string" },
+                  "n_levels": {
+                    "type": "integer",
+                    "description": "Distinct values in the column. Only with objManifest(levels = TRUE), and never for the id column."
+                  },
+                  "levels": { "type": "integer" },
+                  "fingerprint": {
+                    "type": "string",
+                    "description": "Hash of the whole column; lets a diff name the column an edit touched."
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "col_desc": { "type": "object" },
+        "centroids_cached": { "type": "boolean" },
+        "overlaps_computed": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "compact": {
+          "type": "boolean",
+          "description": "giottoBinPoints: whether the counts table is in its compacted form."
+        },
+        "directed": { "type": "boolean" },
+        "method": { "type": "string" },
+        "has_unfiltered": { "type": "boolean" },
+        "resolution": {
+          "type": "array",
+          "items": { "type": "number" }
+        },
+        "file_path": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "on_disk": { "type": "boolean" },
+        "n_steps": {
+          "type": "integer",
+          "description": "view / spaces: number of recorded steps."
+        },
+        "step_types": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "view / spaces: distinct step types, in first-recorded order (filter, crop, samples, transform)."
+        },
+        "tags_disagree": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Keys where the record's position, which its getter fetches by, differs from the subobject's own tags."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["stored", "assemblable", "sample"],
+          "description": "giottoMulti: where what a getter returns comes from: a joint slot, assembly from samples through the mapping, or one sample."
+        },
+        "sample": { "type": "string", "description": "giottoMulti: the sample a per-sample record belongs to." },
+        "contributors": { "type": "array", "items": { "type": "string" }, "description": "giottoMulti: samples an assemblable record is built from." },
+        "unsatisfiable": { "type": "array", "items": { "type": "string" }, "description": "giottoMulti: contributors that cannot produce the item, so the read errors." },
+        "join": { "type": "string", "enum": ["inner", "outer"], "description": "giottoMulti: the feature type's recorded join." },
+        "combined_in": { "type": "array", "items": { "type": "string" }, "description": "giottoMulti: combinedSpaces a sample's spatial locations fold under." },
+        "space": { "type": "string", "description": "giottoMulti: the frame a per-sample network was built in." },
+        "dims": { "type": "array", "items": { "type": "integer" }, "description": "detail = contents: dimensions." },
+        "cell_ids": { "type": "array", "items": { "type": "string" }, "description": "detail = contents: cell IDs." },
+        "feat_ids": { "type": "array", "items": { "type": "string" }, "description": "detail = contents: feature IDs." },
+        "unread": { "type": "array", "items": { "type": "string" }, "description": "detail = contents: fields that would need a store query, so were not read." },
+        "fingerprint": {
+          "type": "string",
+          "description": "Hash identifying the record's content, from GiottoClass::fingerprint_data(). In-memory content (matrices, tables, graphs, recipe steps) is hashed in full and exactly; geometry is a fixed-stride sample compared to 12 significant digits as an ordered vertex multiset; images are identified by their source files; disk-backed payloads by their handle. Deterministic and RNG-free. Opaque: compare for equality only. Absent when fingerprinting was not requested or the payload has no fingerprint method, in which case the field is listed in warnings."
+        }
+      }
+    },
+    "bbox": {
+      "type": "object",
+      "required": ["xmin", "xmax", "ymin", "ymax"],
+      "properties": {
+        "xmin": { "type": "number" },
+        "xmax": { "type": "number" },
+        "ymin": { "type": "number" },
+        "ymax": { "type": "number" }
+      }
+    }
+  },
+  "x-encoding-rules": {
+    "special-values": "NA, NaN, Inf and -Inf are encoded as the strings \"NA\", \"NaN\", \"Inf\" and \"-Inf\", never as JSON null. A JSON null means the field was absent, which is a different fact.",
+    "key-order": "Object keys are emitted in sorted order at every level so two manifests of the same state serialize identically."
+  },
+  "x-alabaster-alignment": {
+    "status": "not implemented in 0.2.0",
+    "intent": "Slot vocabulary is close enough to takane/alabaster that a GiottoDisk<->alabaster bridge and cross-language readers should be cheap to add later. expression maps to assays, cell_metadata to column_data, feat_metadata to row_data, dimension_reduction to reduced_dimensions, spatial_locs to the spatial coordinates of a SpatialExperiment. The Giotto-specific spat_unit x feat_type nesting has no takane equivalent and would become one takane object per (spat_unit, feat_type) pair."
+  }
+}

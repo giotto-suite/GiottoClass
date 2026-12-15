@@ -16,12 +16,19 @@ setMethod(
     "initialize", signature("giotto"),
     function(.Object, ..., initialize = TRUE) {
         .Object <- methods::callNextMethod(.Object, ...)
-        handle_errors(
+        .Object <- handle_errors(
             {
                 .init_gobject(.Object = .Object, ..., initialize = initialize)
             },
             prefix = "giotto initialize"
         )
+        # Object uid: minted once, at creation, so it survives renames and
+        # copies. Minted here rather than in the class prototype, which is
+        # evaluated once at build time and would hand every object the same
+        # value. Runs after .init_gobject() so that objects old enough to
+        # predate the `versions` slot have been repaired first. An object read
+        # back from disk keeps the uid it was saved with.
+        .gobject_uid_init(.Object)
     }
 )
 
@@ -66,26 +73,41 @@ setMethod(
 
 
 
+
+
+
+
+
 ## spatNetData ####
+# Migrate pre-0.6.0 serialized spatialNetworkObj on the fly. Pre-0.6.0
+# objects carried @networkDT / @networkDT_before_filter (data.table)
+# instead of @network / @unfiltered (igraph). The migration helper
+# lives in classes.R and is the same one used by updateGiottoObject.
 setMethod(
     "initialize", "spatNetData",
     function(.Object, ...) {
         .Object <- methods::callNextMethod()
-        # prepare DT for set by reference
-        if (!is.null(.Object@networkDT)) {
-            .Object@networkDT <- data.table::setalloccol(.Object@networkDT)
-        }
-        if (!is.null(.Object@networkDT_before_filter)) {
-            .Object@networkDT_before_filter <- data.table::setalloccol(
-                .Object@networkDT_before_filter
-            )
+        if (inherits(.Object, "spatialNetworkObj") &&
+            !is.null(attr(.Object, "networkDT", exact = TRUE))) {
+            return(.migrate_spatnet_obj(.Object))
         }
         .Object
     }
 )
 
 
-
+## nnData ####
+setMethod(
+    "initialize", "nnData",
+    function(.Object, ...) {
+        .Object <- methods::callNextMethod()
+        if (inherits(.Object, "nnNetObj") &&
+            !is.null(attr(.Object, "igraph", exact = TRUE))) {
+            return(.migrate_nn_net_obj(.Object))
+        }
+        .Object
+    }
+)
 
 
 ## coordDataDT ####
@@ -138,8 +160,15 @@ setMethod("initialize", "affine2d", function(.Object, ...) {
 })
 
 ## giottoLargeImage ####
-setMethod("initialize", signature("giottoLargeImage"), function(.Object, ...) {
-    .Object <- methods::callNextMethod()
+# `.keep_stats`: keep the stored min/max intensity and is_int instead of
+# sampling the pixels again, when all three are set. For what leaves the
+# pixels as they were: reconnect() to the same file, and a giottoAffineImage's
+# transforms, which change only its affine. The sample sets display defaults
+# only, and on a file GDAL cannot read through overviews it reads full
+# resolution (seconds per image, at every load).
+setMethod("initialize", signature("giottoLargeImage"), function(.Object, ...,
+    .keep_stats = FALSE) {
+    .Object <- methods::callNextMethod(.Object, ...)
 
     # defaults
     .Object@OS_platform <- .Object@OS_platform %null% .Platform[["OS.type"]]
@@ -156,23 +185,25 @@ setMethod("initialize", signature("giottoLargeImage"), function(.Object, ...) {
     .Object@scale_factor <- 1 / .Object@resolution
 
     # sample for image characteristics
-    svals <- .spatraster_sample_values(r, size = 5000, verbose = FALSE)
+    if (!(isTRUE(.keep_stats) && .lgimg_has_stats(.Object))) {
+        svals <- .spatraster_sample_values(r, size = 5000, verbose = FALSE)
 
-    if (nrow(svals) != 0) {
-        intensity_range <- .spatraster_intensity_range(
+        if (nrow(svals) != 0) {
+            intensity_range <- .spatraster_intensity_range(
+                raster_object = r,
+                sample_values = svals
+            )
+        }
+        .Object@min_intensity <- intensity_range[["min"]]
+        .Object@max_intensity <- intensity_range[["max"]]
+
+        # find out if image is int or floating pt
+        is_int <- .spatraster_is_int(
             raster_object = r,
             sample_values = svals
         )
+        .Object@is_int <- is_int
     }
-    .Object@min_intensity <- intensity_range[["min"]]
-    .Object@max_intensity <- intensity_range[["max"]]
-
-    # find out if image is int or floating pt
-    is_int <- .spatraster_is_int(
-        raster_object = r,
-        sample_values = svals
-    )
-    .Object@is_int <- is_int
 
     # extent
     .Object@extent <- as.vector(terra::ext(r))
@@ -188,6 +219,13 @@ setMethod("initialize", signature("giottoLargeImage"), function(.Object, ...) {
     return(.Object)
 })
 
+# whether the sampled characteristics are stored
+.lgimg_has_stats <- function(x) {
+    length(x@min_intensity) == 1L && !is.na(x@min_intensity) &&
+        length(x@max_intensity) == 1L && !is.na(x@max_intensity) &&
+        length(x@is_int) == 1L && !is.na(x@is_int)
+}
+
 ## giottoAffineImage ####
 setMethod("initialize", signature("giottoAffineImage"), function(.Object, ...) {
     .Object <- methods::callNextMethod()
@@ -196,9 +234,6 @@ setMethod("initialize", signature("giottoAffineImage"), function(.Object, ...) {
     if (is.null(objName(.Object))) {
         objName(.Object) <- "test"
     }
-
-    # append associated functions
-
 
     r <- .Object@raster_object
     if (!is.null(r)) {
@@ -212,121 +247,12 @@ setMethod("initialize", signature("giottoAffineImage"), function(.Object, ...) {
         .Object@extent <- .ext_to_num_vec(ext(d))
     }
 
-    .Object@funs$realize_magick <- function(filename = NULL, size = 5e5) {
-        mg <- .gaffine_realize_magick(.Object, size = size)
-        gimg <- .magick_preview(mg@mg_object, filename = filename) %>%
-            createGiottoLargeImage()
-        ext(gimg) <- ext(.Object)
-
-        # mask image
-        aff <- .Object@affine
-        m <- .bound_poly(ext(aff@anchor))
-        m <- affine(m, aff)
-        gimg@raster_object <- terra::mask(gimg@raster_object, mask = m)
-
-        return(gimg)
-        # TODO things to be implemented for this pipeline:
-        # col (the trip the magick-image flattened the image without applying col)
-        # max_intensity same as above
-        # the above options are also stripped when the fresh largeImage is created
-    }
+    # Realizing the image is .gaffine_realize(); objects saved before held it
+    # here as a closure over a copy of themselves
+    .Object@funs$realize_magick <- NULL
 
     return(.Object)
 })
-
-
-
-
-
-
-
-## * Initialize
-# setMethod('initialize', 'nnNetObj',
-#           function(.Object, ...) {
-#
-#             # expand args
-#             a = list(.Object = .Object, ...)
-#
-#             # evaluate data
-#             if('igraph' %in% names(a)) {
-#               igraph = a$igraph
-#               if(is.null(igraph)) igraph = NULL
-#               else {
-#                 # Convert igraph input to preferred format
-#                 igraph = .evaluate_nearest_networks(igraph)
-#               }
-#
-#               # return to arg list
-#               a$igraph = igraph
-#             }
-#
-#             .Object = do.call('methods'::'callNextMethod', a)
-#             .Object
-#           })
-
-
-
-
-
-## * Initialize
-# setMethod('initialize', 'spatLocsObj',
-#           function(.Object, ...) {
-#
-#             # expand args
-#             a = list(.Object = .Object, ...)
-#
-#             # evaluate data
-#             if('coordinates' %in% names(a)) {
-#               coordinates = a$coordinates
-#               if(is.null(coordinates)) {
-#                 coordinates = data.table::data.table(
-#                   sdimx = NA_real_,
-#                   sdimy = NA_real_,
-#                   cell_ID = NA_character_
-#                 )
-#               } else {
-#                 coordinates = .evaluate_spatial_locations(coordinates)
-#               }
-#
-#               # return to arg list
-#               a$coordinates = coordinates
-#             }
-#
-#             .Object = do.call('methods'::'callNextMethod', a)
-#             .Object
-#           })
-
-
-
-
-
-## * Initialize
-# setMethod('initialize', 'exprObj',
-#           function(.Object, ...) {
-#
-#             # expand args
-#             a = list(.Object = .Object, ...)
-#
-#             # evaluate data
-#             if('exprMat' %in% names(a)) {
-#               exprMat = a$exprMat
-#               if(is.null(exprMat)) exprMat = matrix()
-#               else {
-#                 # Convert matrix input to preferred format
-#                 exprMat = .evaluate_expr_matrix(exprMat)
-#               }
-#
-#               # return to arg list
-#               a$exprMat = exprMat
-#             }
-#
-#             .Object = do.call('methods'::'callNextMethod', a)
-#             .Object
-#           })
-
-
-
-
 
 # helpers ####
 
@@ -341,24 +267,6 @@ setMethod("initialize", signature("giottoAffineImage"), function(.Object, ...) {
     # DT vars
     spat_unit <- feat_type <- NULL
 
-    # a = list(...)
-
-
-    # TODO
-    ## set slots ##
-    ## --------- ##
-
-    # if('spatial_info' %in% names(a)) {
-    #   .Object = setPolygonInfo(.Object, gpolygon = a$spatial_info)
-    # }
-    # if('expression' %in% names(a)) {
-    #   .Object = setExpression(.Object, values = a$expression)
-    # }
-
-
-
-
-
     ## set instructions ##
     ## ---------------- ##
 
@@ -367,10 +275,6 @@ setMethod("initialize", signature("giottoAffineImage"), function(.Object, ...) {
         instructions(.Object, initialize = FALSE) <- createGiottoInstructions()
     }
 
-    ## test python module availability if a python env is expected ##
-    .check_giotto_python_modules(
-        my_python_path = instructions(.Object, "python_path")
-    )
 
 
 
@@ -378,35 +282,35 @@ setMethod("initialize", signature("giottoAffineImage"), function(.Object, ...) {
     ## -------------- ##
 
     # detect expression and subcellular data
-    avail_expr <- list_expression(.Object)
-    avail_si <- list_spatial_info(.Object)
-    avail_fi <- list_feature_info(.Object)
+    avail_expr <- .list_expression(.Object)
+    avail_si <- .list_spatial_info(.Object)
+    avail_fi <- .list_feature_info(.Object)
 
     used_spat_units <- unique(c(avail_expr$spat_unit, avail_si$spat_info))
     used_feat_types <- unique(c(avail_expr$feat_type, avail_fi$feat_info))
 
     # detect ID slots
-    avail_cid <- list_cell_id_names(.Object)
-    avail_fid <- list_feat_id_names(.Object)
+    avail_cid <- .list_cell_id_names(.Object)
+    avail_fid <- .list_feat_id_names(.Object)
 
     # detect metadata slots
-    avail_cm <- list_cell_metadata(.Object)
-    avail_fm <- list_feat_metadata(.Object)
+    avail_cm <- .list_cell_metadata(.Object)
+    avail_fm <- .list_feat_metadata(.Object)
 
     # detect spatial location slot
-    avail_sl <- list_spatial_locations(.Object)
+    avail_sl <- .list_spatial_locations(.Object)
 
     # detect nearest network slot
-    avail_nn <- list_nearest_networks(.Object)
+    avail_nn <- .list_nearest_networks(.Object)
 
     # detect dimension reduction slot
-    avail_dr <- list_dim_reductions(.Object)
+    avail_dr <- .list_dim_reductions(.Object)
 
     # detect spatial network slot
-    avail_sn <- list_spatial_networks(.Object)
+    avail_sn <- .list_spatial_networks(.Object)
 
     # detect spatial enrichment slot
-    avail_se <- list_spatial_enrichments(.Object)
+    avail_se <- .list_spatial_enrichments(.Object)
 
 
 
@@ -517,7 +421,7 @@ setMethod("initialize", signature("giottoAffineImage"), function(.Object, ...) {
     # expression information is PREFERRED for ID initialization.              #
     # subcellular information, being raw data may also be used.               #
 
-    .Object <- init_cell_and_feat_IDs(gobject = .Object)
+    .Object <- .init_cell_and_feat_ids(gobject = .Object)
 
 
 
@@ -721,15 +625,10 @@ setMethod("initialize", signature("giottoAffineImage"), function(.Object, ...) {
 
 # initialize IDs ####
 
-
-#' @title Initialize cell and feature IDs
-#' @name init_cell_and_feat_IDs
-#' @description sets cell and feature IDs based on provided expression data.
-#' Enforces that across a single spatial unit, all expression matrices MUST
-#' have the same set of cell_IDs
-#' @keywords internal
-#' @noRd
-init_cell_and_feat_IDs <- function(gobject) {
+# Set cell and feature IDs based on provided expression data.
+# Enforces that across a single spatial unit, all expression matrices MUST
+# have the same set of cell_IDs
+.init_cell_and_feat_ids <- function(gobject) {
     spat_unit <- feat_type <- name <- NULL
 
     # wipe values
@@ -737,9 +636,9 @@ init_cell_and_feat_IDs <- function(gobject) {
     slot(gobject, "feat_ID") <- NULL
 
     # find available expr and info
-    avail_expr <- list_expression(gobject)
-    avail_si <- list_spatial_info(gobject)
-    avail_fi <- list_feature_info(gobject)
+    avail_expr <- .list_expression(gobject)
+    avail_si <- .list_spatial_info(gobject)
+    avail_fi <- .list_feature_info(gobject)
 
     used_spat_units <- unique(c(avail_expr$spat_unit, avail_si$spat_info))
     used_feat_types <- unique(c(avail_expr$feat_type, avail_fi$feat_info))
@@ -794,9 +693,9 @@ init_cell_metadata <- function(gobject,
     # data.table vars
     spat_unit <- feat_type <- NULL
 
-    avail_expr <- list_expression(gobject)
-    avail_spat_info <- list_spatial_info_names(gobject)
-    avail_feat_info <- list_feature_info_names(gobject)
+    avail_expr <- .list_expression(gobject)
+    avail_spat_info <- .list_spatial_info_names(gobject)
+    avail_feat_info <- .list_feature_info_names(gobject)
 
     # If no spatial_info then initialize for all expression matrices
     if (is.null(avail_spat_info)) {
@@ -861,9 +760,9 @@ init_feat_metadata <- function(gobject,
     # data.table vars
     spat_unit <- feat_type <- NULL
 
-    avail_expr <- list_expression(gobject)
-    avail_spat_info <- list_spatial_info_names(gobject)
-    avail_feat_info <- list_feature_info_names(gobject)
+    avail_expr <- .list_expression(gobject)
+    avail_spat_info <- .list_spatial_info_names(gobject)
+    avail_feat_info <- .list_feature_info_names(gobject)
 
     # If no spatial_info then initialize by expression mat
     if (is.null(avail_spat_info)) {

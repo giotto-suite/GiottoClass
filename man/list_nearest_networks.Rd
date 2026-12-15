@@ -28,6 +28,9 @@ exists/is correct class)}
 names and locations of nearest neighbor networks as a data.table
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Use \code{\link[=objManifest]{objManifest()}} with
+\code{output = "data.table"} instead, which lists every slot.
+
 return the available nearest neighbor network information
 }
 \examples{

@@ -104,7 +104,7 @@ describe("gobject [[ extraction", {
 
         it("can filter extraction by both slot and name", {
             # Get expression object names
-            avail_dr <- list_dim_reductions(g)
+            avail_dr <- .list_dim_reductions(g)
             if (nrow(avail_dr) > 0L) {
                 dr_name <- avail_dr$name
                 result <- g[["dimension_reduction", dr_name[[1]]]]
@@ -317,6 +317,18 @@ describe("gobject [[ extraction", {
             # Instructions should be preserved
             # won't be the case if active is changed
             expect_identical(original_instructions, result_instructions)
+        })
+
+        it("keeps the uid and object-level slots when drop = FALSE", {
+            x <- g
+            x@misc$note <- "kept"
+            for (res in list(x[[, drop = FALSE]],
+                x[["expression", drop = FALSE]],
+                x[[spat_unit = "z0", drop = FALSE]])) {
+                expect_identical(objUID(res), objUID(x))
+                expect_identical(res@misc, x@misc)
+                expect_identical(res@parameters, x@parameters)
+            }
         })
 
     })

@@ -10,7 +10,7 @@ setSpatialGrid(
   spat_unit = NULL,
   feat_type = NULL,
   name = NULL,
-  verbose = TRUE,
+  verbose = NULL,
   set_defaults = TRUE,
   ...
 )
@@ -57,7 +57,7 @@ Other functions to set data in giotto object:
 \code{\link[=setExpression]{setExpression()}},
 \code{\link[=setFeatureInfo]{setFeatureInfo()}},
 \code{\link[=setFeatureMetadata]{setFeatureMetadata()}},
-\code{\link{setGiotto,giotto,giottoBinPoints-method}},
+\code{\link{setGiotto,gAny,giottoBinPoints-method}},
 \code{\link[=setGiottoImage]{setGiottoImage()}},
 \code{\link[=setMultiomics]{setMultiomics()}},
 \code{\link[=setNearestNetwork]{setNearestNetwork()}},

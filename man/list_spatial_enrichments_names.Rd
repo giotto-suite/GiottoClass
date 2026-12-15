@@ -17,6 +17,9 @@ list_spatial_enrichments_names(gobject, spat_unit = NULL, feat_type = NULL)
 vector of names for available spatial enrichments
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Use \code{\link[=objManifest]{objManifest()}} with
+\code{output = "data.table"} instead, which lists every slot.
+
 returns the available spatial enrichment names for a given
 spatial unit
 }

@@ -16,6 +16,9 @@ specify "image" or "largeImage"}
 vector with names of available image names
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} Use \code{\link[=objManifest]{objManifest()}} with
+\code{output = "data.table"} instead, which lists every slot.
+
 return the available image names for a given image type that
 are attached to the Giotto object
 }

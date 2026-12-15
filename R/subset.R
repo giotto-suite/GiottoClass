@@ -23,7 +23,7 @@
     } else {
         if (isTRUE(feat_type_ssub == ":all:")) feat_type_ssub <- NULL
         if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-        avail_cex <- list_expression(
+        avail_cex <- .list_expression(
             gobject = gobject,
             spat_unit = spat_unit,
             feat_type = feat_type_ssub
@@ -35,7 +35,7 @@
     } else {
         if (isTRUE(spat_unit_fsub == ":all:")) spat_unit_fsub <- NULL
         if (isTRUE(feat_type == ":all:")) feat_type <- NULL
-        avail_fex <- list_expression(
+        avail_fex <- .list_expression(
             gobject = gobject,
             feat_type = feat_type,
             spat_unit = spat_unit_fsub
@@ -139,7 +139,7 @@
         spat_unit = ":all:",
         cell_ids = NULL) {
     if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-    avail_locs <- list_spatial_locations(gobject, spat_unit = spat_unit)
+    avail_locs <- .list_spatial_locations(gobject, spat_unit = spat_unit)
 
     # if no spatial locations or subset needed, directly return
     if (is.null(avail_locs) || is.null(cell_ids)) {
@@ -192,7 +192,7 @@
 
     if (isTRUE(feat_type_ssub == ":all:")) feat_type_ssub <- NULL
     if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-    avail_cm <- list_cell_metadata(
+    avail_cm <- .list_cell_metadata(
         gobject = gobject,
         spat_unit = spat_unit,
         feat_type = feat_type_ssub
@@ -245,7 +245,7 @@
         feat_ids = NULL) {
     if (isTRUE(spat_unit_fsub == ":all:")) spat_unit_fsub <- NULL
     if (isTRUE(feat_type == ":all:")) feat_type <- NULL
-    avail_fm <- list_feat_metadata(
+    avail_fm <- .list_feat_metadata(
         gobject = gobject,
         feat_type = feat_type,
         spat_unit = spat_unit_fsub
@@ -295,19 +295,15 @@
         gobject,
         spat_unit = ":all:",
         cell_ids = NULL) {
-    # DT vars
-    to <- from <- NULL
-
-    # Find existing networks and return as DT
     if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-    avail_sn <- list_spatial_networks(gobject, spat_unit = spat_unit)
+    avail_sn <- .list_spatial_networks(gobject, spat_unit = spat_unit)
 
     # if no networks or no subset needed, return directly
     if (is.null(avail_sn) || is.null(cell_ids)) {
         return(gobject)
     }
 
-    # for each selected spatnet, perform subset
+    # for each selected spatnet, induced-subgraph by surviving cell set
     lapply(seq(nrow(avail_sn)), function(sn_i) {
         sn <- getSpatialNetwork(
             gobject = gobject,
@@ -316,18 +312,21 @@
             output = "spatialNetworkObj"
         )
 
-        # Within each spatialNetworkObj, subset only the cells_to_keep
-        sn[] <- sn[][to %in% cell_ids & from %in% cell_ids]
+        # `.narrow_subobject()` is the one place that knows how each
+        # subobject narrows to an ID set, including which carriers a network
+        # can be held in. Doing the igraph call here instead meant this path
+        # and that table could disagree about what narrowing a network means
+        # -- and they did: a backed carrier errored here while the table
+        # quietly left it whole.
+        sn <- .narrow_subobject(sn, cells = cell_ids)
 
-        # Set the spatialNetworkObj back into the gobject
         gobject <<- setSpatialNetwork(
             gobject = gobject,
             x = sn,
             verbose = FALSE,
             initialize = FALSE
         )
-
-        return(NULL) # ignore this
+        return(NULL)
     })
 
     return(gobject)
@@ -353,7 +352,7 @@
 
     if (isTRUE(feat_type_ssub == ":all:")) feat_type_ssub <- NULL
     if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-    avail_cdr <- list_dim_reductions(
+    avail_cdr <- .list_dim_reductions(
         gobject = gobject,
         data_type = "cells",
         spat_unit = spat_unit,
@@ -362,7 +361,7 @@
 
     if (isTRUE(spat_unit_fsub == ":all:")) spat_unit_fsub <- NULL
     if (isTRUE(feat_type == ":all:")) feat_type <- NULL
-    avail_fdr <- list_dim_reductions(
+    avail_fdr <- .list_dim_reductions(
         gobject = gobject,
         data_type = "feats",
         feat_type = feat_type,
@@ -443,7 +442,7 @@
         cell_ids = NULL) {
     if (isTRUE(feat_type_ssub == ":all:")) feat_type_ssub <- NULL
     if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-    avail_nn <- list_nearest_networks(
+    avail_nn <- .list_nearest_networks(
         gobject = gobject,
         spat_unit = spat_unit,
         feat_type = feat_type_ssub
@@ -465,9 +464,12 @@
             output = "nnNetObj"
         )
 
-        # vertices_to_keep = igraph::V(nnObj[])[filter_bool_cells]
-        vids <- which(spatIDs(nnObj) %in% cell_ids)
-        nnObj[] <- igraph::induced_subgraph(graph = nnObj[], vids = vids)
+        # As above, through the shared narrowing table. Besides the carrier
+        # question, this drops a positional selection: the old
+        # `which(spatIDs(nnObj) %in% cell_ids)` indexed vertices by position
+        # against an order `spatIDs()` reported, which need not match the
+        # graph's own. The table selects by vertex name.
+        nnObj <- .narrow_subobject(nnObj, cells = cell_ids)
 
         gobject <<- setNearestNetwork(gobject,
             x = nnObj,
@@ -493,7 +495,7 @@
         cell_ids = NULL) {
     if (isTRUE(feat_type_ssub == ":all:")) feat_type_ssub <- NULL
     if (isTRUE(spat_unit == ":all:")) spat_unit <- NULL
-    avail_enr <- list_spatial_enrichments(
+    avail_enr <- .list_spatial_enrichments(
         gobject = gobject,
         spat_unit = spat_unit,
         feat_type = feat_type_ssub
@@ -525,6 +527,28 @@
     })
 
     return(gobject)
+}
+
+# Multiomics results (e.g. runWNN()'s weights and neighbor indices) cover all
+# cells, partly as positions, so removing cells drops them.
+.subset_multiomics <- function(gobject, spat_unit = ":all:", cell_ids = NULL) {
+    mo <- gobject@multiomics
+    if (is.null(cell_ids) || !length(mo)) return(gobject)
+    units <- names(mo)
+    if (!isTRUE(spat_unit == ":all:")) units <- intersect(units, spat_unit)
+    drop <- units[vapply(units, function(su) {
+        !all(spatIDs(gobject, spat_unit = su) %in% cell_ids)
+    }, FUN.VALUE = logical(1L))]
+    if (!length(drop)) return(gobject)
+    warning(wrap_txt(
+        "[subsetGiotto] multiomics results of spat_unit",
+        paste(dQuote(drop, FALSE), collapse = ", "),
+        "were dropped: they were computed on the removed cells too.",
+        "Rerun the integration (e.g. runWNN()) on the subset"
+    ), call. = FALSE)
+    mo[drop] <- NULL
+    gobject@multiomics <- if (length(mo)) mo else NULL
+    gobject
 }
 
 
@@ -762,48 +786,30 @@
         verbose = FALSE,
         toplevel_params = 2) {
     # NOTE:
-    # spat_unit = ':all:', but feat_type is hardcoded to 'rna'
+    # spat_unit = ':all:', but feat_type is defaulted to 'rna'
     # This is since most people will be running analyses that look at rna
     # information through the lens of multiple spatial units
 
     # update ID slots now performed by intialization
 
+    # giottoMulti: only the joint slots are narrowed in place
+    # (@expression / @cell_metadata / @feat_metadata /
+    # @dimension_reduction / @spatial_enrichment / @nn_network). Per-child
+    # slots (@spatial_locs / @spatial_network / @spatial_info / @feat_info
+    # / @images) are NOT present on the multi -- those live on children
+    # and are accessed via federation. The gmulti's @cell_ID / @feat_ID
+    # slots are updated to record the active narrowing; federation getters
+    # apply that narrowing transparently as they walk children. The
+    # children themselves are never mutated -- mutating them would report a
+    # filter on data the child never went through.
+    is_multi <- inherits(gobject, "giottoMulti")
 
-    # mirai::daemons(n = GiottoUtils::determine_cores())
-    #
-    # # mirai cleanup
-    # on.exit({
-    #   mirai::daemons(0) # reset
-    # })
-
-
-
-    # # filter cell_ID and feat_ID
-    # g_cell_IDs = get_cell_id(gobject, spat_unit = spat_unit)
-    # g_feat_IDs = get_feat_id(gobject, feat_type = feat_type)
-
-
-    ## filter index
-    # if(!is.null(cell_ids)) {
-    #   filter_bool_cells = g_cell_IDs %in% cell_ids
-    #   cell_ids = g_cell_IDs[filter_bool_cells]
-    # } else {
-    #   # set cell ids to all if not provided
-    #   filter_bool_cells = g_cell_IDs %in% g_cell_IDs
-    #   cell_ids = g_cell_IDs[filter_bool_cells]
-    # }
-    #
-    # if(!is.null(feat_ids)) {
-    #   filter_bool_feats = g_feat_IDs %in% feat_ids
-    #   feat_ids = g_feat_IDs[filter_bool_feats]
-    # } else {
-    #   # set feat ids to all if not provided
-    #   filter_bool_feats = g_feat_IDs %in% g_feat_IDs
-    #   feat_ids = g_feat_IDs[filter_bool_feats]
-    # }
-
-
-
+    # first, while spatIDs() still lists the cells before the subset
+    gobject <- .subset_multiomics(
+        gobject = gobject,
+        spat_unit = spat_unit,
+        cell_ids = cell_ids
+    )
 
     if (verbose) wrap_msg("completed 1: preparation")
 
@@ -823,15 +829,18 @@
     if (verbose) wrap_msg("completed 2: subset expression data")
 
 
-    # filter spatial locations
+    # filter spatial locations (per-child slot on a gmulti; skip there
+    # -- federation getters apply the @cell_ID narrowing instead)
 
-    gobject <- .subset_spatial_locations(
-        gobject = gobject,
-        cell_ids = cell_ids,
-        spat_unit = spat_unit
-    )
+    if (!is_multi) {
+        gobject <- .subset_spatial_locations(
+            gobject = gobject,
+            cell_ids = cell_ids,
+            spat_unit = spat_unit
+        )
 
-    if (verbose) wrap_msg("completed 3: subset spatial locations")
+        if (verbose) wrap_msg("completed 3: subset spatial locations")
+    }
 
 
 
@@ -858,15 +867,16 @@
 
 
     ## spatial network & grid ##
-    # cell spatial network
-    gobject <- .subset_spatial_network(
-        gobject = gobject,
-        spat_unit = spat_unit,
-        cell_ids = cell_ids
-    )
+    # cell spatial network (per-child slot on a gmulti; skip there)
+    if (!is_multi) {
+        gobject <- .subset_spatial_network(
+            gobject = gobject,
+            spat_unit = spat_unit,
+            cell_ids = cell_ids
+        )
 
-
-    if (verbose) wrap_msg("completed 6: subset spatial network(s)")
+        if (verbose) wrap_msg("completed 6: subset spatial network(s)")
+    }
 
     # spatial grid
     # need to be recomputed
@@ -909,15 +919,15 @@
 
     if (verbose) wrap_msg("completed 9: subsetted spatial enrichment results")
 
-    ## spatial info
-    if (!is.null(gobject@spatial_info)) {
+    ## spatial info (per-child slot on a gmulti; skip)
+    if (!is_multi && !is.null(gobject@spatial_info)) {
         # # get poly whitelist
         # # whitelist is based on the provenance and spat_unit of any matching
         # # aggregate spatial locations and expression information
         # #
         # # Should only be checked for cell_ids subsets
 
-        attached_polys <- list_spatial_info_names(gobject)
+        attached_polys <- .list_spatial_info_names(gobject)
 
         if (is.null(poly_info)) {
             poly_info <- spat_unit[spat_unit %in% attached_polys]
@@ -953,8 +963,8 @@
     }
 
 
-    ## feature info
-    if (!is.null(gobject@feat_info)) {
+    ## feature info (per-child slot on a gmulti; skip)
+    if (!is_multi && !is.null(gobject@feat_info)) {
         gobject@feat_info <- .subset_feature_info_data(
             feat_info = gobject@feat_info,
             feat_ids = feat_ids,
@@ -970,7 +980,8 @@
     }
 
     ## remove overlap entries for transcripts cropped out by spatial bounds
-    if (!is.null(gobject@spatial_info) &&
+    if (!is_multi &&
+        !is.null(gobject@spatial_info) &&
         !is.null(gobject@feat_info) &&
         any(!vapply(list(x_min, x_max, y_min, y_max), is.null,
             FUN.VALUE = logical(1L)))) {
@@ -996,6 +1007,37 @@
 
     parameters_list <- parameters_info[["plist"]]
     gobject@parameters <- parameters_list
+
+
+    ## giottoMulti: record the active narrowing on @cell_ID / @feat_ID
+    ## (nested by spat_unit / feat_type). Federation getters consume these
+    ## to filter joint-slot reads and per-child returns transparently.
+    if (is_multi) {
+        if (!is.null(cell_ids)) {
+            su_keys <- if (identical(spat_unit, ":all:")) {
+                .gm_narrowing_keys(gobject, "spat_unit")
+            } else {
+                spat_unit
+            }
+            for (su in su_keys) {
+                current <- gobject@cell_ID[[su]] %||%
+                    .gm_unit_cell_ids(gobject, su)
+                gobject@cell_ID[[su]] <- intersect(current, cell_ids)
+            }
+        }
+        if (!is.null(feat_ids)) {
+            ft_keys <- if (identical(feat_type, ":all:")) {
+                .gm_narrowing_keys(gobject, "feat_type")
+            } else {
+                feat_type
+            }
+            for (ft in ft_keys) {
+                current <- gobject@feat_ID[[ft]]
+                if (is.null(current)) current <- featIDs(gobject, feat_type = ft)
+                gobject@feat_ID[[ft]] <- intersect(current, feat_ids)
+            }
+        }
+    }
 
 
 
@@ -1106,7 +1148,7 @@
     # A warning check for no overlap between cell_ids to keep and poly_IDs is
     # performed in .subset_spatial_info_data()
     if (isTRUE(poly_info == ":all:")) {
-        poly_info <- list_spatial_info_names(gobject)
+        poly_info <- .list_spatial_info_names(gobject)
     }
     if (is.null(poly_info)) {
         # if no value supplied, default to spat unit
@@ -1127,7 +1169,7 @@
         # first check spatial locations
         if (!is.null(slot(gobject, "spatial_locs"))) {
             # get name of first available spatial unit if none provided
-            spat_loc_name <- list_spatial_locations_names(
+            spat_loc_name <- .list_spatial_locations_names(
                 gobject = gobject,
                 spat_unit = spat_unit
             )[[1]]
@@ -1274,8 +1316,8 @@
     # spatial information
     if (isTRUE(spat_unit == ":all:")) {
         avail_su <- c(
-            list_spatial_locations(gobject)$spat_unit,
-            list_spatial_info(gobject)$spat_unit
+            .list_spatial_locations(gobject)$spat_unit,
+            .list_spatial_info(gobject)$spat_unit
         )
 
         spat_unit <- unique(avail_su)
@@ -1884,16 +1926,24 @@ subsetGiottoLocsSubcellular <- function(
         cell_ids = NULL,
         feat_ids = NULL,
         feat_type = NULL) {
-    # cell ID only subsets
+
+    is_sv <- inherits(gpolygon@spatVector, "SpatVector")
+
+    # cell ID subsetting
     if (!is.null(cell_ids)) {
         if (!is.null(gpolygon@spatVector)) {
-            poly_IDs <- spatIDs(gpolygon, uniques = FALSE)
-            cell_id_bool <- poly_IDs %in% cell_ids
-            gpolygon@spatVector <- gpolygon@spatVector[cell_id_bool]
-            gpolygon@unique_ID_cache <- unique(poly_IDs[cell_id_bool])
-            # update cache
-
-            # warning if all values are removed
+            if (is_sv) {
+                poly_IDs <- spatIDs(gpolygon, uniques = FALSE)
+                cell_id_bool <- poly_IDs %in% cell_ids
+                gpolygon@spatVector <- gpolygon@spatVector[cell_id_bool]
+            } else {
+                gpolygon@spatVector <- subset(
+                    gpolygon@spatVector, poly_ID %in% cell_ids
+                )
+                
+            }
+          
+            gpolygon@unique_ID_cache <- intersect(gpolygon@unique_ID_cache, cell_ids)
             if (length(gpolygon@unique_ID_cache) == 0) {
                 warning(wrap_txt(
                     paste0("[", objName(gpolygon), "]"),
@@ -1903,19 +1953,23 @@ subsetGiottoLocsSubcellular <- function(
         }
 
         if (!is.null(gpolygon@spatVectorCentroids)) {
-            # assume identical ordering
-            gpolygon@spatVectorCentroids <- gpolygon@spatVectorCentroids[
-                cell_id_bool
-            ]
+            if (is_sv) {
+                gpolygon@spatVectorCentroids <-
+                    gpolygon@spatVectorCentroids[cell_id_bool]
+            } else {
+                gpolygon@spatVectorCentroids <- subset(
+                    gpolygon@spatVectorCentroids, poly_ID %in% cell_ids
+                )
+            }
         }
     }
 
-    # overlap subsets
-    if (is.null(overlaps(gpolygon))) {
+    # overlap subsets (experimental/optional)
+    if (is.null(overlaps(gpolygon)) || !is_sv) {
         return(gpolygon) # return early if none
     }
 
-    if (feat_type == ":all:") {
+    if (isTRUE(feat_type == ":all:")) {
         feat_type <- names(gpolygon@overlaps)
     }
 
@@ -1988,12 +2042,20 @@ subsetGiottoLocsSubcellular <- function(
         return(gpoints) # return without change since there is no points info
     }
 
+    is_sv <- inherits(gpoints@spatVector, "SpatVector")
 
     # 1. ID based subsetting #
     # ---------------------- #
     if (!is.null(feat_ids)) {
-        feat_id_bool <- featIDs(gpoints, uniques = FALSE) %in% feat_ids
-        gpoints@spatVector <- gpoints@spatVector[feat_id_bool]
+        if (is_sv) {
+            feat_id_bool <- featIDs(gpoints, uniques = FALSE) %in% feat_ids
+            gpoints@spatVector <- gpoints@spatVector[feat_id_bool]
+        } else {
+            gpoints@spatVector <- subset(
+                gpoints@spatVector, feat_ID %in% feat_ids
+            )
+        }
+        gpoints@unique_ID_cache <- intersect(gpoints@unique_ID_cache, feat_ids)
     }
 
     # 2. Spatial subsetting #
@@ -2006,26 +2068,25 @@ subsetGiottoLocsSubcellular <- function(
         is.null,
         FUN.VALUE = logical(1L)
     ))) {
-        # even if no spatial subsetting happened, if ID subsetting occurred, the
-        # unique_ID_cache needs to be updated
-        gpoints@unique_ID_cache <- featIDs(
-            gpoints,
-            use_cache = FALSE, uniques = TRUE
-        )
         return(gpoints)
     }
 
-    # 2.2 otherwise use DT crop method
-    gpoints <- crop(gpoints,
-        xmin = x_min, xmax = x_max,
-        ymin = y_min, ymax = y_max,
-        DT = TRUE
-    )
-    # unique_ID_cache needs to be updated
-    gpoints@unique_ID_cache <- featIDs(
-        gpoints,
-        use_cache = FALSE, uniques = TRUE
-    )
+    # 2.2 otherwise crop
+    if (is_sv) {
+        gpoints <- crop(gpoints,
+            xmin = x_min, xmax = x_max,
+            ymin = y_min, ymax = y_max,
+            DT = TRUE
+        )
+    } else {
+        e <- terra::ext(
+            x_min %||% -Inf, x_max %||% Inf,
+            y_min %||% -Inf, y_max %||% Inf
+        )
+        gpoints@spatVector <- crop(gpoints@spatVector, e)
+    }
+    # unique_ID_cache needs to be updated after spatial subset
+    gpoints@unique_ID_cache <- featIDs(gpoints, use_cache = FALSE, uniques = TRUE)
 
     return(gpoints)
 }
@@ -2043,49 +2104,3 @@ subsetGiottoLocsSubcellular <- function(
     return(ex_mat)
 }
 
-
-
-
-
-# # used with cell_ids subsetting
-# # ensure that the polygons to be subset match the spat_unit or provenance of
-# # aggregate information that it is paired with during the subset
-# # TODO expand this to test more than just expression and spatlocs
-# poly_provenance_whitelist = function(gobject, spat_unit) {
-#
-#   if (isTRUE(spat_unit == ":all:")) spat_unit = NULL
-#   avail_ex = list_expression(
-#     gobject = gobject,
-#     spat_unit = spat_unit
-#   )
-#   avail_sl = list_spatial_locations(
-#     gobject = gobject,
-#     spat_unit = spat_unit
-#   )
-#
-#   prov_ex = lapply(seq(nrow(avail_ex)), function(ex_i) {
-#     ex = getExpression(
-#       gobject = gobject,
-#       spat_unit = avail_ex[ex_i]$spat_unit,
-#       feat_type = avail_ex[ex_i]$feat_type,
-#       values = avail_ex[ex_i]$name,
-#       output = 'exprObj'
-#     )
-#
-#     c(spatUnit(ex), prov(ex))
-#   })
-#   prov_sl = lapply(seq(nrow(avail_sl)), function(sl_i) {
-#     sl = getSpatialLocations(
-#       gobject = gobject,
-#       spat_unit = avail_sl[sl_i]$spat_unit,
-#       name = avail_sl[sl_i]$name,
-#       output = 'spatLocsObj'
-#     )
-#
-#     c(spatUnit(sl), prov(sl))
-#   })
-#
-#   c(prov_ex, prov_sl) %>%
-#     unlist(recursive = TRUE) %>%
-#     unique()
-# }

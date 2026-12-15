@@ -8,5 +8,8 @@
 ^docs$
 ^pkgdown$
 ^\.github$
+test
 ^\.positai$
 ^\.claude$
+^adr$
+^AGENTS\.md$

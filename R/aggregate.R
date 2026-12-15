@@ -375,7 +375,7 @@ setMethod(
             feat_info <- names(x@feat_info)[[1L]]
 
             if (is.null(feat_info)) {
-                if (length(list_images_names(x, img_type = "largeImage")) == 0) {
+                if (length(.list_images_names(x, img_type = "largeImage")) == 0) {
                     stop(wrap_txt(
                         "No vector or intensity feature data discovered in
                         giotto object. Please first attach a set of feature
@@ -427,7 +427,7 @@ setMethod(
             )
         } else if (!is.null(image_names)) {
             # check for wrong input names
-            potential_large_image_names <- list_images_names(x,
+            potential_large_image_names <- .list_images_names(x,
                 img_type = "largeImage"
             )
             for (img_name in image_names) {
@@ -541,17 +541,12 @@ setMethod(
             fun = "calculateOverlap", when = "0.5.0"
         )
 
-        # autodetect count columns
-        if ("count" %in% names(y) && is.null(feat_count_column)) {
-            vmsg(.v = verbose,
-                "[overlap] Found column \"count\" in feature info.
-                - Using as `feat_count_column`
-                [!] Set feat_count_column = FALSE to disable.")
-            feat_count_column <- "count"
-        }
-        if (isFALSE(feat_count_column)) {
-            feat_count_column <- NULL
-        }
+        # autodetect count columns. `FALSE` is kept for store-backed points,
+        # whose method decides whether its overlap carries counts.
+        no_counts <- isFALSE(feat_count_column)
+        feat_count_column <- .resolve_count_column(
+            names(y), feat_count_column, verbose = verbose
+        )
 
         # ------------------------------------------------------------------
         # dbSpatial-backed path: keep results dbSpatial-native
@@ -604,7 +599,11 @@ setMethod(
             poly_subset_ids = poly_subset_ids,
             feat_subset_column = feat_subset_column,
             feat_subset_values = feat_subset_values,
-            feat_count_column = feat_count_column,
+            feat_count_column = if (no_counts && !inherits(y[], "SpatVector")) {
+                FALSE
+            } else {
+                feat_count_column
+            },
             verbose = verbose,
             ...
         )
@@ -1166,7 +1165,7 @@ calculateOverlapPolygonImages <- function(gobject,
     }
 
 
-    potential_large_image_names <- list_images_names(gobject,
+    potential_large_image_names <- .list_images_names(gobject,
         img_type = "largeImage"
     )
 
@@ -1636,6 +1635,7 @@ setMethod(
             output = "exprobj",
             sort = TRUE,
             type = type,
+            verbose = verbose,
             ...
         )
 
@@ -1644,32 +1644,6 @@ setMethod(
         objName(overlapExprObj) <- name
 
         if (isTRUE(return_gobject)) {
-            centroidsDT <- centroids(gpoly) %>%
-                data.table::as.data.table(geom = "XY")
-            centroidsDT_loc <- centroidsDT[, c("poly_ID", "x", "y")]
-            data.table::setnames(
-                centroidsDT_loc,
-                old = c("poly_ID", "x", "y"),
-                new = c("cell_ID", "sdimx", "sdimy")
-            )
-
-            spatlocs <- createSpatLocsObj(
-                coordinates = centroidsDT_loc,
-                name = name,
-                spat_unit = spat_info,
-                provenance = spat_info,
-                verbose = FALSE
-            )
-
-            ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
-            x <- setSpatialLocations(
-                gobject = x,
-                x = spatlocs,
-                initialize = FALSE,
-                verbose = FALSE
-            )
-            ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
-
             ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
             x <- setExpression(
                 gobject = x,
@@ -1779,17 +1753,9 @@ setMethod(
 
 
         # 2. Perform aggregation to counts DT
-        # autodetect counts col
-        if ("count" %in% names(dtoverlap) && is.null(feat_count_column)) {
-            vmsg(.v = verbose,
-                 "[overlap] Found column \"count\" in feature info.
-                - Using as `feat_count_column`
-                [!] Set feat_count_column = FALSE to disable.")
-            feat_count_column <- "count"
-        }
-        if (isFALSE(feat_count_column)) {
-            feat_count_column <- NULL
-        }
+        feat_count_column <- .resolve_count_column(
+            names(dtoverlap), feat_count_column, verbose = verbose
+        )
 
         if (!is.null(feat_count_column)) { # if there is a counts col selected
 
@@ -1928,6 +1894,22 @@ setMethod(
 
 # * overlapPointDT ####
 
+# Which overlap column holds counts. A `count` column reaches an overlap only
+# when counts were meant (calculateOverlap() detects it in the points; bin
+# points always carry it), so it is summed unless `FALSE` asks for row counts.
+.resolve_count_column <- function(cols, feat_count_column = NULL,
+                                  verbose = NULL) {
+    if (isFALSE(feat_count_column)) return(NULL)
+    if (is.null(feat_count_column) && "count" %in% cols) {
+        vmsg(.v = verbose,
+             "[overlap] Found column \"count\" in feature info.
+            - Using as `feat_count_column`
+            [!] Set feat_count_column = FALSE to disable.")
+        feat_count_column <- "count"
+    }
+    feat_count_column
+}
+
 #' @rdname overlapToMatrix
 #' @param sort logical (default = TRUE). Whether to perform a mixed sort on
 #' output matrix row and col names.
@@ -2018,7 +2000,7 @@ overlapToMatrixMultiPoly <- function(gobject,
     for (poly_info_i in seq_len(length(poly_info))) {
         poly_info_set <- poly_info[[poly_info_i]]
 
-        expr_names <- list_expression_names(
+        expr_names <- .list_expression_names(
             gobject = gobject,
             spat_unit = poly_info_set,
             feat_type = feat_info
@@ -2594,7 +2576,7 @@ aggregateStacksLocations <- function(gobject,
 
 
     # 2. make sure spatvectors are valid
-    stack_spatvector <- terra::makeValid(stack_spatvector)
+    stack_spatvector <- .make_valid(stack_spatvector)
 
     # 3. aggregate individual cells/polys
     all_poly_ids <- mixedsort(unique(stack_spatvector$poly_ID))

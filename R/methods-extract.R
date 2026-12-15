@@ -373,6 +373,164 @@ setMethod(
     }
 )
 
+#' @rdname subset_dollar
+#' @section \code{`$`} methods:
+#'   Select param from `analyzeParam` inheriting objects
+#' @export
+setMethod("$", signature("analyzeParam"), function(x, name) {
+    x@param[[name]]
+})
+#' @export
+.DollarNames.analyzeParam <- function(x, pattern) {
+    names(x@param)
+}
+
+#' @rdname replace_dollar
+#' @section \code{`$<-`} methods:
+#'   Set values by param name into `analyzeParam` inheriting objects
+#' @export
+setMethod(
+    "$<-", signature("analyzeParam"),
+    function(x, name, value) {
+        x@param[[name]] <- value
+        return(initialize(x))
+    }
+)
+
+#' @rdname subset_dollar
+#' @section \code{`$`} methods:
+#'   Select param from `filterParam` inheriting objects
+#' @export
+setMethod("$", signature("filterParam"), function(x, name) {
+    x@param[[name]]
+})
+#' @export
+.DollarNames.filterParam <- function(x, pattern) {
+    names(x@param)
+}
+
+#' @rdname replace_dollar
+#' @section \code{`$<-`} methods:
+#'   Set values by param name into `filterParam` inheriting objects
+#' @export
+setMethod(
+    "$<-", signature("filterParam"),
+    function(x, name, value) {
+        x@param[[name]] <- value
+        return(initialize(x))
+    }
+)
+
+#' @rdname subset_dollar
+#' @section \code{`$`} methods:
+#'   Select param from `reduceParam` inheriting objects
+#' @export
+setMethod("$", signature("reduceParam"), function(x, name) {
+    x@param[[name]]
+})
+#' @export
+.DollarNames.reduceParam <- function(x, pattern) {
+    names(x@param)
+}
+
+#' @rdname replace_dollar
+#' @section \code{`$<-`} methods:
+#'   Set values by param name into `reduceParam` inheriting objects
+#' @export
+setMethod(
+    "$<-", signature("reduceParam"),
+    function(x, name, value) {
+        x@param[[name]] <- value
+        return(initialize(x))
+    }
+)
+
+#' @rdname subset_dollar
+#' @section \code{`$`} methods:
+#'   Select param from `networkParam` inheriting objects
+#' @export
+setMethod("$", signature("networkParam"), function(x, name) {
+    x@param[[name]]
+})
+#' @export
+.DollarNames.networkParam <- function(x, pattern) {
+    names(x@param)
+}
+
+#' @export
+.DollarNames.kNNNetworkParam <- function(x, pattern) {
+    unique(c(
+        c("k", "filter", "maximum_distance", "minimum_k", "weight_fun",
+            "include_weight", "include_distance", "output", "engine",
+            "ef"),
+        names(x@param)
+    ))
+}
+
+#' @export
+.DollarNames.radiusNetworkParam <- function(x, pattern) {
+    unique(c(
+        c("eps", "minimum_k", "weight_fun", "include_weight",
+            "include_distance", "output"),
+        names(x@param)
+    ))
+}
+
+#' @export
+.DollarNames.sNNNetworkParam <- function(x, pattern) {
+    unique(c(
+        c("k", "top_shared", "minimum_shared", "weight_fun", "include_weight",
+            "include_distance", "output", "engine", "ef"),
+        names(x@param)
+    ))
+}
+
+#' @export
+.DollarNames.delaunayNetworkParam <- function(x, pattern) {
+    unique(c(
+        c("method", "maximum_distance", "minimum_k", "weight_fun",
+            "include_weight", "include_distance", "output", "options",
+            "Y", "j", "S"),
+        names(x@param)
+    ))
+}
+
+#' @rdname replace_dollar
+#' @section \code{`$<-`} methods:
+#'   Set values by param name into `networkParam` inheriting objects
+#' @export
+setMethod(
+    "$<-", signature("networkParam"),
+    function(x, name, value) {
+        x@param[[name]] <- value
+        return(initialize(x))
+    }
+)
+
+#' @rdname subset_dollar
+#' @section \code{`$`} methods:
+#'   Select param from `spatialDomainParam` inheriting objects
+#' @export
+setMethod("$", signature("spatialDomainParam"), function(x, name) {
+    x@param[[name]]
+})
+#' @export
+.DollarNames.spatialDomainParam <- function(x, pattern) {
+    names(x@param)
+}
+
+#' @rdname replace_dollar
+#' @section \code{`$<-`} methods:
+#'   Set values by param name into `spatialDomainParam` inheriting objects
+#' @export
+setMethod(
+    "$<-", signature("spatialDomainParam"),
+    function(x, name, value) {
+        x@param[[name]] <- value
+        return(initialize(x))
+    }
+)
+
 # [ S4 access generic ####
 
 
@@ -603,6 +761,31 @@ setReplaceMethod(
     }
 )
 
+# Recompute `@unique_ID_cache` after the geometry slot has been written.
+#
+# The cache mirrors the geometry's ID column, so any write to the geometry
+# invalidates it — and `spatIDs()` / `featIDs()` return it verbatim when
+# `use_cache = TRUE`, which is their default. A stale cache is therefore a
+# silent wrong answer rather than an error.
+#
+# `use_cache = FALSE` is what forces the recompute off the geometry itself.
+# That is also what makes this work for a foreign geometry carrier (a
+# {GiottoDisk} store held in `@spatVector`): the accessors' non-terra
+# branch reads the ID column from the carrier instead of through terra.
+#' @keywords internal
+#' @noRd
+.refresh_id_cache <- function(x) {
+    x@unique_ID_cache <- if (inherits(x, "giottoPoints")) {
+        featIDs(x, uniques = TRUE, use_cache = FALSE)
+    } else if (inherits(x, "giottoPolygon")) {
+        spatIDs(x, uniques = TRUE, use_cache = FALSE)
+    } else {
+        stop("[.refresh_id_cache] '", class(x)[[1L]],
+            "' has no unique_ID_cache", call. = FALSE)
+    }
+    x
+}
+
 #' @rdname subset_bracket
 #' @export
 setMethod(
@@ -613,8 +796,7 @@ setMethod(
     ),
     function(x, i, j) {
         x@spatVector <- x@spatVector[i]
-        x@unique_ID_cache <- featIDs(x, uniques = TRUE, use_cache = FALSE)
-        x
+        .refresh_id_cache(x)
     }
 )
 
@@ -786,7 +968,7 @@ setMethod(
 # * spatNetData ####
 #' @rdname subset_bracket
 #' @section \code{`[`} methods:
-#'   Return \code{spatNetData} slot network data.table object from giotto S4
+#'   Return \code{spatNetData} \code{network} slot (an igraph) from giotto S4
 #' @export
 setMethod(
     "[",
@@ -795,7 +977,7 @@ setMethod(
         drop = "missing"
     ),
     function(x, i, j) {
-        x@networkDT
+        x@network
     }
 )
 
@@ -803,13 +985,13 @@ setMethod(
 #' @aliases [<-,spatNetData,missing,missing-method
 #' @docType methods
 #' @section \code{`[<-`} methods:
-#'   Assign to \code{networkDT} slot in giotto S4
+#'   Assign to \code{network} slot in giotto S4
 #' @export
 setMethod(
     "[<-",
     signature(x = "spatNetData", i = "missing", j = "missing", value = "ANY"),
     function(x, i, j, value) {
-        x@networkDT <- value
+        x@network <- value
         x
     }
 )
@@ -818,13 +1000,13 @@ setMethod(
 # * nnData ####
 #' @rdname subset_bracket
 #' @section \code{`[`} methods:
-#'   Return \code{nnData} slot igraph object from giotto S4
+#'   Return \code{nnData} \code{network} slot (an igraph) from giotto S4
 #' @export
 setMethod(
     "[",
     signature(x = "nnData", i = "missing", j = "missing", drop = "missing"),
     function(x, i, j) {
-        x@igraph
+        x@network
     }
 )
 
@@ -832,12 +1014,12 @@ setMethod(
 #' @aliases [<-,nnData,missing,missing-method
 #' @docType methods
 #' @section \code{`[<-`} methods:
-#'   Assign to \code{igraph} slot in giotto S4
+#'   Assign to \code{network} slot in giotto S4
 #' @export
 setMethod(
     "[<-", signature(x = "nnData", i = "missing", j = "missing", value = "ANY"),
     function(x, i, j, value) {
-        x@igraph <- value
+        x@network <- value
         x
     }
 )
@@ -961,8 +1143,7 @@ setMethod(
     ),
     function(x, i, j) {
         x@spatVector <- x@spatVector[i]
-        x@unique_ID_cache <- featIDs(x, uniques = TRUE, use_cache = FALSE)
-        x
+        .refresh_id_cache(x)
     }
 )
 
@@ -978,8 +1159,7 @@ setMethod(
         drop = "missing"
     ),
     function(x, i, j) {
-        sel_bool <- x$feat_ID %in% i
-        x[sel_bool]
+        subset(x, feat_ids = i)
     }
 )
 
@@ -1045,7 +1225,7 @@ setMethod(
     function(x, i, j) {
         x@spatVector <- x@spatVector[i]
         x@spatVectorCentroids <- x@spatVectorCentroids[i]
-        x@unique_ID_cache <- spatIDs(x, uniques = TRUE, use_cache = FALSE)
+        x <- .refresh_id_cache(x)
 
         if (is.null(x@overlaps)) {
             return(x)
@@ -1175,7 +1355,7 @@ setMethod(
         gobject@feat_info[feat_type],
         function(gpts) {
             if (!inherits(gpts, "giottoPoints") ||
-                is.null(gpts@spatVector)) return(NULL)
+                !inherits(gpts@spatVector, "SpatVector")) return(NULL)
             gpts@spatVector$feat_ID_uniq
         }
     )
@@ -1266,8 +1446,7 @@ setMethod(
         drop = "missing"
     ),
     function(x, i, j) {
-        sel_bool <- x$poly_ID %in% i
-        x[sel_bool]
+        subset(x, cell_ids = i)
     }
 )
 
@@ -1621,9 +1800,7 @@ setMethod(
         if (drop) {
             return(res)
         } else {
-            g <- giotto(initialize = FALSE,
-                    instructions = instructions(x),
-                    parameters = x@parameters)
+            g <- .giotto_shell(x)
             g <- setGiotto(g, res, verbose = FALSE)
             if (!is.null(spat_unit)) activeSpatUnit(g) <- spat_unit[[1]]
             if (!is.null(feat_type)) activeFeatType(g) <- feat_type[[1]]
@@ -1644,7 +1821,7 @@ setMethod(
         if (drop) {
             return(res)
         } else {
-            g <- giotto(initialize = FALSE, instructions = instructions(x))
+            g <- .giotto_shell(x)
             g <- setGiotto(g, res, verbose = FALSE)
             if (!is.null(spat_unit)) activeSpatUnit(g) <- spat_unit[[1]]
             if (!is.null(feat_type)) activeFeatType(g) <- feat_type[[1]]
@@ -1667,7 +1844,7 @@ setMethod(
         if (drop) {
             return(res)
         } else {
-            g <- giotto(initialize = FALSE, instructions = instructions(x))
+            g <- .giotto_shell(x)
             g <- setGiotto(g, res, verbose = FALSE)
             if (!is.null(spat_unit)) activeSpatUnit(g) <- spat_unit[[1]]
             if (!is.null(feat_type)) activeFeatType(g) <- feat_type[[1]]
@@ -1699,7 +1876,7 @@ setMethod(
         if (drop) {
             return(res)
         } else {
-            g <- giotto(initialize = FALSE, instructions = instructions(x))
+            g <- .giotto_shell(x)
             g <- setGiotto(g, res, verbose = FALSE)
             if (!is.null(spat_unit)) activeSpatUnit(g) <- spat_unit[[1]]
             if (!is.null(feat_type)) activeFeatType(g) <- feat_type[[1]]
@@ -1718,6 +1895,57 @@ setMethod(
 
 
 
+# subset() for terraVectData subobjects ####
+
+#' @title Subset terraVectData subobjects
+#' @name subset_terravectdata
+#' @description
+#' Subset `giottoPolygon` and `giottoPoints` by cell or feature IDs.
+#' All relevant slots (geometries, centroids, overlaps) are subsetted
+#' consistently. Intended as a stable integration point for `subsetGiotto`
+#' and extending packages — the `[` methods remain the low-level workhorse
+#' for logical/numeric indexing.
+#' @param x a `giottoPolygon` or `giottoPoints` object
+#' @param cell_ids character. Polygon IDs to keep (for `giottoPolygon`)
+#' @param feat_ids character. Feature IDs to keep
+#' @param feat_type character. Feature type(s) to subset overlaps within.
+#'   Use `":all:"` for all feature types.
+#' @param \dots not used
+#' @returns object of same class as `x`, subsetted
+#' @examples
+#' gpoly <- GiottoData::loadSubObjectMini("giottoPolygon")
+#' subset(gpoly, cell_ids = spatIDs(gpoly)[1:10])
+#' subset(gpoly, cell_ids = spatIDs(gpoly)[1:10], negate = TRUE)
+#'
+#' gpoints <- GiottoData::loadSubObjectMini("giottoPoints")
+#' subset(gpoints, feat_ids = "Adgrl1")
+#' @export
+setMethod("subset", signature("giottoPolygon"), function(x,
+    cell_ids = NULL,
+    feat_ids = NULL,
+    feat_type = NULL,
+    ...) {
+    .subset_giotto_polygon_object(x,
+        cell_ids = cell_ids,
+        feat_ids = feat_ids,
+        feat_type = feat_type
+    )
+})
+
+#' @rdname subset_terravectdata
+#' @export
+setMethod("subset", signature("giottoPoints"), function(x,
+    feat_ids = NULL,
+    negate = FALSE,
+    ...) {
+    if (negate && !is.null(feat_ids)) {
+        feat_ids <- setdiff(featIDs(x, uniques = TRUE), feat_ids)
+    }
+    .subset_giotto_points_object(x, feat_ids = feat_ids)
+})
+
+
+
 #' @rdname subset_giotto
 #' @param subset Logical expression evaluated in expression values
 #' @param negate logical. if `TRUE` all IDs that are **not** in the `subset`
@@ -1726,8 +1954,48 @@ setMethod(
 #' `substitute()`. Set this to `FALSE` when calling from a function, although
 #' that may not be recommended since NSE output can be unexpected when not used
 #' interactively.
+#' @param samples `character`. Children (or group names) of a `giottoMulti`
+#' to keep, recorded as a sample step on the view. Only valid together with
+#' `view = ` on a `giotto`, or on a `giottoView` directly: a `giotto` has one
+#' sample, so there is nothing to narrow eagerly.
 #' @param \dots additional params to pass to `spatValues` used with the
 #' subset param
+#' @export
+setMethod("subset", signature("giottoView"), function(
+        x,
+        subset,
+        spat_unit = NULL,
+        feat_type = NULL,
+        negate = FALSE,
+        quote = TRUE,
+        samples = NULL,
+        ...) {
+    pred <- NULL
+    if (quote) {
+        # captured here, so free vars are substituted from the caller's
+        # frame and the recipe serializes. `quote = FALSE` means the
+        # predicate arrives already finished -- running the substitution
+        # again would re-evaluate it in the wrong frame.
+        has_pred <- .subset_has_predicate(substitute(subset))
+        if (has_pred) {
+            pred <- substitute(subset)
+            pred <- .eager_substitute_env(pred,
+                .find_predicate_env(pred, parent.frame()))
+        }
+    } else {
+        has_pred <- !missing(subset)
+        pred <- if (has_pred) subset
+    }
+    if (!has_pred && is.null(samples)) {
+        stop("[subset] a view step needs `subset` (a predicate) or ",
+            "`samples`.", call. = FALSE)
+    }
+    .view_record_subset(x, pred = pred, samples = samples, negate = negate,
+        scope_args = list(spat_unit = spat_unit, feat_type = feat_type,
+                          ...))
+})
+
+#' @rdname subset_giotto
 #' @export
 setMethod("subset", signature("giotto"), function(
         x,
@@ -1738,7 +2006,50 @@ setMethod("subset", signature("giotto"), function(
         feat_type = NULL,
         negate = FALSE,
         quote = TRUE,
+        samples = NULL,
+        view = NULL,
         ...) {
+    # Indirect-usage path: `view = "<name>"` records the subset as a recipe
+    # step rather than executing eagerly, creating the view if it is new.
+    # The predicate is captured by NSE and made self-contained (free vars
+    # eagerly substituted from the user frame) so the recipe serializes.
+    if (!is.null(view)) {
+        # The predicate has to be captured HERE -- this is the only frame
+        # that can see the user's free variables. Everything downstream of
+        # that (negation, step construction, validation) is the
+        # `giottoView` method, so a step has one construction path.
+        pred <- NULL
+        if (quote) {
+            has_pred <- .subset_has_predicate(substitute(subset))
+            if (has_pred) pred <- substitute(subset)
+        } else {
+            has_pred <- !missing(subset)
+            if (has_pred) pred <- subset
+        }
+        if (!has_pred && is.null(samples)) {
+            stop("[subset] a view step needs `subset` (a predicate) or ",
+                "`samples`.", call. = FALSE)
+        }
+        if (has_pred) {
+            pred <- .eager_substitute_env(pred,
+                .find_predicate_env(pred, parent.frame()))
+        }
+        scope_args <- list(spat_unit = spat_unit, feat_type = feat_type,
+            ...)
+        return(.record_view_on_gobject(x, view, function(v) {
+            .view_record_subset(v, pred = pred, samples = samples,
+                negate = negate, scope_args = scope_args)
+        }))
+    }
+    # A sample selection only means something against a giottoMulti. A view
+    # carrying one is still recordable here (it may be copied onto a multi),
+    # but there is nothing to narrow eagerly.
+    if (!is.null(samples)) {
+        stop("[subset] `samples =` narrows the children of a giottoMulti; ",
+            "a giotto has only one. To record a sample step for later use ",
+            "on a multi, pass `view = `.", call. = FALSE)
+    }
+
     spat_unit <- set_default_spat_unit(
         x, spat_unit
     )
@@ -1909,16 +2220,7 @@ sliceGiotto <- function(gobject, spat_unit = ":all:", feat_type = ":all:", negat
     # combine selected data
     datalist <- c(spat_only, feat_only, spat_feat)
 
-    g <- giotto(
-        images = x@images,
-        parameters = x@parameters,
-        instructions = x@instructions,
-        offset_file = x@offset_file,
-        versions = x@versions,
-        join_info = x@join_info,
-        h5_file = x@h5_file,
-        initialize = FALSE
-    )
+    g <- .giotto_shell(x, images = x@images)
     g <- setGiotto(g,
         datalist,
         initialize = FALSE,
@@ -1982,6 +2284,26 @@ setMethod("as.list", signature("giotto"), function(x, slots, spat_unit = NULL, f
 
 # internals ####
 # suspend slot checking until all items in list are supplied
+
+# An empty giotto carrying everything of `x` that is not a subobject: its uid
+# and versions, backend (@source), instructions, parameters, views, spaces
+# and the rest. An object rebuilt from some of another's subobjects starts
+# from this, so it stays the same object, on the same backend. `...` sets
+# slots, such as @images when the subobjects put back leave them out.
+# @cell_ID, @feat_ID and @expression_feat are derived by initialize().
+.GIOTTO_SHELL_SLOTS <- c(
+    "parameters", "instructions", "offset_file", "versions", "join_info",
+    "source", "view", "spaces", "h5_file", "misc"
+)
+
+.giotto_shell <- function(x, ...) {
+    args <- lapply(stats::setNames(nm = .GIOTTO_SHELL_SLOTS), function(s) {
+        methods::slot(x, s)
+    })
+    dots <- list(...)
+    args[names(dots)] <- dots
+    do.call(giotto, c(args, list(initialize = FALSE)))
+}
 
 
 .dbrkt_su_filter <- function(x, y) {

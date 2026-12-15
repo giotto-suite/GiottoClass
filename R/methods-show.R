@@ -72,13 +72,13 @@ setMethod(
         if (!is.null(object@spatial_info)) {
             cat(
                 "polygons      :",
-                wrap_txt(list_spatial_info_names(object)), "\n"
+                wrap_txt(.list_spatial_info_names(object)), "\n"
             )
         }
         if (!is.null(object@feat_info)) {
             cat(
                 "features      :",
-                wrap_txt(list_feature_info_names(object)), "\n"
+                wrap_txt(.list_feature_info_names(object)), "\n"
             )
         }
 
@@ -108,43 +108,43 @@ setMethod(
 
 
         cat("[AGGREGATE INFO]\n")
-        avail_expr <- list_expression(object)
+        avail_expr <- .list_expression(object)
         if (!is.null(avail_expr)) {
             cat("expression -----------------------\n")
             mini_avail_print(avail_expr)
         }
 
-        avail_sl <- list_spatial_locations(object)
+        avail_sl <- .list_spatial_locations(object)
         if (!is.null(avail_sl)) {
             cat("spatial locations ----------------\n")
             mini_avail_print(avail_sl)
         }
 
-        avail_sn <- list_spatial_networks(object)
+        avail_sn <- .list_spatial_networks(object)
         if (!is.null(avail_sn)) {
             cat("spatial networks -----------------\n")
             mini_avail_print(avail_sn)
         }
 
-        avail_se <- list_spatial_enrichments(object)
+        avail_se <- .list_spatial_enrichments(object)
         if (!is.null(avail_se)) {
             cat("spatial enrichments --------------\n")
             mini_avail_print(avail_se)
         }
 
-        avail_dim <- list_dim_reductions(object)
+        avail_dim <- .list_dim_reductions(object)
         if (!is.null(avail_dim)) {
             cat("dim reduction --------------------\n")
             mini_avail_print(avail_dim)
         }
 
-        avail_nn <- list_nearest_networks(object)
+        avail_nn <- .list_nearest_networks(object)
         if (!is.null(avail_nn)) {
             cat("nearest neighbor networks --------\n")
             mini_avail_print(avail_nn)
         }
 
-        avail_im <- list_images(object)
+        avail_im <- .list_images(object)
         if (!is.null(avail_im)) {
             cat("attached images ------------------\n")
             if (!is.null(avail_im)) {
@@ -345,8 +345,8 @@ setMethod(
             cat("----|     provenance:", object@provenance, "\n\n")
         }
 
-        if (!is.null(object@igraph)) {
-            print(object@igraph)
+        if (!is.null(object@network)) {
+            print(object@network)
             cat("\n\n")
         }
 
@@ -417,14 +417,18 @@ setMethod(
         .show_spat(object)
         .show_prov(object)
 
-        if (!is.null(object@networkDT)) {
-            cat("  ", nrow(object@networkDT), "connections (filtered)\n")
+        .ecount_or_null <- function(x) {
+            if (is.null(x)) NULL
+            else if (inherits(x, "igraph")) igraph::ecount(x)
+            else nrow(x)
         }
-        if (!is.null(object@networkDT_before_filter)) {
-            cat(
-                "  ", nrow(object@networkDT_before_filter),
-                "connections (before filter)\n\n"
-            )
+        n_filtered <- .ecount_or_null(object@network)
+        n_unfiltered <- .ecount_or_null(object@unfiltered)
+        if (!is.null(n_filtered)) {
+            cat("  ", n_filtered, "connections (filtered)\n")
+        }
+        if (!is.null(n_unfiltered)) {
+            cat("  ", n_unfiltered, "connections (before filter)\n\n")
         }
     }
 )
@@ -856,19 +860,24 @@ setMethod("show", signature("processParam"), function(object) {
     print_list(object[])
 })
 
+# gkey ####
+setMethod("show", signature("gkey"), function(object) {
+    keys <- .gkey_keys(object)
+    cat(sprintf("<gkey> %s
+", as.character(object)))
+    for (k in setdiff(names(keys), "slot")) {
+        cat(sprintf("  %s: %s
+", k, paste(keys[[k]], collapse = ", ")))
+    }
+    invisible(object)
+})
+
 # svkey ####
 setMethod("show", signature("svkey"), function(object) {
     cat(sprintf("<%s>\n", class(object)))
-    plist <- list(
-        feats = sprintf("'%s'", paste(object@feats, collapse = "' '")))
-    plist$spat_unit <- object@spat_unit
-    plist$feat_type <- object@feat_type
-    plist$expression_values <- object@expression_values
-    plist$spat_loc_name <- object@spat_loc_name
-    plist$spat_enr_name <- object@spat_enr_name
-    plist$poly_info <- object@poly_info
-    plist$dim_reduction_to_use <- object@dim_reduction_to_use
-    plist$dim_reduction_name <- object@dim_reduction_name
+    plist <- c(list(
+        feats = sprintf("'%s'", paste(object@feats, collapse = "' '"))),
+        lapply(.gkey_keys(object), paste, collapse = ", "))
     plist$verbose <- object@verbose
 
     print_list(plist)
