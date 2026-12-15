@@ -21,7 +21,8 @@ getNearestNetwork(
   name = NULL,
   nn_type = NULL,
   output = c("nnNetObj", "igraph", "data.table"),
-  set_defaults = TRUE
+  set_defaults = TRUE,
+  view = NULL
 )
 
 \S4method{getNearestNetwork}{giottoMulti}(
@@ -53,6 +54,9 @@ Default 'nnNetObj'}
 \item{set_defaults}{set default spat_unit and feat_type. Change to FALSE
 only when
 expression and spat_info are not expected to exist.}
+
+\item{view}{optional character(1) name of a registered view; the network
+is narrowed to the cells it keeps}
 
 \item{samples}{(giottoMulti) samples to narrow the joint network to: the
 subgraph on their cells. \code{NULL} (default) returns the whole network}

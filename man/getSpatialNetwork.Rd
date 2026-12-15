@@ -16,7 +16,8 @@ getSpatialNetwork(gobject, spat_unit = NULL, name = NULL, ...)
   set_defaults = TRUE,
   copy_obj = TRUE,
   verbose = TRUE,
-  simplify = TRUE
+  simplify = TRUE,
+  view = NULL
 )
 
 \S4method{getSpatialNetwork}{giottoMulti}(
@@ -54,6 +55,9 @@ object (default = TRUE)}
 
 \item{simplify}{logical. Whether or not to take object out of a list when
 there is a length of 1.}
+
+\item{view}{optional character(1) name of a registered view; the network
+is narrowed to the cells it keeps}
 
 \item{samples}{(giottoMulti) samples to narrow the result to. A network
 stored on the multi, which is read only by \code{name}, is narrowed to their

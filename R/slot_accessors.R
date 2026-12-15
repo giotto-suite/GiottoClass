@@ -1253,6 +1253,9 @@ setMethod("setMultiomics", signature("gAny"), function(gobject,
     x <- GiottoUtils::deprecate_param(result, x,
         fun = "setMultiomics", when = "0.5.2"
     )
+    if (inherits(gobject, "giottoMulti")) {
+        .gm_refuse_sep_name(result_name, "setMultiomics")
+    }
     .set_default_nesting(gobject, spat_unit, feat_type)
 
     # If input is null, remove object
@@ -1893,6 +1896,8 @@ setMethod("setDimReduction", signature("gAny"), function(gobject,
 #' @param name name of NN network to be used
 #' @param output return a giotto `nnNetObj`, `igraph`, `data.table` object.
 #' Default 'nnNetObj'
+#' @param view optional character(1) name of a registered view; the network
+#'   is narrowed to the cells it keeps
 #' @returns Giotto `nnNetObj`, `igraph` or `data.table` object
 #' @family expression space nearest network accessor functions
 #' @family functions to get data from giotto object
@@ -1913,7 +1918,8 @@ setMethod("getNearestNetwork", signature("gAny"), function(gobject,
     name = NULL,
     nn_type = NULL,
     output = c("nnNetObj", "igraph", "data.table"),
-    set_defaults = TRUE) {
+    set_defaults = TRUE,
+    view = NULL) {
     output <- match.arg(
         arg = output,
         choices = c("nnNetObj", "igraph", "data.table")
@@ -1968,6 +1974,7 @@ setMethod("getNearestNetwork", signature("gAny"), function(gobject,
     }
 
     nnNet <- .gm_apply_view(nnNet, gobject)
+    nnNet <- .apply_view_space(nnNet, gobject, view = view)
 
     if (output == "nnNetObj") return(nnNet)
     if (output == "igraph") return(igraph::as.igraph(nnNet))
@@ -2163,6 +2170,8 @@ setMethod("setNearestNetwork", signature("gAny"), function(gobject,
 #' @param verbose be verbose
 #' @param simplify logical. Whether or not to take object out of a list when
 #' there is a length of 1.
+#' @param view optional character(1) name of a registered view; the network
+#'   is narrowed to the cells it keeps
 #' @returns spatialNetworkObj of data.table
 #' @family spatial network data accessor functions
 #' @family functions to get data from giotto object
@@ -2184,7 +2193,8 @@ setMethod("getSpatialNetwork", signature("giotto"), function(gobject,
     set_defaults = TRUE,
     copy_obj = TRUE,
     verbose = TRUE,
-    simplify = TRUE) {
+    simplify = TRUE,
+    view = NULL) {
     output <- match.arg(output, choices = c(
         "spatialNetworkObj", "igraph", "networkDT", "unfiltered", "outputObj"
     ))
@@ -2249,6 +2259,7 @@ setMethod("getSpatialNetwork", signature("giotto"), function(gobject,
     # network resolves by dispatch. `@unfiltered` holds a carrier rather than a
     # subobject, hence the carrier-level reader.
     out <- lapply(out, function(x) {
+        x <- .apply_view_space(x, gobject, view = view)
         switch(output,
             "spatialNetworkObj" = x,
             "igraph" = igraph::as.igraph(x),
@@ -3645,6 +3656,17 @@ spatValues <- function(gobject,
         stop("[spatValues] `samples =` is only meaningful on giottoMulti",
             call. = FALSE)
     }
+    # `"sample::name"` in a name param is `samples =` (adr/0008), as on the
+    # getters; every key of one read narrows to the same samples
+    if (inherits(gobject, "giottoMulti")) {
+        for (i in seq_along(keys)) {
+            if (is.null(keys[[i]]@name)) next
+            p <- .gm_parse_name_samples(gobject, keys[[i]]@name, samples,
+                "spatValues")
+            keys[[i]]@name <- p$name
+            samples <- p$samples
+        }
+    }
     # A view's filter steps read their columns through spatValues(), with no
     # view. Any spatValues() call made while this one resolves its view drops
     # its view, so a view can never recurse through itself.
@@ -3869,8 +3891,9 @@ spatValues <- function(gobject,
         if (sn == "spatial_locs" && !is.null(read$space)) {
             list(space = read$space)
         })
-    getter <- if (sn == "spatial_locs" && inherits(gobject, "giottoMulti")) {
-        .sv_multi_spatlocs
+    getter <- if (inherits(gobject, "giottoMulti") &&
+        sn %in% names(.SV_MULTI_FOLD)) {
+        .SV_MULTI_FOLD[[sn]]
     } else {
         .GETGIOTTO_FETCH[[sn]]
     }
@@ -3923,14 +3946,22 @@ spatValues <- function(gobject,
     out
 }
 
-# Locations on a multi are read one sample at a time (adr/0014), and
-# spatValues() is the one read that puts the samples in one table: each row
-# is one cell's own coordinates and nothing is computed across rows, so no
-# frames are compared. The samples are the getter's own per-sample read.
-.sv_multi_spatlocs <- function(x, k, ...) {
-    .gm_fold_spatlocs(getSpatialLocations(x, spat_unit = k$spat_unit,
-        name = k$name, output = "spatLocsObj", ..., per_sample = TRUE))
-}
+# Locations and polygons on a multi are read one sample at a time
+# (adr/0014), and spatValues() is the one read that puts the samples in one
+# table: each row is one cell's own values and nothing is computed across
+# rows, so no frames are compared. The samples are the getter's own
+# per-sample read.
+.SV_MULTI_FOLD <- list(
+    spatial_locs = function(x, k, ...) {
+        .gm_fold_spatlocs(getSpatialLocations(x, spat_unit = k$spat_unit,
+            name = k$name, output = "spatLocsObj", ..., per_sample = TRUE))
+    },
+    spatial_info = function(x, k, ...) {
+        parts <- unname(getPolygonInfo(x, name = k$name,
+            return_giottoPolygon = TRUE, ..., per_sample = TRUE))
+        if (length(parts) == 1L) parts[[1L]] else do.call(rbind, parts)
+    }
+)
 
 # Is a fetched subobject one of the candidates? By its name, and its method
 # where a candidate has one.

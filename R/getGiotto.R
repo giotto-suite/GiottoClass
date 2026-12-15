@@ -171,7 +171,7 @@ getGiotto <- function(gobject, slot = NULL, spat_unit = NULL,
 # as its last step.
 .GETGIOTTO_VIEWED <- c("expression", "cell_metadata", "feat_metadata",
     "spatial_locs", "spatial_info", "feat_info", "dimension_reduction",
-    "spatial_enrichment", "images")
+    "nn_network", "spatial_network", "spatial_enrichment", "images")
 
 # The keys to fetch a slot's matches by: the one match's, or, with several,
 # theirs less the fields the key leaves open, so the typed getter's default
@@ -473,11 +473,13 @@ gkey <- function(slot = NULL, spat_unit = NULL, feat_type = NULL,
         }
         out[[f]] <- args[[p]]
     }
+    # a key is identity only (adr/0012); the shorthand belongs to a read's
+    # own name params
     if (!is.null(out$name) && grepl(.gm_id_sep, out$name, fixed = TRUE) &&
-        site == "gkey") {
-        stop(sprintf(paste0("[gkey] a key's name cannot contain '%s': ",
+        site %in% c("gkey", "svkey")) {
+        stop(sprintf(paste0("[%s] a key's name cannot contain '%s': ",
             "\"<sample>::<name>\" narrows a read, so pass samples = to the ",
-            "read instead."), .gm_id_sep), call. = FALSE)
+            "read instead."), site, .gm_id_sep), call. = FALSE)
     }
     out
 }
