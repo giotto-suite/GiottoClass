@@ -938,18 +938,15 @@ calculateLabelProportions <- function(gobject, labels,
         spat_loc_name        = spat_loc_name,
         name                 = name
     )
-    res <- analyzeData(gobject, param,
+    res <- .no_history(analyzeData(gobject, param,
         spat_unit = spat_unit,
         feat_type = feat_type,
         output    = output,
         verbose   = verbose
-    )
-    # Param-history logging lives here (not in the analyzeData method)
-    # because get_args walks the call stack via match.call and S4's
-    # .local dispatch wrapper breaks that arithmetic. The wrapper has
-    # a stable frame layout.
+    ))
+    # the method's own record is replaced by this call's
     if (identical(output, "gobject")) {
-        res <- update_giotto_params(res, description = "_proportions")
+        res <- recordGiottoStep(res, description = "_proportions")
     }
     res
 }
@@ -1148,7 +1145,7 @@ calculateSpatCellMetadataProportions <- function(gobject,
 
 
         ## update parameters used ##
-        gobject <- update_giotto_params(gobject, description = "_enrichment")
+        gobject <- recordGiottoStep(gobject, description = "_enrichment")
 
         gobject <- setSpatialEnrichment(
             gobject = gobject,

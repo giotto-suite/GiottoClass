@@ -209,10 +209,10 @@ str(tail(objHistory(g), 1)[[1]], max.level = 1)
 expressions, so `1:30` survives as `"1:30"`.
 
 Not every change is logged, though. Only a minority of the suite's functions
-call `update_giotto_params()`, and a direct slot assignment calls nothing at
-all, so an object's contents can move with nothing in its history claiming
-responsibility. `recordGiottoStep()` closes that gap for a caller that can see
-the change happen:
+record a step with `recordGiottoStep()`, and a direct slot assignment calls
+nothing at all, so an object's contents can move with nothing in its history
+claiming responsibility. `recordGiottoStep()` with explicit values closes that
+gap for a caller that can see the change happen:
 
 ```{r}
 before <- objManifest(g)
@@ -316,8 +316,7 @@ value stays distinguishable from a not-a-number.
   the package that provides it implements `fingerprint_data()`. Until then it
   is listed in `warnings` and the diff counts it as unfingerprinted.
 * **The history is not complete by construction.** It records what functions
-  chose to log. Entries written with `toplevel = 1` name
-  `update_giotto_params` rather than the calling function, a property of those
-  call sites, not of the record.
+  chose to log, one step per operation: a wrapper records its own call and
+  what it runs records nothing.
 * **The schema is 0.2.0 and not yet released.** Treat the field set as stable
   in spirit, not frozen.

@@ -8,31 +8,21 @@
 #' @title Update giotto parameters
 #' @name update_giotto_params
 #' @description
-#' For developer use. Adds an entry to the `giotto` object object history.
-#' Care currently needs to be taken when a function that contains a call to
-#' this function is called from within yet another function. In such cases,
-#' a `toplevel < 0` or setting a temporary `"giotto.update_param" = FALSE` with
-#' `GiottoUtils::gwith_option()` may be the best option to avoid either
-#' evaluation errors or strange history entries. A new `update_giotto_params()`
-#' call can then be added that describes the function of the topmost function
-#' if desired.
+#' For developer use. Records the call that is running in the object history.
+#' This is [recordGiottoStep()] in its call mode, with the stack frame counted
+#' by `toplevel`; use [recordGiottoStep()] in new code, which finds the
+#' calling function itself.
 #' @param gobject giotto object
 #' @param description description of function run
 #' @param return_gobject logical. Whether the giotto object should be returned
 #' @param toplevel expected relative stackframe where call that is being
 #' recorded was made. If negative, param recording is skipped
-#' @param attachments named list. Items to attach. These are intended for lightweight
-#' param classes containing settings. No large items should be added here.
-#' A param with a [methodCitation()] (or a `bibentry`) also records its
-#' citation with the step, shown once per session and listed by
-#' [objCitations()]. An item `py_versions` (the versions a Python tool ran
-#' with, from `GiottoUtils::py_run()`) is recorded with the step, so it is
-#' part of [objHistory()] and survives [saveGiotto()].
+#' @param attachments see [recordGiottoStep()]
 #' @returns giotto object or list of parameters
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #'
-#' update_giotto_params(g, toplevel = 1)
+#' update_giotto_params(g)
 #' @export
 update_giotto_params <- function(
         gobject,
@@ -40,67 +30,18 @@ update_giotto_params <- function(
         return_gobject = TRUE,
         toplevel = 2,
         attachments = NULL) {
-    checkmate::assert_list(attachments, null.ok = TRUE, names = "unique")
-    cites <- .attachment_citations(attachments)
-    parameters_list <- gobject@parameters
-    number_of_rounds <- length(parameters_list)
-    update_name <- paste0(number_of_rounds, description)
-
-    # return before updating if toplevel negative or global setting is FALSE
-    if (skip_update <- toplevel < 0 ||
-        !getOption("giotto.update_param", TRUE)) {
-        .cite_show(cites)
-        if (isTRUE(return_gobject)) {
-            return(gobject)
-        } else {
-            return(list(
-                plist = parameters_list,
-                newname = names(tail(parameters_list, 1L))
-            ))
-        }
-    }
-
-    # `get_args()` can be problematic. Allow skip right before this step.
-
-    # update parameters list
-    new_entry <- get_args(toplevel = toplevel)
-    class(new_entry) <- c("ghistory_item", "character")
-    if (!is.null(attachments)) {
-        attr(new_entry, "attachments") <- attachments
-    }
-
-    # Structured record, carried as an attribute so the entry stays the
-    # character vector every existing reader expects. `params` here are the
-    # deparsed argument expressions, which keep `1:30` intact where the
-    # flattened character form of `get_args()` reduces it to its first element.
-    call_info <- .ghistory_call_info(toplevel = toplevel)
-    step <- .ghistory_step(
-        step_id = update_name,
-        fn = call_info$fn,
-        params = call_info$params
-    )
-    # citations of attached params are kept with the step, so they survive
-    # saveGiotto() and objCitations() finds them later
-    if (length(cites)) {
-        step$cite <- cites
-        .cite_show(cites, what = paste0(call_info$fn, "()"))
-    }
-    # the Python and package versions a Python tool ran with
-    # (GiottoUtils::py_run()) are provenance of the step too
-    if (length(attachments$py_versions)) {
-        step$py_versions <- as.list(attachments$py_versions)
-    }
-    attr(new_entry, "step") <- step
-
-    parameters_list[[update_name]] <- new_entry
-    class(parameters_list) <- "ghistory"
-
-    if (isTRUE(return_gobject)) {
-        gobject@parameters <- parameters_list
-        return(gobject)
+    # `toplevel = 2` is this function's caller; 1 named this function itself,
+    # which no caller meant, so it is read as the caller too
+    frame <- if (toplevel < 0) {
+        NA_integer_
     } else {
-        return(list(plist = parameters_list, newname = update_name))
+        sys.nframe() - max(as.integer(toplevel), 2L) + 1L
     }
+    out <- .ghistory_record(gobject, frame = frame,
+        description = description, attachments = attachments,
+        skip = toplevel < 0)
+    if (isTRUE(return_gobject)) return(out)
+    list(plist = out@parameters, newname = names(tail(out@parameters, 1L)))
 }
 
 #' @export
@@ -266,29 +207,17 @@ showProcessingSteps <- function(gobject) {
 
 .GHISTORY_STATUS <- c("ok", "error", "unattributed")
 
-# Name and deparsed argument expressions of the recorded call.
-#
-# `sys.call(-n)` counts evaluation frames, so this must walk the stack BEFORE
-# entering any tryCatch: those add four frames of their own and the walk lands
-# on `tryCatchOne` instead of the function being recorded. Called at the same
-# depth as `get_args()` so both see the same frame.
-.ghistory_call_info <- function(toplevel = 2L) {
-    none <- list(fn = NA_character_, params = list())
-    if (sys.nframe() <= toplevel) return(none)
-
-    cl <- sys.call(-toplevel)
-    f <- sys.function(-toplevel)
+# Name, deparsed argument expressions and the legacy flattened entry of the
+# call in evaluation frame `frame` (an absolute frame number, so the
+# tryCatch below cannot shift it).
+.ghistory_call_info <- function(frame) {
+    none <- list(fn = NA_character_, params = list(), entry = character(0))
+    if (is.na(frame) || frame < 1L || frame >= sys.nframe()) return(none)
+    cl <- sys.call(frame)
+    f <- sys.function(frame)
     if (is.null(cl)) return(none)
-
-    fn <- tryCatch(
-        {
-            nm <- as.character(cl[[1]])
-            # `pkg::fn(...)` deparses to c("::", "pkg", "fn")
-            if (length(nm) > 1L) nm[[length(nm)]] else nm
-        },
-        error = function(e) NA_character_
-    )
-    params <- tryCatch(
+    fn <- .ghistory_call_name(cl)
+    args <- tryCatch(
         {
             mc <- match.call(definition = f, call = cl)
             # defaults first, then whatever the call supplied: the record is
@@ -297,15 +226,55 @@ showProcessingSteps <- function(gobject) {
             args <- formals(f)
             supplied <- as.list(mc)[-1]
             args[names(supplied)] <- supplied
-            args <- args[names(args) != "..."]
-            args <- args[!vapply(args, function(a) {
-                is.symbol(a) && !nzchar(as.character(a))
-            }, logical(1L))]
-            lapply(args, function(a) paste(deparse(a), collapse = " "))
+            args[names(args) != "..."]
         },
         error = function(e) list()
     )
-    list(fn = fn, params = params)
+    args <- args[!vapply(args, function(a) {
+        is.symbol(a) && !nzchar(as.character(a))
+    }, logical(1L))]
+    params <- lapply(args, function(a) paste(deparse(a), collapse = " "))
+    # the flattened character form readers of @parameters have always seen:
+    # one string per argument, a `c(...)` reduced to its first element
+    entry <- tryCatch({
+        e <- unlist(args)
+        out <- as.character(e)
+        names(out) <- names(e)
+        vec <- grepl("c\\(", out)
+        out[vec] <- vapply(strsplit(out[vec], split = "\""),
+            function(p) p[2L], character(1L))
+        out
+    }, error = function(e) unlist(params))
+    list(fn = fn, params = params, entry = entry)
+}
+
+# The function a call names: `pkg::fn(...)` is `fn`; an anonymous function
+# has none.
+.ghistory_call_name <- function(cl) {
+    head <- cl[[1L]]
+    if (is.symbol(head)) return(as.character(head))
+    if (is.call(head) && as.character(head[[1L]]) %in% c("::", ":::")) {
+        return(as.character(head[[3L]]))
+    }
+    NA_character_
+}
+
+# The call a step records when its caller does not say: the nearest frame,
+# from `from` up, that a user or a package calls by name. Internal helpers
+# (`.name`), the `.local` frame of an S4 method whose formals differ from its
+# generic's, apply-style closures and base dispatch frames are passed over,
+# so a step lands on the exported function or method that ran.
+.ghistory_caller <- function(from) {
+    skip <- c("FUN", "do.call", "callNextMethod", "standardGeneric", "eval",
+        "lapply", "vapply", "sapply", "Map", "mapply", "Reduce", "Filter",
+        "force", "withCallingHandlers", "tryCatch", "gwith_options",
+        "recordGiottoStep", "update_giotto_params")
+    for (i in rev(seq_len(from))) {
+        nm <- .ghistory_call_name(sys.call(i))
+        if (is.na(nm) || startsWith(nm, ".") || nm %in% skip) next
+        return(i)
+    }
+    NA_integer_
 }
 
 # Cheap RNG state marker: a full .Random.seed is ~626 integers, which has no
@@ -355,21 +324,38 @@ showProcessingSteps <- function(gobject) {
 #' @title Record a giotto object history step
 #' @name recordGiottoStep
 #' @description
-#' Append a history entry that `update_giotto_params()` cannot produce itself:
-#' a call that failed, or a change made outside a logging function.
+#' Append a step to the object history. Called with only the object, it
+#' records the call that is running: the nearest calling function a user or a
+#' package calls by name, with its arguments as written. Internal helpers
+#' (`.name`) and S4 dispatch frames are passed over, so a function, a wrapper
+#' or an object-level method records itself without counting stack frames.
+#' Given `fn` and `params`, it records those values instead: for an S4 method
+#' that records the settings it ran with, a call that failed, or a change made
+#' outside a logging function. An execution tool that diffs [objManifest()]
+#' before and after a chunk records an unclaimed change here with
+#' `status = "unattributed"`.
 #'
-#' Only 52 of the suite's functions call [update_giotto_params()], so a
-#' manifest can move without any entry claiming it. An execution tool that
-#' diffs [objManifest()] before and after a chunk closes that gap by recording
-#' the unclaimed change here with `status = "unattributed"`, rather than
-#' letting it vanish.
+#' A step is recorded once per operation: a wrapper records its own call and
+#' runs what it calls with recording off (`options(giotto.update_param =
+#' FALSE)`, which also turns off recording altogether). Steps with status
+#' `"error"` or `"unattributed"` are recorded regardless.
 #' @param gobject giotto object
-#' @param fn character. Name of the function or code that ran
-#' @param params list. Parameters, as deparsed strings
+#' @param fn character. Name of the function or code that ran. `NULL`
+#'   (default), with `params` `NULL`, records the running call
+#' @param params list. Parameters; each value is kept as given and shown as
+#'   text
 #' @param status character. One of "ok", "error", "unattributed"
 #' @param diff list. Manifest delta from [manifestDiff()]
 #' @param error character. Error message, when `status = "error"`
-#' @param description character. Suffix for the step name
+#' @param description character. Suffix for the step name. `NULL`
+#'   (default): `"_<fn>"` for a recorded call, else `"_<status>"`
+#' @param attachments named list. Items to attach. These are intended for
+#'   lightweight param classes containing settings. No large items should be
+#'   added here. A param with a [methodCitation()] (or a `bibentry`) also
+#'   records its citation with the step, shown once per session and listed by
+#'   [objCitations()]. An item `py_versions` (the versions a Python tool ran
+#'   with, from `GiottoUtils::py_run()`) is recorded with the step, so it is
+#'   part of [objHistory()] and survives [saveGiotto()].
 #' @returns giotto object
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
@@ -378,32 +364,95 @@ showProcessingSteps <- function(gobject) {
 #' tail(names(objHistory(g)), 1)
 #' @export
 recordGiottoStep <- function(gobject,
-    fn = NA_character_,
-    params = list(),
+    fn = NULL,
+    params = NULL,
     status = c("ok", "error", "unattributed"),
     diff = NULL,
     error = NULL,
-    description = NULL) {
+    description = NULL,
+    attachments = NULL) {
     status <- match.arg(status)
-    description <- description %||% paste0("_", status)
+    frame <- if (is.null(fn) && is.null(params)) {
+        .ghistory_caller(sys.nframe() - 1L)
+    }
+    .ghistory_record(gobject, frame = frame, fn = fn, params = params,
+        status = status, diff = diff, error = error,
+        description = description, attachments = attachments)
+}
+
+# One step appended to @parameters. With `frame`, the call in that frame is
+# recorded; otherwise `fn` and `params`.
+.ghistory_record <- function(gobject, frame = NULL, fn = NULL, params = NULL,
+    status = "ok", diff = NULL, error = NULL, description = NULL,
+    attachments = NULL, skip = FALSE) {
+    checkmate::assert_list(attachments, null.ok = TRUE, names = "unique")
+    cites <- .attachment_citations(attachments)
+    if (skip || (status == "ok" &&
+        !isTRUE(getOption("giotto.update_param", TRUE)))) {
+        .cite_show(cites)
+        return(gobject)
+    }
+    if (!is.null(frame)) {
+        info <- .ghistory_call_info(frame)
+        fn <- info$fn
+        params <- info$params
+        entry <- info$entry
+        description <- description %||% paste0("_", fn)
+    } else {
+        fn <- fn %||% NA_character_
+        params <- params %||% list()
+        entry <- vapply(params, .ghistory_text, character(1L))
+        description <- description %||% paste0("_", status)
+    }
+    if (length(entry) == 0L) entry <- character(0)
 
     parameters_list <- gobject@parameters
     update_name <- paste0(length(parameters_list), description)
-
-    entry <- vapply(params, function(p) paste(as.character(p), collapse = " "),
-        character(1L)
-    )
-    if (length(entry) == 0L) entry <- character(0)
     class(entry) <- c("ghistory_item", "character")
-    attr(entry, "step") <- .ghistory_step(
+    if (!is.null(attachments)) attr(entry, "attachments") <- attachments
+    step <- .ghistory_step(
         step_id = update_name, fn = fn, params = params,
         status = status, diff = diff, error = error
     )
+    # citations of attached params are kept with the step, so they survive
+    # saveGiotto() and objCitations() finds them later
+    if (length(cites)) {
+        step$cite <- cites
+        .cite_show(cites, what = paste0(fn, "()"))
+    }
+    # the Python and package versions a Python tool ran with
+    # (GiottoUtils::py_run()) are provenance of the step too
+    if (length(attachments$py_versions)) {
+        step$py_versions <- as.list(attachments$py_versions)
+    }
+    attr(entry, "step") <- step
 
     parameters_list[[update_name]] <- entry
     class(parameters_list) <- "ghistory"
     gobject@parameters <- parameters_list
     gobject
+}
+
+# A recorded value as text: as written for atomic values, deparsed otherwise.
+.ghistory_text <- function(p) {
+    if (is.atomic(p) && !is.null(p)) return(paste(as.character(p),
+        collapse = " "))
+    paste(deparse(p), collapse = " ")
+}
+
+# A param's settings as step params: its class, then each setting that is a
+# value, so the step reads as the call that would build it.
+.ghistory_param_record <- function(param) {
+    vals <- Filter(function(v) is.atomic(v) && !is.null(v), param@param)
+    c(list(param = class(param)[[1L]]), vals)
+}
+
+# Run `code` with history recording off, so the operation it belongs to
+# records one step of its own.
+.no_history <- function(code) {
+    old <- options(giotto.update_param = FALSE)
+    on.exit(options(old), add = TRUE)
+    force(code)
 }
 
 # Builds the records for one container class. objHistory() on gAny handles

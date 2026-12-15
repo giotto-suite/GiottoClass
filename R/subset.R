@@ -766,8 +766,6 @@
 #' @param x_max,x_min,y_max,y_min For feature info only. minimum and maximum x
 #' and y coordinates to keep
 #' @param verbose be verbose
-#' @param toplevel_params expected stackframe from which parameters should be
-#' extracted
 #' @returns giotto object
 #' @keywords internal
 .subset_giotto <- function(
@@ -783,8 +781,7 @@
         x_min = NULL,
         y_max = NULL,
         y_min = NULL,
-        verbose = FALSE,
-        toplevel_params = 2) {
+        verbose = FALSE) {
     # NOTE:
     # spat_unit = ':all:', but feat_type is defaulted to 'rna'
     # This is since most people will be running analyses that look at rna
@@ -998,15 +995,9 @@
 
     ## update parameters used ##
 
-    parameters_info <- update_giotto_params(
-        gobject,
-        description = "_subset",
-        return_gobject = FALSE,
-        toplevel = toplevel_params
-    )
-
-    parameters_list <- parameters_info[["plist"]]
-    gobject@parameters <- parameters_list
+    # the exported function the user called (subsetGiotto(),
+    # subsetGiottoLocs(), ...), as they called it
+    gobject <- recordGiottoStep(gobject, description = "_subset")
 
 
     ## giottoMulti: record the active narrowing on @cell_ID / @feat_ID
@@ -1099,8 +1090,7 @@
         z_min = NULL,
         poly_info = NULL,
         return_gobject = TRUE,
-        verbose = FALSE,
-        toplevel_params = 5L) {
+        verbose = FALSE) {
     spat_unit <- set_default_spat_unit(
         gobject = gobject,
         spat_unit = spat_unit
@@ -1187,8 +1177,7 @@
                 x_max = x_max,
                 y_min = y_min,
                 y_max = y_max,
-                verbose = verbose,
-                toplevel_params = toplevel_params
+                verbose = verbose
             )
             return(subset_object)
         } else {
@@ -1254,8 +1243,7 @@
             x_min = x_min,
             y_max = y_max,
             y_min = y_min,
-            verbose = verbose,
-            toplevel_params = toplevel_params
+            verbose = verbose
         )
 
         return(subset_object)
@@ -1288,8 +1276,7 @@
         z_min = NULL,
         poly_info = NULL,
         return_gobject = TRUE,
-        verbose = TRUE,
-        toplevel_params = 5L) {
+        verbose = TRUE) {
     if (!is.null(spat_unit)) checkmate::assert_character(spat_unit)
     if (!is.null(feat_type)) checkmate::assert_character(feat_type)
     # poly_info check is more detailed and performed below
@@ -1374,8 +1361,7 @@
                 z_min = z_min,
                 poly_info = poly_info_selected,
                 return_gobject = return_gobject,
-                verbose = verbose,
-                toplevel_params = toplevel_params
+                verbose = verbose
             )
         } else {
             # accumulate list of combined metadata tables
@@ -1393,8 +1379,7 @@
                 z_min = z_min,
                 poly_info = poly_info_selected,
                 return_gobject = return_gobject,
-                verbose = verbose,
-                toplevel_params = toplevel_params
+                verbose = verbose
             )
         }
     }
@@ -1473,7 +1458,8 @@
 #' @param feat_type_ssub character vector. (default = ':all:') limit cell_id
 #' subsets to these feat_types
 #' @param verbose be verbose
-#' @param toplevel_params parameters to extract
+#' @param toplevel_params `r lifecycle::badge("deprecated")` the history step
+#'   finds its call itself
 #' @returns giotto object
 #' @details Subsets a Giotto object for a specific spatial unit and feature type
 #' @examples
@@ -1493,7 +1479,10 @@ subsetGiotto <- function(
         spat_unit_fsub = ":all:",
         feat_type_ssub = ":all:",
         verbose = FALSE,
-        toplevel_params = 2) {
+        toplevel_params = deprecated()) {
+    if (lifecycle::is_present(toplevel_params)) {
+        deprecate_soft("0.8.10", "subsetGiotto(toplevel_params)")
+    }
     # handle deprecations
     if (!is.null(all_spat_units)) {
         if (all_spat_units) {
@@ -1533,8 +1522,7 @@ subsetGiotto <- function(
         x_min = NULL,
         y_max = NULL,
         y_min = NULL,
-        verbose = verbose,
-        toplevel_params = toplevel_params + 1
+        verbose = verbose
     )
 }
 
@@ -1572,7 +1560,8 @@ subsetGiotto <- function(
 #' separately from the spat_units to subset)
 #' @param return_gobject return Giotto object
 #' @param verbose be verbose
-#' @param toplevel_params parameters to extract
+#' @param toplevel_params `r lifecycle::badge("deprecated")` the history step
+#'   finds its call itself
 #' @returns giotto object
 #' @details If `return_gobject = FALSE`, then a filtered combined metadata
 #' data.table will be returned
@@ -1596,8 +1585,12 @@ subsetGiottoLocs <- function(
         poly_info = NULL,
         return_gobject = TRUE,
         verbose = FALSE,
-        toplevel_params = 5) {
+        toplevel_params = deprecated()) {
+    if (lifecycle::is_present(toplevel_params)) {
+        deprecate_soft("0.8.10", "subsetGiottoLocs(toplevel_params)")
+    }
     args_list <- get_args_list()
+    args_list$toplevel_params <- NULL
 
     if (length(spat_unit) > 1L ||
         isTRUE(spat_unit == ":all:")) {
@@ -1855,8 +1848,7 @@ subsetGiottoLocsSubcellular <- function(
         x_max,
         y_min,
         y_max,
-        verbose,
-        toplevel_params = 4L) {
+        verbose) {
     checkmate::assert_character(spat_unit, len = 1L)
     if (isTRUE(spat_unit == ":all:")) {
         stop(wrap_txt(
@@ -1899,8 +1891,7 @@ subsetGiottoLocsSubcellular <- function(
         y_max = y_max,
         y_min = y_min,
         feat_type_ssub = ":all:",
-        verbose = verbose,
-        toplevel_params = toplevel_params
+        verbose = verbose
     )
 
     return(subset_object)

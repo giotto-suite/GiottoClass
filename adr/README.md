@@ -108,6 +108,7 @@ record's *References*. 0006 onward carry them.
 | [0013](0013-verbs-take-key.md) | The analysis verbs' object-level methods take `key =`; slot-specific copies of a verb retire | Proposed | 2026-12-03 |
 | [0014](0014-multi-spatial-reads-return-one-frame.md) | A `giottoMulti`'s spatial reads return one object in one frame unless asked for a list; spatial networks merge | Proposed | 2026-12-14 |
 | [0015](0015-createnetwork-builds-and-writes-by-frame.md) | `createNetwork()` on an object builds in a frame and writes; object verbs choose with `output` | Proposed | 2026-12-15 |
+| [0016](0016-one-history-recorder-finds-its-call.md) | One history recorder, `recordGiottoStep()`, finds the call it records | Proposed | 2026-12-15 |
 
 ## Backfill candidates
 

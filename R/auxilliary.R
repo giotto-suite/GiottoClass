@@ -1490,7 +1490,7 @@ createMetafeats <- function(gobject,
         )
 
         ## update parameters used ##
-        gobject <- update_giotto_params(gobject,
+        gobject <- recordGiottoStep(gobject,
             description = "_create_metafeat"
         )
         return(gobject)

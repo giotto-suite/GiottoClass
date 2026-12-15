@@ -131,7 +131,15 @@ setMethod("processData",
         if (!is.null(feats)) m <- m[.present_feats(m, feats), , drop = FALSE]
         eo[] <- processData(m, param, network = net[])
         objName(eo) <- param$name
-        setGiotto(x, eo, verbose = FALSE)
+        x <- setGiotto(x, eo, verbose = FALSE)
+        recordGiottoStep(x, fn = "processData",
+            params = c(.ghistory_param_record(param), list(
+                key = as.character(.key_or_default(key,
+                    gkey(slot = "expression", name = "normalized"))),
+                network = as.character(.key_or_default(network,
+                    gkey(slot = "spatial_network",
+                        name = "Delaunay_network"))))),
+            description = "_smooth")
     }
 )
 

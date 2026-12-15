@@ -861,7 +861,8 @@ createSpatialFeaturesKNNnetwork_dbscan <- function(gobject,
 #' names (default = FALSE, increases object size)
 #' @param verbose be verbose
 #' @param return_gobject return giotto object (default: TRUE)
-#' @param toplevel_params toplevel value to pass when updating giotto params
+#' @param toplevel_params `r lifecycle::badge("deprecated")` the history step
+#'   finds its call itself
 #' @param ... additional parameters to pass to \code{\link[dbscan]{kNN}}
 #' @returns If \code{return_gobject = TRUE} a giotto object containing the
 #'     network will be returned. If \code{return_gobject = FALSE} the network
@@ -882,7 +883,7 @@ createSpatialFeaturesKNNnetwork <- function(gobject,
     add_feat_ids = FALSE,
     verbose = TRUE,
     return_gobject = TRUE,
-    toplevel_params = 2,
+    toplevel_params = deprecated(),
     ...) {
     # 1. select feat_type
     if (is.null(feat_type)) {
@@ -921,11 +922,11 @@ createSpatialFeaturesKNNnetwork <- function(gobject,
 
 
         ## update parameters used ##
-        gobject <- update_giotto_params(gobject,
-            description = "_featNetwork",
-            return_gobject = TRUE,
-            toplevel = toplevel_params
-        )
+        if (lifecycle::is_present(toplevel_params)) {
+            deprecate_soft("0.8.10",
+                "createSpatialFeaturesKNNnetwork(toplevel_params)")
+        }
+        gobject <- recordGiottoStep(gobject, description = "_featNetwork")
         return(gobject)
     } else {
         return(knn_feat_network_obj@network_datatable)
@@ -1132,10 +1133,13 @@ addSpatialCentroidLocations <- function(gobject,
     }
 
     if (inherits(gobject, "giottoMulti")) {
-        return(.gm_add_centroids(gobject, poly_info = poly_info,
+        # each sample's write is part of this one step
+        out <- .no_history(.gm_add_centroids(gobject, poly_info = poly_info,
             feat_type = feat_type, spat_loc_name = spat_loc_name,
             provenance = provenance, return_gobject = return_gobject,
             verbose = verbose))
+        if (!isTRUE(return_gobject)) return(out)
+        return(recordGiottoStep(out, description = "_centroids"))
     }
 
     potential_polygon_names <- .list_spatial_info_names(gobject)
