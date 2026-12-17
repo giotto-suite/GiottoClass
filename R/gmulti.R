@@ -1421,12 +1421,8 @@ setMethod(
 
 # The cell map a multi read is translating through, and the scope that sets
 # it. A read hands each child's output to `remapIDs(namespace =)`, which
-# would paste the namespace onto every ID again; inside this scope, IDs
-# identical to a sample's cached ones come back as that sample's slice of the
-# cached globals instead. Only the identical case is taken: IDs in child
-# order paste at ~0.08 s per million, and a match() against the cache hashes
-# the whole sample on every call, so it only wins on near-full reads that
-# are out of order.
+# would paste the namespace onto every ID again; inside this scope, IDs a
+# sample's cell map holds come back as their cached globals instead.
 .gm_id_scope <- new.env(parent = emptyenv())
 
 #' @noRd
@@ -1438,14 +1434,28 @@ setMethod(
 }
 
 #' The cached globals of `ids` in `sample`, or `NULL` when no cell map in
-#' scope holds them in that order
+#' scope holds them all
+#'
+#' IDs identical to the sample's are its slice of the globals. Others are
+#' looked up, but only when they are at least 5% as many as the sample's:
+#' against a sample of 2.5M cells, `chmatch()` costs about 0.02 s before
+#' its query and pasting about 0.25 s per million IDs, so they meet near
+#' there.
 #' @noRd
 .gm_cached_globals <- function(ids, sample) {
-    for (e in .gm_id_scope$cells) {
+    cells <- .gm_id_scope$cells
+    for (e in cells) {
         loc <- e$local[[sample]]
         if (!is.null(loc) && identical(ids, loc)) {
             return(e$global[e$offsets[[sample]] + seq_along(loc)])
         }
+    }
+    if (!is.character(ids) || length(ids) == 0L) return(NULL)
+    for (e in cells) {
+        loc <- e$local[[sample]]
+        if (is.null(loc) || length(ids) < 0.05 * length(loc)) next
+        pos <- data.table::chmatch(ids, loc)
+        if (!anyNA(pos)) return(e$global[e$offsets[[sample]] + pos])
     }
     NULL
 }

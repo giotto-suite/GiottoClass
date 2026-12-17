@@ -1452,6 +1452,27 @@ test_that("resolveKeep takes a child's share of a multi's set, in local IDs", {
     expect_identical(from$vector, c("a::c1", "a::c2", "b::c1", "ab::c9"))
 })
 
+test_that("a multi's set gives each child its share through the cell map", {
+    mg <- .fixture_gmulti()
+    mg <- subset(mg, leiden_clus == 1, view = "v")
+    co <- dataTableCoordinator()
+    from <- resolveKeep(co, mg, giottoView(mg, "v"))
+    expect_false(is.null(from$.cells))
+    for (s in names(mg)) {
+        p <- paste0(s, "::")
+        want <- substring(from$vector[startsWith(from$vector, p)],
+            nchar(p) + 1L)
+        expect_identical(resolveKeep(co, mg[[s]], NULL, from = from,
+            sample = s)$vector, want)
+    }
+    # split once, for every child
+    expect_setequal(names(from$.by_sample), names(mg))
+    # the whole set hands each child its own IDs
+    all <- resolveKeep(co, mg, NULL, bound = spatIDs(mg))
+    expect_identical(resolveKeep(co, mg[["a"]], NULL, from = all,
+        sample = "a")$vector, spatIDs(mg, samples = "a", local = TRUE))
+})
+
 test_that("resolve via slotted view name dispatches on multi", {
     mg <- .fixture_gmulti()
     mg <- subset(mg, samples = "a", view = "x")
