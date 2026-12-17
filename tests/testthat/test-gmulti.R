@@ -453,6 +453,10 @@ test_that("subset names the samples it empties, and keeps them", {
     # a sample's locations are still read by name; the emptied one has none
     expect_length(getSpatialLocations(mg2, samples = "a")[]$cell_ID, 2L)
     expect_error(getSpatialLocations(mg2, samples = "b"), "no spatial locations in scope")
+    # on a subset multi, only a sample that still had cells is reported
+    expect_no_message(subset(mg2, cells = spatIDs(mg2)))
+    mg3 <- suppressMessages(subset(mg, cells = c("a::c1", "b::c1")))
+    expect_message(subset(mg3, cells = "a::c1"), "sample\\(s\\) b")
 })
 
 test_that("`[[` returns the child as stored; the multi's reads carry the subset", {

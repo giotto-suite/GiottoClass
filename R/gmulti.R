@@ -857,9 +857,14 @@ setMethod("subset", "giottoMulti",
 .gm_emptied_samples <- function(before, after, spat_unit) {
     after_by <- .gm_cells_by_sample(after, spat_unit)
     if (is.null(after_by)) return(character())
-    before_ids <- before@cell_ID[[spat_unit]] %||%
-        .gm_unit_cell_ids(before, spat_unit)
-    had <- unique(.gm_sample_of(before_ids))
+    narrowed <- before@cell_ID[[spat_unit]]
+    had <- if (is.null(narrowed)) {
+        # unsubset: the cell map says who holds cells, with no ID to split
+        e <- .gm_cell_idmap_entry(before, spat_unit)
+        names(e$local)[lengths(e$local) > 0L]
+    } else {
+        unique(.gm_sample_of(narrowed))
+    }
     intersect(names(after_by)[lengths(after_by) == 0L], had)
 }
 
