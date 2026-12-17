@@ -879,19 +879,18 @@ setMethod("subset", "giottoMulti",
 # reads cell entries through `.gm_cell_idmap_entry()`.
 
 #' @rdname spatIDs-generic
+#' @param samples (giottoMulti) samples or groups to return the IDs of.
+#'   `NULL` (default) returns every sample's
 #' @export
 setMethod(
     "spatIDs", signature(x = "giottoMulti"),
-    function(x, object = NULL, local = FALSE, spat_unit = NULL, ...) {
+    function(x, samples = NULL, local = FALSE, spat_unit = NULL, ...) {
         # one cell map entry per spat_unit handle; no unit names the
         # multi's default handle
         e <- .gm_cell_idmap_entry(x, spat_unit)
         if (is.null(e) || length(e$global) == 0L) return(character())
-        samples <- names(e$local)
-        if (!is.null(object)) {
-            samples <- intersect(samples, .gm_resolve_objects(x, object))
-        }
-        ids <- .gm_entry_globals(e, samples)
+        held <- intersect(names(e$local), .gm_resolve_objects(x, samples))
+        ids <- .gm_entry_globals(e, held)
         # @cell_ID narrowing: when set, intersect with global ids. The slot
         # is nested by spat_unit; restrict to one spat_unit if requested,
         # else union across spat_units. Empty @cell_ID is "no narrowing".
@@ -906,7 +905,7 @@ setMethod(
             if (!is.null(surv)) keep <- ids %in% surv
         }
         if (isTRUE(local)) {
-            ids <- unlist(e$local[samples], use.names = FALSE) %||% character()
+            ids <- unlist(e$local[held], use.names = FALSE) %||% character()
         }
         if (is.null(keep)) ids else ids[keep]
     }
@@ -916,12 +915,12 @@ setMethod(
 #' @export
 setMethod(
     "featIDs", signature(x = "giottoMulti"),
-    function(x, object = NULL, local = FALSE, uniques = TRUE,
+    function(x, samples = NULL, local = FALSE, uniques = TRUE,
              feat_type = NULL, ...) {
         m <- x@id_map$feats
         if (is.null(m) || nrow(m) == 0L) return(character())
-        if (!is.null(object)) {
-            target <- .gm_resolve_objects(x, object)
+        if (!is.null(samples)) {
+            target <- .gm_resolve_objects(x, samples)
             keep <- m$object %in% target
             m <- m[keep, ]
         }
@@ -948,15 +947,14 @@ setMethod(
 #' Resolve which children a per-object method should operate on.
 #'
 #' @param x giottoMulti
-#' @param object NULL (all children), or character vector of object names
-#' @returns character vector of object names
+#' @param samples NULL (all children), or character vector of sample or
+#'   group names
+#' @returns character vector of sample names
 #' @noRd
-.gm_resolve_objects <- function(x, object = NULL) {
-    if (is.null(object)) return(names(x))
-    # `object =` and `samples =` are the same namespace, so a group name
-    # works in both. The only difference is the NULL case: here it means
-    # "all children" rather than "no selection".
-    .gm_resolve_samples(x, object, "giottoMulti", what = "object")
+.gm_resolve_objects <- function(x, samples = NULL) {
+    # NULL here means "all children" rather than "no selection"
+    if (is.null(samples)) return(names(x))
+    .gm_resolve_samples(x, samples, "giottoMulti")
 }
 
 # Decide the multi's @source slot from a (possibly-NULL) explicit value and
