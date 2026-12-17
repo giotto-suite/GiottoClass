@@ -1,3 +1,9 @@
+# GiottoClass 0.8.12
+
+## changes
+- A `giottoMulti` keeps each spatial unit's `sample::id` cell IDs, built once, so reads through the multi reuse them instead of namespacing every cell again, and `spatIDs(mg, spat_unit =)` no longer rebuilds them on each call. They follow a renamed child ID and a `gmultiMapping()` edit.
+- `spatIDs()` on a `giottoMulti` with no `spat_unit` returns the multi's default spatial unit, the one its reads use, instead of each child's own default.
+
 # GiottoClass 0.8.11
 
 ## breaking changes

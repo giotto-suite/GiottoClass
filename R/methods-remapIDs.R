@@ -49,7 +49,11 @@ NULL
 setMethod("remapIDs", signature("character", "missing"),
     function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
         if (length(x) == 0L) return(x)
-        if (!is.null(namespace)) return(paste(namespace, x, sep = .gm_id_sep))
+        if (!is.null(namespace)) {
+            # inside a multi read, its cached globals (see .gm_with_id_map())
+            return(.gm_cached_globals(x, namespace) %||%
+                paste(namespace, x, sep = .gm_id_sep))
+        }
         .rename_ids(x, rename)
     }
 )
