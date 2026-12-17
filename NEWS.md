@@ -1,3 +1,10 @@
+# GiottoClass 0.8.11
+
+## breaking changes
+- `remapCellIDs(prefix =)` becomes `remapIDs()`: `namespace =` sets a sample namespace on a subobject's cell IDs, and `rename = c(old = "new")` renames cell or feature IDs (`ids =`), on a giotto object across every subobject of the spatial unit or feature type in one step, disk-backed polygons and points included (their stores rename as they are read).
+- `createGiottoMulti()` and adding a child to a multi refuse a child whose cell IDs carry a namespace (`sample::id`): the multi gives each sample its own.
+- `gobject$x <- value` follows `addCellMetadata()`: values named by cell ID are matched by ID (cells without one get `NA`); unnamed values must be one per row in `pDataDT()` order or a single value, and a wrong length is an error. `gobject$cell_ID <- value` is refused. The column is written to a copy of the metadata, so another object sharing the table is not changed.
+
 # GiottoClass 0.8.10
 
 ## breaking changes

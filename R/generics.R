@@ -8,20 +8,30 @@ NULL
 setGeneric("spatIDs", function(x, ...) standardGeneric("spatIDs"))
 setGeneric("spatIDs<-", function(x, ..., value) standardGeneric("spatIDs<-"))
 setGeneric("featIDs", function(x, ...) standardGeneric("featIDs"))
-# Methods and documentations found in methods-remapCellIDs.R
-# `prefix` is checked here, once for every method, including the store
-# methods other packages register.
-setGeneric("remapCellIDs",
-    function(x, y, prefix, ...) {
-        if (missing(prefix)) {
-            stop("[remapCellIDs] `prefix` is required", call. = FALSE)
+# Methods and documentations found in methods-remapIDs.R
+# The arguments are checked here, once for every method, including the store
+# methods other packages register. Exactly one mode is given.
+setGeneric("remapIDs",
+    function(x, y, ..., namespace = NULL, rename = NULL,
+        ids = c("cell", "feat")) {
+        site <- "[remapIDs]"
+        if (is.null(namespace) == is.null(rename)) {
+            stop(site, " give one of `namespace` or `rename`", call. = FALSE)
         }
-        checkmate::assert_string(prefix, min.chars = 1L)
-        if (grepl(.gm_id_sep, prefix, fixed = TRUE)) {
-            stop("[remapCellIDs] `prefix` cannot contain '", .gm_id_sep, "'",
-                call. = FALSE)
+        ids <- ids[[1L]]
+        checkmate::assert_choice(ids, c("cell", "feat"), .var.name = "ids")
+        if (!is.null(namespace)) {
+            checkmate::assert_string(namespace, min.chars = 1L)
+            if (grepl(.gm_id_sep, namespace, fixed = TRUE)) {
+                stop(site, " `namespace` cannot contain '", .gm_id_sep, "'",
+                    call. = FALSE)
+            }
+            if (ids != "cell") {
+                stop(site, " only cell IDs take a namespace", call. = FALSE)
+            }
         }
-        standardGeneric("remapCellIDs")
+        if (!is.null(rename)) .check_rename(rename, site)
+        standardGeneric("remapIDs")
     },
     signature = c("x", "y")
 )

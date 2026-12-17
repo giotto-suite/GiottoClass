@@ -218,7 +218,7 @@ setMethod("resolveKeep", signature(coordinator = "dataTableCoordinator"),
              bound = NULL, from = NULL, sample = NULL, ...) {
         if (!is.null(from)) {
             # the child's stored IDs are local, so its share is matched in them
-            prefix <- remapCellIDs("", prefix = sample)
+            prefix <- remapIDs("", namespace = sample)
             ids <- from$vector
             ids <- substring(ids[startsWith(ids, prefix)], nchar(prefix) + 1L)
         } else {
@@ -459,7 +459,7 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
             gp <- one(gobject@objects[[nm]], nm)
             if (is.null(gp)) return(NULL)
             # only the geometry is read for a crop; overlaps stay as they are
-            gp@spatVector <- remapCellIDs(gp, gp@spatVector, prefix = nm)
+            gp@spatVector <- remapIDs(gp, gp@spatVector, namespace = nm)
             gp@unique_ID_cache <- spatIDs(gp, use_cache = FALSE)
             gp
         })

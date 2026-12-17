@@ -766,7 +766,7 @@ setMethod(".manifest_records", signature("giottoMulti"), function(
         feat_ids <- intersect(feat_ids, x@feat_ID[[p$ft]])
     }
     cell_ids <- unlist(lapply(contrib, function(s) {
-        remapCellIDs(x@objects[[s]]@cell_ID[[p$child_su[[s]]]], prefix = s)
+        remapIDs(x@objects[[s]]@cell_ID[[p$child_su[[s]]]], namespace = s)
     }), use.names = FALSE)
     if (!is.null(x@cell_ID[[p$su]])) {
         cell_ids <- intersect(cell_ids, x@cell_ID[[p$su]])
@@ -881,7 +881,7 @@ setMethod(".manifest_records", signature("giottoMulti"), function(
 .gm_manifest_sample_contents <- function(x, sample, obj, keys) {
     out <- .manifest_contents(obj)
     if (!is.null(out$cell_ids)) {
-        ids <- remapCellIDs(out$cell_ids, prefix = sample)
+        ids <- remapIDs(out$cell_ids, namespace = sample)
         allowed <- x@cell_ID[[keys$spat_unit %||% keys$name %||% ""]]
         if (!is.null(allowed)) ids <- intersect(ids, allowed)
         out$cell_ids <- ids
