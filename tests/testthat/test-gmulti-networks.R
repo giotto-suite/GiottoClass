@@ -662,6 +662,27 @@ test_that("disk-backed networks of several samples merge on disk", {
     expect_setequal(spatIDs(sub), c("a::c1", "b::k1"))
 })
 
+test_that("a joint disk-backed network narrows to the samples kept or read", {
+    skip_if_not_installed("GiottoDisk")
+    skip_if_not(exists("unionParquetEdgeStore", asNamespace("GiottoDisk")))
+    rlang::local_options(giotto.check_valid = FALSE, giotto.verbose = FALSE)
+    d <- tempfile("backed_multi_")
+    on.exit(unlink(d, recursive = TRUE), add = TRUE)
+    mg <- createGiottoMulti(list(
+        a = .netfix_backed("c", file.path(d, "a")),
+        b = .netfix_backed("k", file.path(d, "b"))))
+    mg@spatial_network$cell$joint <- getSpatialNetwork(mg, name = "net")
+    a_ids <- paste0("a::c", 1:60)
+
+    kept <- mg["a"]@spatial_network$cell$joint
+    expect_true(inherits(kept@network, "unionParquetEdgeStore"))
+    expect_setequal(spatIDs(kept), a_ids)
+
+    read <- getSpatialNetwork(mg, name = "joint", samples = "a")
+    expect_true(inherits(read@network, "unionParquetEdgeStore"))
+    expect_setequal(spatIDs(read), a_ids)
+})
+
 test_that("networks that do not merge are refused, not read into memory", {
     ring <- function(p) igraph::set_vertex_attr(igraph::make_ring(3), "name",
         value = paste0(p, 1:3))

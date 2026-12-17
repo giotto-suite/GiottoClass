@@ -460,19 +460,11 @@ setMethod("[", signature(x = "giottoMulti", i = "ANY"),
         out <- x
         out@objects <- x@objects[sel]
 
-        # Compute the surviving global cell-id set from kept samples'
-        # globals in every spat_unit, then prune every joint shared slot to
-        # it. Features are not sample-namespaced so feat_metadata stays as-is.
+        # Joint slots keep only the kept samples' cells. Each subobject
+        # narrows itself, disk-backed ones included; features are not
+        # sample-namespaced, so feature metadata is left as it is.
         if (length(x@id_map$cells) > 0L) {
-            keep_globals <- unique(unlist(lapply(x@id_map$cells,
-                .gm_entry_globals, samples = sel), use.names = FALSE)) %||%
-                character()
-            out@expression          <- .gm_prune_expression(out@expression, keep_globals)
-            out@cell_metadata       <- .gm_prune_cell_metadata(out@cell_metadata, keep_globals)
-            out@dimension_reduction <- .gm_prune_dim_reduction(out@dimension_reduction, keep_globals)
-            out@nn_network          <- .gm_prune_nn_network(out@nn_network, keep_globals)
-            out@spatial_enrichment  <- .gm_prune_spatial_enrichment(out@spatial_enrichment, keep_globals)
-            out@spatial_network     <- .gm_prune_spatial_network(out@spatial_network, keep_globals)
+            out <- .gm_narrow_joint_to_samples(out, x, sel)
         }
 
         # @mapping entries key every sample — prune dropped samples so the
@@ -1532,144 +1524,6 @@ setMethod(
 }
 
 
-# ---- helpers for joint slot pruning on child subset ------------------------
-#
-# After `g[keep_samples]` drops some samples from @objects, joint shared
-# slots that key on `sample::local_id` still reference orphan globals
-# (cells from dropped samples). These helpers prune each slot to the
-# surviving global cell-id set so the result is self-consistent.
-
-#' @noRd
-.gm_prune_expression <- function(expr_slot, keep_globals) {
-    if (is.null(expr_slot) || length(expr_slot) == 0L) return(expr_slot)
-    for (su in names(expr_slot)) {
-        for (ft in names(expr_slot[[su]])) {
-            for (v in names(expr_slot[[su]][[ft]])) {
-                e <- expr_slot[[su]][[ft]][[v]]
-                m <- e[]
-                cn <- colnames(m)
-                if (!is.null(cn)) {
-                    keep_idx <- cn %in% keep_globals
-                    e[] <- m[, keep_idx, drop = FALSE]
-                }
-                expr_slot[[su]][[ft]][[v]] <- e
-            }
-        }
-    }
-    expr_slot
-}
-
-#' @noRd
-.gm_prune_cell_metadata <- function(cm_slot, keep_globals) {
-    if (is.null(cm_slot) || length(cm_slot) == 0L) return(cm_slot)
-    cell_ID <- NULL    # NSE
-    for (su in names(cm_slot)) {
-        for (ft in names(cm_slot[[su]])) {
-            cm <- cm_slot[[su]][[ft]]
-            dt <- data.table::copy(cm[])
-            if ("cell_ID" %in% names(dt)) {
-                cm[] <- dt[cell_ID %in% keep_globals]
-            }
-            cm_slot[[su]][[ft]] <- cm
-        }
-    }
-    cm_slot
-}
-
-#' @noRd
-.gm_prune_dim_reduction <- function(dr_slot, keep_globals) {
-    if (is.null(dr_slot) || length(dr_slot) == 0L) return(dr_slot)
-    for (red in names(dr_slot)) {
-        for (su in names(dr_slot[[red]])) {
-            for (ft in names(dr_slot[[red]][[su]])) {
-                for (method in names(dr_slot[[red]][[su]][[ft]])) {
-                    for (nm in names(dr_slot[[red]][[su]][[ft]][[method]])) {
-                        d <- dr_slot[[red]][[su]][[ft]][[method]][[nm]]
-                        rn <- rownames(d@coordinates)
-                        if (!is.null(rn)) {
-                            keep_idx <- rn %in% keep_globals
-                            d@coordinates <- d@coordinates[keep_idx, ,
-                                drop = FALSE]
-                        }
-                        dr_slot[[red]][[su]][[ft]][[method]][[nm]] <- d
-                    }
-                }
-            }
-        }
-    }
-    dr_slot
-}
-
-#' @noRd
-# The joint @spatial_network is `spat_unit -> name`, matching
-# `giotto@spatial_network`, and holds the same kind of graph in the same
-# slot name as an nnNetObj -- so these mirror `.gm_prune_nn_network` with two
-# loops fewer.
-#' @noRd
-.gm_prune_spatial_network <- function(sn_slot, keep_globals) {
-    if (is.null(sn_slot) || length(sn_slot) == 0L) return(sn_slot)
-    for (su in names(sn_slot)) {
-        for (nm in names(sn_slot[[su]])) {
-            sn <- sn_slot[[su]][[nm]]
-            g <- sn@network
-            if (inherits(g, "igraph")) {
-                vn <- names(igraph::V(g))
-                if (!is.null(vn)) {
-                    keep_v <- which(vn %in% keep_globals)
-                    sn@network <- igraph::induced_subgraph(
-                        g, igraph::V(g)[keep_v])
-                }
-            }
-            sn_slot[[su]][[nm]] <- sn
-        }
-    }
-    sn_slot
-}
-
-.gm_prune_nn_network <- function(nn_slot, keep_globals) {
-    if (is.null(nn_slot) || length(nn_slot) == 0L) return(nn_slot)
-    for (su in names(nn_slot)) {
-        for (ft in names(nn_slot[[su]])) {
-            for (nn_type in names(nn_slot[[su]][[ft]])) {
-                for (nm in names(nn_slot[[su]][[ft]][[nn_type]])) {
-                    nn <- nn_slot[[su]][[ft]][[nn_type]][[nm]]
-                    g <- nn@network
-                    if (inherits(g, "igraph")) {
-                        vn <- names(igraph::V(g))
-                        if (!is.null(vn)) {
-                            keep_v <- which(vn %in% keep_globals)
-                            nn@network <- igraph::induced_subgraph(
-                                g, igraph::V(g)[keep_v])
-                        }
-                    }
-                    nn_slot[[su]][[ft]][[nn_type]][[nm]] <- nn
-                }
-            }
-        }
-    }
-    nn_slot
-}
-
-#' @noRd
-.gm_prune_spatial_enrichment <- function(se_slot, keep_globals) {
-    if (is.null(se_slot) || length(se_slot) == 0L) return(se_slot)
-    cell_ID <- NULL    # NSE
-    for (su in names(se_slot)) {
-        for (ft in names(se_slot[[su]])) {
-            for (nm in names(se_slot[[su]][[ft]])) {
-                se <- se_slot[[su]][[ft]][[nm]]
-                dt <- data.table::copy(se[])
-                if ("cell_ID" %in% names(dt)) {
-                    se[] <- dt[cell_ID %in% keep_globals]
-                }
-                se_slot[[su]][[ft]][[nm]] <- se
-            }
-        }
-    }
-    se_slot
-}
-
-
 # ---- federation resolution --------------------------------------------------
 
 #' @noRd
@@ -2007,59 +1861,48 @@ setMethod(
         call. = FALSE)
 }
 
-# Slice a federated joint subobject to one or more samples. The joint
-# subobject's cell-axis IDs follow the `sample::cell_id` convention
-# (assembled in .gm_assemble_*); slicing matches any of the sample
-# prefixes (OR semantics across the vector). Cell ID prefixes are
-# preserved on output for global addressability.
-#
-# When `samples` is NULL, returns the input unchanged.
+# A joint subobject narrowed to some samples' cells, through the same
+# per-class narrowing as a subset, so a disk-backed one narrows itself.
+# `NULL` samples returns it unchanged.
 #' @noRd
 .gm_slice_to_samples <- function(x, samples, gobject) {
     if (is.null(samples)) return(x)
     samples <- .gm_resolve_samples(gobject, samples, "gmulti getter")
-    prefixes <- paste0(samples, .gm_id_sep)
-    starts_any <- function(ids) {
-        # OR across prefixes: TRUE for ids that start with any of them.
-        out <- rep(FALSE, length(ids))
-        for (p in prefixes) out <- out | startsWith(ids, p)
-        out
-    }
+    .narrow_subobject(x, cells = .gm_sample_globals(gobject, samples,
+        .gm_subobject_unit(x)))
+}
 
-    if (inherits(x, "exprObj")) {
-        keep <- starts_any(colnames(x[]))
-        x[] <- x[][, keep, drop = FALSE]
-        return(x)
+#' Every joint subobject narrowed to the cells of `samples`, read from the
+#' cell map of `from`. Subobjects of one spat_unit share one ID set.
+#' @noRd
+.gm_narrow_joint_to_samples <- function(x, from, samples) {
+    sets <- new.env(parent = emptyenv())
+    .gobject_map_subobjects(x, function(s) {
+        su <- .gm_subobject_unit(s)
+        key <- su %||% "\001any"   # no spat_unit: every unit's cells
+        if (is.null(sets[[key]])) {
+            sets[[key]] <- .gm_sample_globals(from, samples, su)
+        }
+        .narrow_subobject(s, cells = sets[[key]])
+    }, slots = .gm_joint_slots)
+}
+
+#' The `sample::id` cells of `samples` from the cell map: those of
+#' `spat_unit` when it has an entry, else of every spat_unit.
+#' @noRd
+.gm_sample_globals <- function(gobject, samples, spat_unit = NULL) {
+    cells <- gobject@id_map$cells
+    if (!is.null(spat_unit) && !is.null(cells[[spat_unit]])) {
+        return(.gm_entry_globals(cells[[spat_unit]], samples))
     }
-    if (inherits(x, "cellMetaObj") || inherits(x, "spatEnrObj")) {
-        cell_ID <- NULL  # data.table NSE
-        dt <- x[]
-        x[] <- dt[starts_any(cell_ID)]
-        return(x)
-    }
-    if (inherits(x, "featMetaObj")) {
-        # Feature IDs aren't sample-namespaced (passthrough convention),
-        # so featmeta is sample-uniform — slicing is a no-op here.
-        return(x)
-    }
-    if (inherits(x, "dimObj")) {
-        coords <- x@coordinates
-        keep <- starts_any(rownames(coords))
-        x@coordinates <- coords[keep, , drop = FALSE]
-        return(x)
-    }
-    # Both hold their graph in @network keyed by global IDs, so one branch
-    # serves them. A backed @network is a dataStore, not an igraph; pass it
-    # through rather than erroring inside igraph.
-    if (inherits(x, "nnNetObj") || inherits(x, "spatialNetworkObj")) {
-        g <- x@network
-        if (!inherits(g, "igraph")) return(x)
-        vnames <- names(igraph::V(g))
-        keep <- starts_any(vnames)
-        x@network <- igraph::induced_subgraph(g, igraph::V(g)[keep])
-        return(x)
-    }
-    x
+    unique(unlist(lapply(cells, .gm_entry_globals, samples = samples),
+        use.names = FALSE)) %||% character()
+}
+
+#' @noRd
+.gm_subobject_unit <- function(x) {
+    su <- tryCatch(spatUnit(x), error = function(e) NULL)
+    if (is.character(su) && length(su) == 1L && !is.na(su)) su
 }
 
 
