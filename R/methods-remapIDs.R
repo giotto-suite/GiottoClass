@@ -23,7 +23,8 @@ NULL
 #'   Omit to remap everything `x` holds
 #' @param namespace character. The sample name. Must not contain `::`
 #' @param rename named character vector: old IDs as names, new IDs as values.
-#'   New IDs must be unique, and not already used by an ID that stays
+#'   New IDs must be unique, and not already used by an ID that stays. A new
+#'   ID contains `::` only to change the namespace of one that has it
 #' @param ids `"cell"` (default) or `"feat"`: which IDs to remap
 #' @param spat_unit,feat_type giotto object only: the spatial unit
 #'   (`ids = "cell"`) or feature type (`ids = "feat"`) to remap; the active
@@ -123,16 +124,18 @@ setMethod("remapIDs", signature("giotto", "missing"),
     FALSE
 }
 
-# Apply `f` to every subobject a giotto object holds, at any nesting depth
-.gobject_map_subobjects <- function(x, f) {
+# Apply `f` to every subobject a giotto object (or the given slots of
+# another object) holds, at any nesting depth
+.gobject_map_subobjects <- function(x, f, slots = c("expression",
+    "cell_metadata", "feat_metadata", "spatial_locs", "spatial_enrichment",
+    "dimension_reduction", "nn_network", "spatial_network", "spatial_info",
+    "feat_info")) {
     walk <- function(v) {
         if (is.list(v) && !isS4(v)) return(lapply(v, walk))
         if (isS4(v) && methods::is(v, "giottoSubobject")) return(f(v))
         v
     }
-    for (s in c("expression", "cell_metadata", "feat_metadata",
-        "spatial_locs", "spatial_enrichment", "dimension_reduction",
-        "nn_network", "spatial_network", "spatial_info", "feat_info")) {
+    for (s in slots) {
         v <- slot(x, s)
         if (!is.null(v)) slot(x, s) <- walk(v)
     }
@@ -438,8 +441,14 @@ setMethod("remapIDs", signature("giottoPoints", "missing"),
         stop(site, " `rename` must be a named character vector of unique ",
             "IDs, c(old = \"new\")", call. = FALSE)
     }
-    if (any(grepl(.gm_id_sep, rename, fixed = TRUE))) {
-        stop(site, " new IDs cannot contain '", .gm_id_sep, "'", call. = FALSE)
+    # a rename may change an ID's namespace but never add or nest one
+    new_ns <- lengths(regmatches(rename, gregexpr(.gm_id_sep, rename,
+        fixed = TRUE)))
+    old_ns <- grepl(.gm_id_sep, old, fixed = TRUE)
+    if (any(new_ns > 1L | (new_ns == 1L & !old_ns))) {
+        stop(site, " new IDs can contain '", .gm_id_sep, "' only to change ",
+            "the namespace of an ID that has one; set one with `namespace =`",
+            call. = FALSE)
     }
     invisible(rename)
 }

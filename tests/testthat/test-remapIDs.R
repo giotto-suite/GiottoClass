@@ -112,7 +112,12 @@ test_that("a rename is a named vector of unique IDs", {
     expect_error(remapIDs("c1", rename = "x"), "named character")
     expect_error(remapIDs("c1", rename = c(c1 = "x", c2 = "x")),
         "named character")
-    expect_error(remapIDs("c1", rename = c(c1 = "a::x")), "cannot contain")
+    # a rename changes a namespace but never adds or nests one
+    expect_error(remapIDs("c1", rename = c(c1 = "a::x")), "only to change")
+    expect_error(remapIDs("a::c1", rename = c("a::c1" = "b::a::c1")),
+        "only to change")
+    expect_identical(remapIDs(c("a::c1", "b::c1"),
+        rename = c("a::c1" = "ctrl::c1")), c("ctrl::c1", "b::c1"))
     expect_error(remapIDs("c1", namespace = "a", ids = "feat"),
         "only cell IDs")
 })

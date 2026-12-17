@@ -1,3 +1,10 @@
+# GiottoClass 0.8.13
+
+## changes
+- `names(mg) <-` renames the sample namespace in every joint subobject through `remapIDs()`, disk-backed ones included, and keeps the multi's subset.
+- A network read through a multi and written back with `sample =` is stored in the sample's own IDs, disk-backed ones included. One that carries another sample's IDs, such as a network merged across samples, is refused.
+- `remapIDs(rename =)` can change an ID's namespace (`a::c1` to `b::c1`). It still cannot add or nest one.
+
 # GiottoClass 0.8.12
 
 ## changes
