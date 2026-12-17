@@ -57,6 +57,13 @@ Replace values from Giotto Classes using \verb{$<-} operator.
 }
 \section{\code{`$<-`} methods}{
 
+Set a column of the active spatial unit's cell metadata in a giotto
+object, as \code{\link[=addCellMetadata]{addCellMetadata()}} does. Values named by cell ID are
+matched by ID; cells without a value get \code{NA}. Unnamed values must be
+one per row in \code{\link[=pDataDT]{pDataDT()}} order, or a single value. \code{cell_ID} cannot be
+set this way: renaming cells applies to the whole object.
+
+
 Set values by colname into giotto S4 data.table coordinates slot.
 Works via data.table methods
 
