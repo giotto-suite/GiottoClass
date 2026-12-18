@@ -92,10 +92,12 @@ their edges cross samples.
 - A merged network keeps the first sample's `@parameters`. Its `outputObj`,
   `cellShapeObj` and cross sections are dropped, since each is per sample, and
   `output = "outputObj"` needs one sample.
-- Disk-backed networks of several samples are refused as a merged graph
-  rather than read into memory. Merging them needs a lazy union edge store in
-  GiottoDisk, like `unionParquetExprStore`. Their stacked edge table is
-  allowed, since reading a table already materializes it.
+- Disk-backed networks of several samples merge on disk: their class
+  combines them through `rbind2()` (GiottoDisk's lazy union edge store, like
+  `unionParquetExprStore`), and none is read into memory. A class with no such
+  method, or in-memory and disk-backed networks mixed, is refused. Their
+  stacked edge table is always allowed, since reading a table already
+  materializes it.
 - A merged graph is rebuilt on every read; it is not cached. Measured at 8
   samples of 200k cells (4.8M edges) a merged `spatialNetworkObj` read takes
   seconds, almost all of it building the graph, while the stacked edge table

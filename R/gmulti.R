@@ -4147,8 +4147,8 @@ setMethod("setSpatialLocations", signature("giottoMulti"),
 #' `output = "outputObj"` needs a single sample or `per_sample = TRUE`. An
 #' edge table (`"networkDT"`, `"unfiltered"`) is the samples' tables stacked,
 #' with no merged graph built, so it is the cheap form for several samples.
-#' A merged graph is built in memory, so for disk-backed networks it takes one
-#' sample, `per_sample = TRUE` or an edge table.
+#' Disk-backed networks merge into one disk-backed network when their class
+#' combines with `rbind2()`, without being read into memory.
 #' @export
 setMethod("getSpatialNetwork", signature("giottoMulti"),
     function(gobject, spat_unit = NULL, name = NULL,
@@ -4238,19 +4238,16 @@ setMethod("getSpatialNetwork", signature("giottoMulti"),
         stop("[gmulti getSpatialNetwork] `output = \"outputObj\"` is ",
             "per sample; pass one sample with `samples =`", call. = FALSE)
     }
-    graphs <- lapply(nets, methods::slot, "network")
-    if (!all(vapply(graphs, igraph::is_igraph, logical(1L)))) {
-        stop("[gmulti getSpatialNetwork] networks of several samples are ",
-            "merged in memory, which a disk-backed network is not; pass ",
-            "one sample with `samples =`", call. = FALSE)
-    }
     out <- nets[[1L]]
-    out@network <- .gm_union_graphs(graphs)
-    unfiltered <- lapply(nets, methods::slot, "unfiltered")
-    out@unfiltered <- if (all(vapply(unfiltered, igraph::is_igraph,
-        logical(1L)))) {
-        .gm_union_graphs(unfiltered)
+    out@network <- .gm_merge_graphs(lapply(nets, methods::slot, "network"))
+    if (is.null(out@network)) {
+        stop("[gmulti getSpatialNetwork] these samples' networks do not ",
+            "merge: in-memory and disk-backed networks mixed, or a ",
+            "disk-backed class with no rbind2() method; pass one sample ",
+            "with `samples =`, or `per_sample = TRUE`", call. = FALSE)
     }
+    out@unfiltered <- .gm_merge_graphs(lapply(nets, methods::slot,
+        "unfiltered"))
     # each sample's geometry and derived results (weight matrices and the
     # like, in @misc), kept on the sample: none of them describe the union
     out@outputObj <- NULL
@@ -4258,6 +4255,27 @@ setMethod("getSpatialNetwork", signature("giottoMulti"),
     out@crossSectionObjects <- NULL
     out@misc <- NULL
     out
+}
+
+#' One graph from several, or NULL when they do not merge. In-memory graphs
+#' are unioned here. A disk-backed graph is combined by its own class through
+#' `rbind2()`, as a backend's union stores are, so it stays on disk.
+#' @noRd
+.gm_merge_graphs <- function(graphs) {
+    if (all(vapply(graphs, igraph::is_igraph, logical(1L)))) {
+        return(.gm_union_graphs(graphs))
+    }
+    if (any(vapply(graphs, function(g) is.null(g) || igraph::is_igraph(g),
+        logical(1L)))) {
+        return(NULL)
+    }
+    # rbind2()'s ANY method is base rbind(), which does not apply
+    for (i in seq_along(graphs)[-1L]) {
+        m <- methods::selectMethod("rbind2",
+            list(class(graphs[[1L]]), class(graphs[[i]])), optional = TRUE)
+        if (is.null(m) || all(m@defined == "ANY")) return(NULL)
+    }
+    Reduce(methods::rbind2, graphs)
 }
 
 #' The disjoint union of graphs whose vertex names are already distinct,

@@ -600,3 +600,50 @@ test_that("per-sample networks of several samples merge into one", {
     expect_error(getSpatialNetwork(mg, name = "atlas_kNN_network",
         per_sample = TRUE), "no per-sample form")
 })
+
+# Disk-backed samples merge on disk: the backend's class combines them through
+# rbind2(), so the merged network is a union store over the samples' own.
+.netfix_backed <- function(prefix, dir) {
+    set.seed(nchar(prefix))
+    n <- 60L
+    locs <- data.table::data.table(cell_ID = paste0(prefix, seq_len(n)),
+        sdimx = runif(n, 0, 100), sdimy = runif(n, 0, 100))
+    m <- matrix(1, nrow = 2L, ncol = n,
+        dimnames = list(c("g1", "g2"), locs$cell_ID))
+    g <- createGiottoObject(expression = m, spatial_locs = locs, backend = dir)
+    createSpatialNetwork(g, method = "Delaunay", name = "net")
+}
+
+test_that("disk-backed networks of several samples merge on disk", {
+    skip_if_not_installed("GiottoDisk")
+    skip_if_not(exists("unionParquetEdgeStore", asNamespace("GiottoDisk")))
+    rlang::local_options(giotto.check_valid = FALSE, giotto.verbose = FALSE)
+    d <- tempfile("backed_multi_")
+    on.exit(unlink(d, recursive = TRUE), add = TRUE)
+    mg <- createGiottoMulti(list(
+        a = .netfix_backed("c", file.path(d, "a")),
+        b = .netfix_backed("k", file.path(d, "b"))))
+
+    sn <- getSpatialNetwork(mg, name = "net")
+    expect_true(inherits(sn@network, "unionParquetEdgeStore"))
+    per <- getSpatialNetwork(mg, name = "net", per_sample = TRUE,
+        output = "networkDT")
+    dt <- getSpatialNetwork(mg, name = "net", output = "networkDT")
+    expect_identical(nrow(dt), nrow(per$a) + nrow(per$b))
+    ig <- getSpatialNetwork(mg, name = "net", output = "igraph")
+    expect_equal(igraph::ecount(ig), nrow(dt))
+    expect_setequal(spatIDs(sn), c(paste0("a::c", 1:60), paste0("b::k", 1:60)))
+    # narrowed like any backed network
+    sub <- .narrow_subobject(sn, cells = c("a::c1", "b::k1"))
+    expect_setequal(spatIDs(sub), c("a::c1", "b::k1"))
+})
+
+test_that("networks that do not merge are refused, not read into memory", {
+    ring <- function(p) igraph::set_vertex_attr(igraph::make_ring(3), "name",
+        value = paste0(p, 1:3))
+    expect_null(.gm_merge_graphs(list(ring("a"), data.frame(a = 1))))
+    # no rbind2() method of the class's own
+    expect_null(.gm_merge_graphs(list(data.frame(a = 1), data.frame(a = 2))))
+    expect_equal(igraph::gorder(.gm_merge_graphs(list(ring("a"), ring("b")))),
+        6)
+})

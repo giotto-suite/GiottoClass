@@ -10,7 +10,9 @@
   content are skipped instead of failing the read.
 - `getSpatialNetwork()` on a `giottoMulti` returns one network: several
   samples' networks are merged, with no edges between samples, and `output =`
-  is honoured. `per_sample = TRUE` returns each sample's own.
+  is honoured. `per_sample = TRUE` returns each sample's own. Disk-backed
+  networks merge without being read into memory when their class combines
+  with `rbind2()`.
 - `combineMetadata()` and `combineCellData()` on a `giottoMulti` read through
   the multi's getters, so cell IDs are `sample::cell_ID` and the subset and
   mapping apply. Like the spatial getters they return one sample's table, or a
