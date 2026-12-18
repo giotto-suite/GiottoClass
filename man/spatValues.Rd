@@ -21,6 +21,8 @@ spatValues(
   view = NULL,
   space = NULL,
   samples = NULL,
+  output = c("data.table", "duckdb", "arrow", "sedona"),
+  unit_join = "full",
   verbose = NULL,
   debug = FALSE
 )
@@ -99,13 +101,24 @@ locations, polygon info) remain inaccessible from \code{spatValues(mg, ...)}
 regardless — use the joint-level slots as the ground truth and avoid
 reaching into \code{mg[[sample]]} for per-child content.}
 
+\item{output}{character. What the values are returned as. An object held
+in memory always returns a \code{data.table}. A disk-backed object can return a
+lazy query instead: \code{"duckdb"}, \code{"arrow"} or \code{"sedona"}, provided by
+GiottoDisk. A lazy query holds geometry with any pending transform applied
+only on \code{"duckdb"} and \code{"sedona"}.}
+
+\item{unit_join}{character. How keys on different spatial units are
+joined (see details): \code{"full"} (default), \code{"inner"}, or the name of one of
+the call's spatial units, whose cells are the rows. Keys on one spatial
+unit are always full-joined.}
+
 \item{verbose}{verbosity}
 
 \item{debug}{logical. (default = FALSE) See details.}
 }
 \value{
 A data.table with a cell_ID column and whichever feats were
-requested
+requested, or a lazy query of the same columns (see \code{output})
 }
 \description{
 Retrieve specific values from the \code{giotto} object for a specific \code{spat_unit}
@@ -139,6 +152,17 @@ shared across units. When a value name comes back from more than one key,
 those columns are prefixed with the key's list name, or, for an unnamed
 list, with what locates the key (its \code{expression_values}, \code{slot}, etc.).
 If that still does not tell them apart, name the list.\cr\cr
+\strong{[spatial units]}\cr
+Keys may be on different spatial units when the units share cell IDs, as
+cells and nuclei, or z-layers, usually do. At least half of the smaller
+unit's IDs must be found in the other, or the call errors. Each unit's keys
+are full-joined first, and the units are then joined by \code{unit_join}. A
+\code{view} is resolved once, on the unit \code{unit_join} names or else the first
+key's unit, and its surviving cells narrow every unit.\cr\cr
+\strong{[geometry]}\cr
+\code{"geom"} names a polygon's geometry in polygon info
+(\code{svkey("geom", poly_info = "cell")}). It is returned as WKB, in the frame
+of \code{space} when one is given.\cr\cr
 \strong{[debug]}\cr
 This function uses Giotto's accessor functions which can usually throw errors
 whenever a specific set of data or the features within that set do not

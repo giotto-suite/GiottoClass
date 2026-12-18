@@ -156,6 +156,7 @@ Collate:
     'methods-spatShift.R'
     'methods-spin.R'
     'methods-transpose.R'
+    'methods-valuesCarrier.R'
     'methods-view.R'
     'methods-wrap.R'
     'methods-zoom.R'

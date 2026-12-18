@@ -110,6 +110,7 @@ record's *References*. 0006 onward carry them.
 | [0015](0015-createnetwork-builds-and-writes-by-frame.md) | `createNetwork()` on an object builds in a frame and writes; object verbs choose with `output` | Proposed | 2026-12-15 |
 | [0016](0016-one-history-recorder-finds-its-call.md) | One history recorder, `recordGiottoStep()`, finds the call it records | Proposed | 2026-12-15 |
 | [0017](0017-subobjects-keep-ids-as-names.md) | Subobjects keep their IDs as names; a central ID registry was rejected | Rejected | 2026-12-17 |
+| [0018](0018-spatvalues-reads-through-the-coordinators-carrier.md) | `spatValues()` reads through the coordinator's carrier; units join on shared IDs | Proposed | 2026-12-18 |
 
 ## Backfill candidates
 
