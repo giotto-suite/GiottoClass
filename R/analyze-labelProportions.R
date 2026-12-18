@@ -402,21 +402,20 @@ setMethod("analyzeData",
                     slot = "spatial_locs", spat_unit = param$spat_info
                 )) >= 1)
                 if (!has_sl) {
-                    x <- addSpatialCentroidLocations(x,
+                    x <- .no_history(addSpatialCentroidLocations(x,
                         poly_info = param$spat_info, verbose = FALSE
-                    )
+                    ))
                 }
             }
             switch(output,
                 "spatEnrObj" = return(enr),
                 "gobject" = {
-                    # NOTE: param-history logging via update_giotto_params
-                    # is performed by the calculateLabelProportions()
-                    # wrapper, not here — get_args / match.call walks the
-                    # call stack and S4's .local dispatch wrapper breaks
-                    # the frame arithmetic. Direct analyzeData callers
-                    # get the setGiotto but no history entry.
-                    return(setGiotto(x, enr, verbose = verbose))
+                    x <- setGiotto(x, enr, verbose = verbose)
+                    return(recordGiottoStep(x, fn = "analyzeData",
+                        params = c(.ghistory_param_record(param), list(
+                            spat_unit = spat_unit, feat_type = feat_type,
+                            key = if (!is.null(key)) as.character(gkey(key)))),
+                        description = "_proportions"))
                 }
             )
         } else {

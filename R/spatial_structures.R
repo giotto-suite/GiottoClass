@@ -438,69 +438,72 @@ createSpatialNetwork <- function(gobject,
     output <- .wrapper_output(return_gobject, output, "createSpatialNetwork",
         returned = "spatialNetworkObj")
 
-    if (method == "kNN") {
-        knn_method <- match.arg(knn_method, c("dbscan"))
+    # the method wrappers record nothing of their own; this call is the step
+    out <- .no_history({
+        if (method == "kNN") {
+            knn_method <- match.arg(knn_method, c("dbscan"))
 
-        out <- createSpatialKNNnetwork(
-            gobject = gobject,
-            # keep this door's own spelling; the wrapper's differs
-            default_name = "kNN_network",
-            spat_unit = spat_unit,
-            feat_type = feat_type,
-            method = knn_method,
-            spat_loc_name = spat_loc_name,
-            dimensions = dimensions,
-            k = k,
-            maximum_distance = maximum_distance_knn,
-            minimum_k = minimum_k,
-            name = name,
-            verbose = verbose,
-            output = output,
-            space = space,
-            ...
-        )
-    } else if (method == "Delaunay") {
-        delaunay_method <- match.arg(
-            delaunay_method,
-            c("delaunayn_geometry", "deldir", "RTriangle")
-        )
-        out <- createSpatialDelaunayNetwork(
-            gobject = gobject,
-            # keep this door's own spelling; the wrapper's differs
-            default_name = "Delaunay_network",
-            spat_unit = spat_unit,
-            feat_type = feat_type,
-            spat_loc_name = spat_loc_name,
-            method = delaunay_method,
-            dimensions = dimensions,
-            name = name,
-            maximum_distance = maximum_distance_delaunay,
-            options = options,
-            minimum_k = minimum_k,
-            Y = Y,
-            j = j,
-            S = S,
-            verbose = verbose,
-            output = output,
-            space = space,
-            ...
-        )
-    } else if (method == "radius") {
-        if (is.null(radius)) {
-            stop(wrap_txt(
-                'method = "radius" needs a `radius` (a distance in the units',
-                "of the spatial locations)."
-            ), call. = FALSE)
+            out <- createSpatialKNNnetwork(
+                gobject = gobject,
+                # keep this door's own spelling; the wrapper's differs
+                default_name = "kNN_network",
+                spat_unit = spat_unit,
+                feat_type = feat_type,
+                method = knn_method,
+                spat_loc_name = spat_loc_name,
+                dimensions = dimensions,
+                k = k,
+                maximum_distance = maximum_distance_knn,
+                minimum_k = minimum_k,
+                name = name,
+                verbose = verbose,
+                output = output,
+                space = space,
+                ...
+            )
+        } else if (method == "Delaunay") {
+            delaunay_method <- match.arg(
+                delaunay_method,
+                c("delaunayn_geometry", "deldir", "RTriangle")
+            )
+            out <- createSpatialDelaunayNetwork(
+                gobject = gobject,
+                # keep this door's own spelling; the wrapper's differs
+                default_name = "Delaunay_network",
+                spat_unit = spat_unit,
+                feat_type = feat_type,
+                spat_loc_name = spat_loc_name,
+                method = delaunay_method,
+                dimensions = dimensions,
+                name = name,
+                maximum_distance = maximum_distance_delaunay,
+                options = options,
+                minimum_k = minimum_k,
+                Y = Y,
+                j = j,
+                S = S,
+                verbose = verbose,
+                output = output,
+                space = space,
+                ...
+            )
+        } else if (method == "radius") {
+            if (is.null(radius)) {
+                stop(wrap_txt(
+                    'method = "radius" needs a `radius` (a distance in the units',
+                    "of the spatial locations)."
+                ), call. = FALSE)
+            }
+            out <- .spatial_network_wrapper(gobject,
+                param = radiusNetworkParam(eps = radius, minimum_k = minimum_k),
+                name = name, default_name = "radius_network",
+                spat_unit = spat_unit, spat_loc_name = spat_loc_name,
+                dimensions = dimensions, verbose = verbose, output = output,
+                space = space, site = "createSpatialNetwork", ...)
         }
-        out <- .spatial_network_wrapper(gobject,
-            param = radiusNetworkParam(eps = radius, minimum_k = minimum_k),
-            name = name, default_name = "radius_network",
-            spat_unit = spat_unit, spat_loc_name = spat_loc_name,
-            dimensions = dimensions, verbose = verbose, output = output,
-            space = space, site = "createSpatialNetwork", ...)
-    }
-
-    return(out)
+    })
+    if (output != "gobject") return(out)
+    recordGiottoStep(out, description = "_spatial_network")
 }
 
 
@@ -517,13 +520,14 @@ createSpatialNetwork <- function(gobject,
         frame <- if (inherits(space, "giottoSpace")) space@name else space
         name <- paste0(if (!is.null(frame)) paste0(frame, "_"), default_name)
     }
-    res <- createNetwork(gobject, param,
+    res <- .no_history(createNetwork(gobject, param,
         key = gkey(slot = "spatial_locs", name = spat_loc_name),
         spat_unit = spat_unit, space = space, name = name,
         dimensions_to_use = if (!identical(dimensions, "all")) dimensions,
-        output = output, verbose = verbose, ...)
+        output = output, verbose = verbose, ...))
     if (output != "gobject") return(res)
-    update_giotto_params(res, description = "_spatial_network", toplevel = 1L)
+    # the wrapper that called this, as the user wrote it
+    recordGiottoStep(res, description = "_spatial_network")
 }
 
 # `output` from a wrapper's deprecated `return_gobject`: TRUE writes;
@@ -1230,23 +1234,7 @@ createSpatialDefaultGrid <- function(gobject,
         # 4. update log
         ## update parameters used ##
 
-        # parent function name
-        cl <- sys.call(-1)
-
-
-        if (is.null(cl)) {
-            gobject <- update_giotto_params(gobject, description = "_grid")
-        } else {
-            fname <- as.character(cl[[1]])
-            if (fname == "createSpatialGrid") {
-                gobject <- update_giotto_params(gobject,
-                    description = "_grid",
-                    toplevel = 3
-                )
-            } else {
-                gobject <- update_giotto_params(gobject, description = "_grid")
-            }
-        }
+        gobject <- recordGiottoStep(gobject, description = "_grid")
 
         return(gobject)
     } else {
@@ -1296,7 +1284,8 @@ createSpatialGrid <- function(gobject,
     method <- match.arg(method, c("default"))
 
     if (method == "default") {
-        out <- createSpatialDefaultGrid(
+        # the method's own record is replaced by this call's
+        out <- .no_history(createSpatialDefaultGrid(
             gobject = gobject,
             spat_unit = spat_unit,
             spat_loc_name = spat_loc_name,
@@ -1306,10 +1295,10 @@ createSpatialGrid <- function(gobject,
             minimum_padding = minimum_padding,
             name = name,
             return_gobject = return_gobject
-        )
+        ))
     }
-
-    return(out)
+    if (!isTRUE(return_gobject)) return(out)
+    recordGiottoStep(out, description = "_grid")
 }
 
 

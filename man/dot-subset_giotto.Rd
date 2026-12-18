@@ -17,8 +17,7 @@
   x_min = NULL,
   y_max = NULL,
   y_min = NULL,
-  verbose = FALSE,
-  toplevel_params = 2
+  verbose = FALSE
 )
 }
 \arguments{
@@ -45,9 +44,6 @@ to be the same as the spat_unit)}
 and y coordinates to keep}
 
 \item{verbose}{be verbose}
-
-\item{toplevel_params}{expected stackframe from which parameters should be
-extracted}
 }
 \value{
 giotto object

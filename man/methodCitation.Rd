@@ -21,7 +21,7 @@ A package that wraps or reimplements a published method defines a
 \code{\link[utils:bibentry]{utils::bibentry()}}.
 
 When the param is attached to the object history
-(\code{update_giotto_params(attachments = list(param = param))}), the citation is
+(\code{recordGiottoStep(attachments = list(param = param))}), the citation is
 recorded with that step and shown once per session. \code{\link[=objCitations]{objCitations()}} lists
 the citations of every recorded step. Set \code{options(giotto.cite = FALSE)} to
 turn the messages off.

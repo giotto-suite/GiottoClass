@@ -775,23 +775,31 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             spat_loc_name = spat_loc_name,
             expression_values = expression_values)
         given <- given[!vapply(given, is.null, logical(1L))]
-        if (identical(key@slot, "spatial_locs")) {
-            if (keep_knn) {
-                stop("[createNetwork] `keep_knn` applies to an sNN network ",
-                    "over a reduction or expression", call. = FALSE)
-            }
-            return(.net_spatial(x, param, key, given, space = space,
-                name = name, dimensions_to_use = dimensions_to_use,
-                output = output, verbose = verbose, ...))
+        spatial <- identical(key@slot, "spatial_locs")
+        if (spatial && keep_knn) {
+            stop("[createNetwork] `keep_knn` applies to an sNN network ",
+                "over a reduction or expression", call. = FALSE)
         }
-        if (!is.null(space)) {
+        if (!spatial && !is.null(space)) {
             stop("[createNetwork] `space` is a coordinate frame, and only a ",
                 "network over spatial locations is built in one. Name the ",
                 "input with `key`", call. = FALSE)
         }
-        .net_feature_space(x, param, key, given, name = name,
-            dimensions_to_use = dimensions_to_use, keep_knn = keep_knn,
-            output = output, verbose = verbose, ...)
+        # the per-sample writes inside are one operation, recorded below
+        res <- .no_history(if (spatial) {
+            .net_spatial(x, param, key, given, space = space,
+                name = name, dimensions_to_use = dimensions_to_use,
+                output = output, verbose = verbose, ...)
+        } else {
+            .net_feature_space(x, param, key, given, name = name,
+                dimensions_to_use = dimensions_to_use, keep_knn = keep_knn,
+                output = output, verbose = verbose, ...)
+        })
+        if (output != "gobject") return(res)
+        recordGiottoStep(res, fn = "createNetwork",
+            params = c(.ghistory_param_record(param), list(
+                key = as.character(key), space = space, name = name)),
+            description = "_network")
     }
 )
 
@@ -1897,13 +1905,13 @@ createNearestNetwork <- function(
             unique(c("normalized", "scaled", "custom", expression_values)))
         gkey(slot = "expression", name = expression_values)
     }
-    res <- createNetwork(gobject, param, key = key, spat_unit = spat_unit,
-        feat_type = feat_type, name = name,
+    res <- .no_history(createNetwork(gobject, param, key = key,
+        spat_unit = spat_unit, feat_type = feat_type, name = name,
         dimensions_to_use = dimensions_to_use %||% "all",
         keep_knn = keep_knn && type == "sNN", feats_to_use = feats_to_use,
-        output = output, verbose = verbose, ...)
+        output = output, verbose = verbose, ...))
     if (output != "gobject") return(res)
-    update_giotto_params(res, description = "_nn_network", toplevel = 1L)
+    recordGiottoStep(res, description = "_nn_network")
 }
 
 # What `createNearestNetwork()` searched, stored on the network as
@@ -2021,7 +2029,7 @@ addNetworkLayout <- function(gobject,
         ]][[network_name]][["layout"]] <- layout_coord
 
         ## update parameters used ##
-        gobject <- update_giotto_params(gobject,
+        gobject <- recordGiottoStep(gobject,
             description = "_nn_network_layout"
         )
         return(gobject)

@@ -16,7 +16,7 @@ subsetGiotto(
   spat_unit_fsub = ":all:",
   feat_type_ssub = ":all:",
   verbose = FALSE,
-  toplevel_params = 2
+  toplevel_params = deprecated()
 )
 }
 \arguments{
@@ -45,7 +45,8 @@ subsets to these feat_types}
 
 \item{verbose}{be verbose}
 
-\item{toplevel_params}{parameters to extract}
+\item{toplevel_params}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} the history step
+finds its call itself}
 }
 \value{
 giotto object

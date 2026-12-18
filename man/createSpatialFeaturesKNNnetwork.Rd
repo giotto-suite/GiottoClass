@@ -15,7 +15,7 @@ createSpatialFeaturesKNNnetwork(
   add_feat_ids = FALSE,
   verbose = TRUE,
   return_gobject = TRUE,
-  toplevel_params = 2,
+  toplevel_params = deprecated(),
   ...
 )
 }
@@ -41,7 +41,8 @@ names (default = FALSE, increases object size)}
 
 \item{return_gobject}{return giotto object (default: TRUE)}
 
-\item{toplevel_params}{toplevel value to pass when updating giotto params}
+\item{toplevel_params}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} the history step
+finds its call itself}
 
 \item{...}{additional parameters to pass to \code{\link[dbscan]{kNN}}}
 }

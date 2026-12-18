@@ -6,20 +6,23 @@
 \usage{
 recordGiottoStep(
   gobject,
-  fn = NA_character_,
-  params = list(),
+  fn = NULL,
+  params = NULL,
   status = c("ok", "error", "unattributed"),
   diff = NULL,
   error = NULL,
-  description = NULL
+  description = NULL,
+  attachments = NULL
 )
 }
 \arguments{
 \item{gobject}{giotto object}
 
-\item{fn}{character. Name of the function or code that ran}
+\item{fn}{character. Name of the function or code that ran. \code{NULL}
+(default), with \code{params} \code{NULL}, records the running call}
 
-\item{params}{list. Parameters, as deparsed strings}
+\item{params}{list. Parameters; each value is kept as given and shown as
+text}
 
 \item{status}{character. One of "ok", "error", "unattributed"}
 
@@ -27,20 +30,35 @@ recordGiottoStep(
 
 \item{error}{character. Error message, when \code{status = "error"}}
 
-\item{description}{character. Suffix for the step name}
+\item{description}{character. Suffix for the step name. \code{NULL}
+(default): \code{"_<fn>"} for a recorded call, else \code{"_<status>"}}
+
+\item{attachments}{named list. Items to attach. These are intended for
+lightweight param classes containing settings. No large items should be
+added here. A param with a \code{\link[=methodCitation]{methodCitation()}} (or a \code{bibentry}) also
+records its citation with the step, shown once per session and listed by
+\code{\link[=objCitations]{objCitations()}}. An item \code{py_versions} (the versions a Python tool ran
+with, from \code{GiottoUtils::py_run()}) is recorded with the step, so it is
+part of \code{\link[=objHistory]{objHistory()}} and survives \code{\link[=saveGiotto]{saveGiotto()}}.}
 }
 \value{
 giotto object
 }
 \description{
-Append a history entry that \code{update_giotto_params()} cannot produce itself:
-a call that failed, or a change made outside a logging function.
+Append a step to the object history. Called with only the object, it
+records the call that is running: the nearest calling function a user or a
+package calls by name, with its arguments as written. Internal helpers
+(\code{.name}) and S4 dispatch frames are passed over, so a function, a wrapper
+or an object-level method records itself without counting stack frames.
+Given \code{fn} and \code{params}, it records those values instead: for an S4 method
+that records the settings it ran with, a call that failed, or a change made
+outside a logging function. An execution tool that diffs \code{\link[=objManifest]{objManifest()}}
+before and after a chunk records an unclaimed change here with
+\code{status = "unattributed"}.
 
-Only 52 of the suite's functions call \code{\link[=update_giotto_params]{update_giotto_params()}}, so a
-manifest can move without any entry claiming it. An execution tool that
-diffs \code{\link[=objManifest]{objManifest()}} before and after a chunk closes that gap by recording
-the unclaimed change here with \code{status = "unattributed"}, rather than
-letting it vanish.
+A step is recorded once per operation: a wrapper records its own call and
+runs what it calls with recording off (\code{options(giotto.update_param = FALSE)}, which also turns off recording altogether). Steps with status
+\code{"error"} or \code{"unattributed"} are recorded regardless.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

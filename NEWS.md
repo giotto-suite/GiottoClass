@@ -44,6 +44,14 @@
   spatial network is the samples' networks merged.
 - `setSpatialNetwork()` on a `giottoMulti` takes `sample =` to write a
   sample's own network.
+- `recordGiottoStep()` called with only the object records the running call,
+  finding the calling function itself, so object-level methods and wrappers
+  record their steps without counting stack frames. Each operation records
+  one step, named for the function the user called; the spatial and nearest
+  network wrappers had recorded `update_giotto_params` instead.
+  `update_giotto_params()` is deprecated and records through it, and the
+  `toplevel_params` argument of `subsetGiotto()`, `subsetGiottoLocs()` and
+  `createSpatialFeaturesKNNnetwork()` is deprecated.
 - The setters refuse an argument they do not take, naming it, instead of
   silently ignoring it. On a `giottoMulti` that includes `sample =` and
   `samples =` on the joint setters, which write for every sample.

@@ -22,29 +22,20 @@ update_giotto_params(
 \item{toplevel}{expected relative stackframe where call that is being
 recorded was made. If negative, param recording is skipped}
 
-\item{attachments}{named list. Items to attach. These are intended for lightweight
-param classes containing settings. No large items should be added here.
-A param with a \code{\link[=methodCitation]{methodCitation()}} (or a \code{bibentry}) also records its
-citation with the step, shown once per session and listed by
-\code{\link[=objCitations]{objCitations()}}. An item \code{py_versions} (the versions a Python tool ran
-with, from \code{GiottoUtils::py_run()}) is recorded with the step, so it is
-part of \code{\link[=objHistory]{objHistory()}} and survives \code{\link[=saveGiotto]{saveGiotto()}}.}
+\item{attachments}{see \code{\link[=recordGiottoStep]{recordGiottoStep()}}}
 }
 \value{
 giotto object or list of parameters
 }
 \description{
-For developer use. Adds an entry to the \code{giotto} object object history.
-Care currently needs to be taken when a function that contains a call to
-this function is called from within yet another function. In such cases,
-a \code{toplevel < 0} or setting a temporary \code{"giotto.update_param" = FALSE} with
-\code{GiottoUtils::gwith_option()} may be the best option to avoid either
-evaluation errors or strange history entries. A new \code{update_giotto_params()}
-call can then be added that describes the function of the topmost function
-if desired.
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}}
+
+Use \code{\link[=recordGiottoStep]{recordGiottoStep()}}, which finds the calling function itself.
+Records the call that is running in the object history: \code{\link[=recordGiottoStep]{recordGiottoStep()}}
+in its call mode, with the stack frame counted by \code{toplevel}.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
 
-update_giotto_params(g, toplevel = 1)
+update_giotto_params(g)
 }

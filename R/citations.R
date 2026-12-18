@@ -7,7 +7,7 @@
 #' [utils::bibentry()].
 #'
 #' When the param is attached to the object history
-#' (`update_giotto_params(attachments = list(param = param))`), the citation is
+#' (`recordGiottoStep(attachments = list(param = param))`), the citation is
 #' recorded with that step and shown once per session. [objCitations()] lists
 #' the citations of every recorded step. Set `options(giotto.cite = FALSE)` to
 #' turn the messages off.
@@ -30,7 +30,7 @@ setMethod("methodCitation", signature("ANY"), function(x, ...) NULL)
 #' @name citeMethod
 #' @description
 #' Shows the citation of a method once per R session. Functions that record
-#' their param with [update_giotto_params()] do not need to call this; it is
+#' their param with [recordGiottoStep()] do not need to call this; it is
 #' for functions that do not return a giotto object.
 #' @param x a param object with a [methodCitation()], or a `bibentry`
 #' @param what character. Name of the method, used in the message

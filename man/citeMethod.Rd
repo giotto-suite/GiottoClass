@@ -16,7 +16,7 @@ the citation text, invisibly
 }
 \description{
 Shows the citation of a method once per R session. Functions that record
-their param with \code{\link[=update_giotto_params]{update_giotto_params()}} do not need to call this; it is
+their param with \code{\link[=recordGiottoStep]{recordGiottoStep()}} do not need to call this; it is
 for functions that do not return a giotto object.
 }
 \examples{

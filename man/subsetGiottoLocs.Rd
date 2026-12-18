@@ -19,7 +19,7 @@ subsetGiottoLocs(
   poly_info = NULL,
   return_gobject = TRUE,
   verbose = FALSE,
-  toplevel_params = 5
+  toplevel_params = deprecated()
 )
 }
 \arguments{
@@ -45,7 +45,8 @@ separately from the spat_units to subset)}
 
 \item{verbose}{be verbose}
 
-\item{toplevel_params}{parameters to extract}
+\item{toplevel_params}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} the history step
+finds its call itself}
 }
 \value{
 giotto object
