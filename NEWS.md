@@ -1,3 +1,8 @@
+# GiottoClass 0.8.19
+
+## changes
+- `gmultiMapping(mg, which, handle)` returns one handle's entry, `NA` skips included, as the setter of the same form replaces it. An undeclared handle is an error naming the declared ones and how to declare it, instead of `NULL`.
+
 # GiottoClass 0.8.18
 
 ## new

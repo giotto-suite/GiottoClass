@@ -587,6 +587,19 @@ test_that("gmultiMapping returns the full mapping or one axis", {
     expect_identical(gmultiMapping(mg, "values"), mg@mapping$values)
 })
 
+test_that("gmultiMapping returns one handle's entry, or says it is undeclared", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    gmultiMapping(mg, "spat_unit", "only_b") <- c(a = NA, b = "cell")
+    # as declared, skips included
+    expect_identical(gmultiMapping(mg, "spat_unit", "only_b"),
+        c(a = NA, b = "cell"))
+    expect_identical(gmultiMapping(mg, "join", "rna"), "inner")
+    expect_error(gmultiMapping(mg, "spat_unit", "nope"),
+        "spat_unit 'nope' is not declared in @mapping \\(declared: ")
+    expect_error(gmultiMapping(mg, "join", "nope"),
+        "feat_type 'nope' is not declared")
+})
+
 test_that("gmultiMapping<- full replacement validates and assigns", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     m <- gmultiMapping(mg)

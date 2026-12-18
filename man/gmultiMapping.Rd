@@ -9,7 +9,7 @@
 \usage{
 gmultiMapping(x, ...)
 
-\S4method{gmultiMapping}{giottoMulti}(x, which = NULL, ...)
+\S4method{gmultiMapping}{giottoMulti}(x, which = NULL, handle = NULL, ...)
 
 gmultiMapping(x, ...) <- value
 
@@ -24,15 +24,18 @@ gmultiMapping(x, ...) <- value
 to narrow the return / target; default \code{NULL} returns or replaces the
 full mapping list}
 
+\item{handle}{a single gmulti-level handle name (e.g. \code{"cell"}) under
+the chosen axis. The getter returns that handle's entry, \code{NA} skips
+included, and errors when the handle is not declared; the setter
+replaces it}
+
 \item{value}{depends on the setter form: full mapping list,
 axis-shaped list (a named character vector for \code{"join"}), single
 per-sample-named char vector (one string for \code{"join"}), or \code{NULL}}
-
-\item{handle}{a single gmulti-level handle name (e.g. \code{"cell"}) under
-the chosen axis; used only by the single-entry setter}
 }
 \value{
-the requested mapping (full list or one axis)
+the requested mapping (full list, one axis, or one handle's
+entry)
 }
 \description{
 Get or set the \verb{@mapping} slot: declares which child-level spat_units,
