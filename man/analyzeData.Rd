@@ -10,7 +10,7 @@
 \alias{analyzeData,allMatrix,cellStatsParam-method}
 \alias{analyzeData,igraph,labelProportionsParam-method}
 \alias{analyzeData,giottoPolygon,labelProportionsParam-method}
-\alias{analyzeData,giotto,labelProportionsParam-method}
+\alias{analyzeData,gAny,labelProportionsParam-method}
 \title{Data Analysis}
 \usage{
 analyzeData(x, param, ...)
@@ -29,12 +29,13 @@ analyzeData(x, param, ...)
 
 \S4method{analyzeData}{giottoPolygon,labelProportionsParam}(x, param, ..., labels = NULL, y = NULL)
 
-\S4method{analyzeData}{giotto,labelProportionsParam}(
+\S4method{analyzeData}{gAny,labelProportionsParam}(
   x,
   param,
   ...,
   spat_unit = NULL,
   feat_type = NULL,
+  key = NULL,
   output = c("data.table", "matrix", "spatEnrObj", "gobject"),
   verbose = NULL
 )
@@ -60,6 +61,11 @@ first four). Grouped path only; emitted columns are whichever the requested
 accumulators support. \code{"sum3"} and \code{"sum4"} add the columns \code{sum3} and
 \code{sum4}, the sums of cubes and fourth powers, from which higher central
 moments follow (for example the kurtosis in local Moran's I variance).}
+
+\item{key}{a \code{\link[=gkey]{gkey()}}, or its string form, naming the subobject the
+labels are read from (adr/0013). \code{NULL} (default) searches as
+\code{\link[=spatValues]{spatValues()}} does. \code{spat_unit} and \code{feat_type}, when given, take
+precedence over the key's}
 }
 \value{
 A \code{data.table} of computed values or summary statistics
@@ -74,3 +80,11 @@ the arithmetic summaries other packages build on (\link[=featStatsParam-class]{f
 embody an analysis choice, or that implement these for alternative data
 representations, are attached from other packages.
 }
+\section{labelProportionsParam}{
+
+On a \code{giottoMulti}, \code{group_method = "polygon"} relates each sample's group
+polygons to that sample's cells in the sample's own frame, and stacks the
+results; group IDs are \code{sample::id}. The other methods read the multi's
+joint labels, groups and spatial network as one.
+}
+

@@ -699,7 +699,7 @@ setMethod("createNetwork", signature("dimObj", "networkParam"),
 #' @param space `r lifecycle::badge("deprecated")` picks the input's kind;
 #'   name it with `key` or the params above instead. `space` means a
 #'   coordinate frame everywhere else
-setMethod("createNetwork", signature("giotto", "NNNetworkParam"),
+setMethod("createNetwork", signature("gAny", "NNNetworkParam"),
     function(x, param,
             spat_unit = NULL, feat_type = NULL, key = NULL,
             dimensions_to_use = seq_len(10L),
@@ -713,6 +713,7 @@ setMethod("createNetwork", signature("giotto", "NNNetworkParam"),
             spat_loc_name = spat_loc_name)
         # what the caller gave beside the key refines it; defaults fill only
         # what neither gives (getGiotto())
+        .net_refuse_multi_spatial(x, key, spat_loc_name)
         input <- getGiotto(x, key = key, spat_unit = spat_unit,
             feat_type = feat_type,
             dim_reduction_to_use = dim_reduction_to_use,
@@ -732,7 +733,7 @@ setMethod("createNetwork", signature("giotto", "NNNetworkParam"),
 #' says otherwise. A radius is a distance with units, and for a radius graph
 #' those units are almost always the tissue's -- "cells within 25 um". Reading
 #' a reduction by default would have silently measured `eps` in PCA units.
-setMethod("createNetwork", signature("giotto", "radiusNetworkParam"),
+setMethod("createNetwork", signature("gAny", "radiusNetworkParam"),
     function(x, param, key = NULL, ...) {
         # the input default is the spatial one, chosen in .net_input_key()
         # from the param's class; the NN method does the rest
@@ -741,15 +742,30 @@ setMethod("createNetwork", signature("giotto", "radiusNetworkParam"),
 )
 
 #' @rdname createNetwork
-setMethod("createNetwork", signature("giotto", "delaunayNetworkParam"),
+setMethod("createNetwork", signature("gAny", "delaunayNetworkParam"),
     function(x, param, spat_unit = NULL, key = NULL, spat_loc_name = NULL,
             ...) {
         key <- .net_input_key(param, key, spat_loc_name = spat_loc_name)
+        .net_refuse_multi_spatial(x, key, spat_loc_name)
         sl <- getGiotto(x, key = key, spat_unit = spat_unit,
             spat_loc_name = spat_loc_name)
         createNetwork(sl, param, ...)
     }
 )
+
+# A giottoMulti's samples each have their own frame (adr/0014), so a network
+# over spatial locations is built per sample or in a declared combinedSpace,
+# which createSpatialNetwork() does and writes where it belongs (adr/0006). A
+# network over a joint reduction has no frame and is built here.
+.net_refuse_multi_spatial <- function(x, key, spat_loc_name = NULL) {
+    if (!inherits(x, "giottoMulti")) return(invisible())
+    if (!identical(key@slot, "spatial_locs") && is.null(spat_loc_name)) {
+        return(invisible())
+    }
+    stop("[createNetwork] a spatial network on a giottoMulti is built per ",
+        "sample, or across samples in a combinedSpace: use ",
+        "createSpatialNetwork(), which takes `space =`", call. = FALSE)
+}
 
 # The key an object-level createNetwork() refines with its name params
 # (adr/0013): `key`, unless the params or `space` name another slot, in

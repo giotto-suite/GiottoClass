@@ -1849,3 +1849,61 @@ test_that("multiomics results narrow by sample where cells name a dimension", {
     expect_error(setMultiomics(mg, m, spat_unit = "cell", feat_type = "rna",
         result_name = "a::x"), "reserved on a giottoMulti")
 })
+
+# object-level verbs on a multi (adr/0013, adr/0014) ####
+
+test_that("createNetwork builds on a multi's joint reduction, not its frames", {
+    g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+    mg <- createGiottoMulti(list(a = g, b = g))
+    pca <- getDimReduction(g, output = "dimObj")
+    co <- rbind(pca[], pca[])
+    rownames(co) <- spatIDs(mg)
+    pca[] <- co
+    mg <- setDimReduction(mg, pca, verbose = FALSE)
+    knn <- createNetwork(mg, kNNNetworkParam(k = 5, output = "data.table"))
+    expect_setequal(unique(sub("::.*", "", knn$from)), c("a", "b"))
+    msg <- "spatial network on a giottoMulti is built per sample"
+    expect_error(createNetwork(mg, kNNNetworkParam(k = 5),
+        key = "@spatial_locs//raw/"), msg)
+    expect_error(createNetwork(mg, radiusNetworkParam(eps = 100)), msg)
+    expect_error(createNetwork(mg, delaunayNetworkParam()), msg)
+})
+
+test_that("spatial smoothing on a multi smooths each cell within its sample", {
+    g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+    mg <- createGiottoMulti(list(a = g, b = g))
+    p <- spatialSmoothParam(smoothing = 0.5)
+    sm <- getExpression(processData(mg, p, key = "@expression/rna/raw/"),
+        values = "smoothed", output = "matrix")
+    one <- getExpression(processData(g, p, key = "@expression/rna/raw/"),
+        values = "smoothed", output = "matrix")
+    expect_equal(unname(as.matrix(sm[, startsWith(colnames(sm), "a::")])),
+        unname(as.matrix(one)))
+})
+
+test_that("label proportions run on a multi, polygons per sample", {
+    g <- GiottoData::loadGiottoMini("vizgen", verbose = FALSE)
+    g <- setGiotto(g, tessellate(extent = ext(g), shape = "hexagon",
+        shape_size = 60, name = "hex"), verbose = FALSE)
+    mg <- createGiottoMulti(list(a = g, b = g))
+    p <- labelProportionsParam(labels = "leiden_clus",
+        group_method = "polygon", spat_info = "hex")
+    one <- analyzeData(g, p, spat_unit = "aggregate")
+    both <- analyzeData(mg, p, spat_unit = "aggregate")
+    expect_identical(nrow(both), 2L * nrow(one))
+    a <- both[startsWith(group, "a::")]
+    a[, group := sub("^a::", "", group)]
+    expect_equal(a[order(group)], one[order(group)], ignore_attr = TRUE)
+
+    net <- labelProportionsParam(labels = "leiden_clus",
+        group_method = "spatialnetwork", spatial_network_name = "Delaunay_network")
+    res <- analyzeData(mg, net, spat_unit = "aggregate")
+    expect_setequal(unique(sub("::.*", "", res$group)), c("a", "b"))
+    # the key names where the labels are read from
+    expect_identical(analyzeData(mg, net, spat_unit = "aggregate",
+        key = gkey(slot = "cell_metadata")), res)
+    expect_identical(calculateLabelProportions(mg, labels = "leiden_clus",
+        group_method = "spatialnetwork",
+        spatial_network_name = "Delaunay_network", spat_unit = "aggregate"),
+        res)
+})

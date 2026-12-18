@@ -9,9 +9,9 @@
 \alias{createNetwork,matrix,missing-method}
 \alias{createNetwork,spatLocsObj,networkParam-method}
 \alias{createNetwork,dimObj,networkParam-method}
-\alias{createNetwork,giotto,NNNetworkParam-method}
-\alias{createNetwork,giotto,radiusNetworkParam-method}
-\alias{createNetwork,giotto,delaunayNetworkParam-method}
+\alias{createNetwork,gAny,NNNetworkParam-method}
+\alias{createNetwork,gAny,radiusNetworkParam-method}
+\alias{createNetwork,gAny,delaunayNetworkParam-method}
 \title{Create a Network}
 \usage{
 createNetwork(x, param, ...)
@@ -42,7 +42,7 @@ createNetwork(x, param, ...)
 
 \S4method{createNetwork}{dimObj,networkParam}(x, param, dimensions_to_use = NULL, ...)
 
-\S4method{createNetwork}{giotto,NNNetworkParam}(
+\S4method{createNetwork}{gAny,NNNetworkParam}(
   x,
   param,
   spat_unit = NULL,
@@ -56,9 +56,9 @@ createNetwork(x, param, ...)
   ...
 )
 
-\S4method{createNetwork}{giotto,radiusNetworkParam}(x, param, key = NULL, ...)
+\S4method{createNetwork}{gAny,radiusNetworkParam}(x, param, key = NULL, ...)
 
-\S4method{createNetwork}{giotto,delaunayNetworkParam}(
+\S4method{createNetwork}{gAny,delaunayNetworkParam}(
   x,
   param,
   spat_unit = NULL,
