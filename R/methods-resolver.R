@@ -730,7 +730,7 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
     }
 
     surviving <- if (no_sel) spatIDs(gobject, spat_unit = spat_unit) else
-        spatIDs(gobject, spat_unit = spat_unit, object = sel)
+        spatIDs(gobject, spat_unit = spat_unit, samples = sel)
     for (step in filter_steps) {
         keep <- .eval_view_filter(step, gobject, spat_unit = spat_unit,
             feat_type = feat_type)

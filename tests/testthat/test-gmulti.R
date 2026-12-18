@@ -129,11 +129,11 @@ test_that("spatIDs on a giottoMulti returns global ids, local on request", {
         c(paste0("c", 1:5), paste0("c", 1:3)))
 })
 
-test_that("spatIDs honors object= to restrict to children", {
+test_that("spatIDs honors samples= to restrict to children", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
-    expect_identical(spatIDs(mg, object = "b"), paste0("b::c", 1:3))
-    expect_length(spatIDs(mg, object = c("a", "b")), 8L)
-    expect_error(spatIDs(mg, object = "nope"), "unknown object")
+    expect_identical(spatIDs(mg, samples = "b"), paste0("b::c", 1:3))
+    expect_length(spatIDs(mg, samples = c("a", "b")), 8L)
+    expect_error(spatIDs(mg, samples = "nope"), "unknown sample")
 })
 
 test_that("featIDs uniques by default, long form on request", {
@@ -141,7 +141,7 @@ test_that("featIDs uniques by default, long form on request", {
     # features are a shared vocabulary: 4 uniques across both children
     expect_identical(featIDs(mg), paste0("f", 1:4))
     expect_length(featIDs(mg, uniques = FALSE), 8L)
-    expect_identical(featIDs(mg, object = "a"), paste0("f", 1:4))
+    expect_identical(featIDs(mg, samples = "a"), paste0("f", 1:4))
 })
 
 test_that("spatIDs on giotto is unaffected by the giottoMulti method", {
@@ -396,11 +396,11 @@ test_that("subset silently ignores globals absent from the registry", {
     expect_identical(spatIDs(mg2), "a::c1")
 })
 
-test_that("spatIDs narrowing respects object= and local=", {
+test_that("spatIDs narrowing respects samples= and local=", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     mg2 <- subset(mg, cells = c("a::c1", "a::c2", "b::c1"))
-    expect_identical(spatIDs(mg2, object = "a"), c("a::c1", "a::c2"))
-    expect_identical(spatIDs(mg2, object = "b"), "b::c1")
+    expect_identical(spatIDs(mg2, samples = "a"), c("a::c1", "a::c2"))
+    expect_identical(spatIDs(mg2, samples = "b"), "b::c1")
     expect_identical(spatIDs(mg2, local = TRUE), c("c1", "c2", "c1"))
 })
 
@@ -1587,7 +1587,7 @@ test_that("a group is usable anywhere a sample name is", {
         getCellMetadata(mg, samples = "pair", output = "data.table"),
         getCellMetadata(mg, samples = c("a", "b"), output = "data.table")
     )
-    expect_identical(spatIDs(mg, object = "pair"), spatIDs(mg, object = c("a", "b")))
+    expect_identical(spatIDs(mg, samples = "pair"), spatIDs(mg, samples = c("a", "b")))
 })
 
 test_that("groups nest, and expansion is recursive", {
@@ -1644,7 +1644,7 @@ test_that("renaming a child rewrites group members", {
     mg <- .mk_grouped()
     names(mg) <- c("a2", "b", "c")
     expect_identical(gmultiGroup(mg, "pair"), c("a2", "b"))
-    expect_identical(spatIDs(mg, object = "pair"), spatIDs(mg, object = c("a2", "b")))
+    expect_identical(spatIDs(mg, samples = "pair"), spatIDs(mg, samples = c("a2", "b")))
 })
 
 test_that("a named group entry keys membership by name", {

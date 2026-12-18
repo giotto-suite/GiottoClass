@@ -471,7 +471,7 @@ setMethod("resolveRecipe", signature(x = "giotto", coordinator = "ANY"),
         (!is.null(gobject@cell_ID[[scope$spat_unit]]) ||
             length(selected) < length(gobject@objects))
     bound <- if (narrows) {
-        spatIDs(gobject, spat_unit = scope$spat_unit, object = selected)
+        spatIDs(gobject, spat_unit = scope$spat_unit, samples = selected)
     }
     keep <- resolveKeep(coordinator, gobject, view,
         spat_unit = scope$spat_unit, feat_type = scope$feat_type,

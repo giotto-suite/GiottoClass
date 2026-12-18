@@ -29,9 +29,16 @@
 \usage{
 \S4method{featIDs}{giottoBinPoints}(x, uniques = TRUE, ...)
 
-\S4method{spatIDs}{giottoMulti}(x, object = NULL, local = FALSE, spat_unit = NULL, ...)
+\S4method{spatIDs}{giottoMulti}(x, samples = NULL, local = FALSE, spat_unit = NULL, ...)
 
-\S4method{featIDs}{giottoMulti}(x, object = NULL, local = FALSE, uniques = TRUE, feat_type = NULL, ...)
+\S4method{featIDs}{giottoMulti}(
+  x,
+  samples = NULL,
+  local = FALSE,
+  uniques = TRUE,
+  feat_type = NULL,
+  ...
+)
 
 \S4method{spatIDs}{giotto}(x, spat_unit = NULL, subset, negate = FALSE, quote = TRUE, ...)
 
@@ -74,6 +81,9 @@ only (currently gpoly and gpoints only)}
 \item{\dots}{additional params to pass when used with the \code{subset} param.
 For \code{spatID()}, these pass to \code{\link[=spatValues]{spatValues()}}. For \code{featID()}, these
 currently only pass to \code{fDataDT()}.}
+
+\item{samples}{(giottoMulti) samples or groups to return the IDs of.
+\code{NULL} (default) returns every sample's}
 
 \item{spat_unit}{(optional) specify which spatial unit}
 

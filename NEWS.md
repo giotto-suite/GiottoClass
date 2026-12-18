@@ -1,3 +1,8 @@
+# GiottoClass 0.8.14
+
+## breaking changes
+- `spatIDs()` and `featIDs()` on a `giottoMulti` select samples with `samples =`, as the multi's getters do, in place of `object =`.
+
 # GiottoClass 0.8.13
 
 ## changes

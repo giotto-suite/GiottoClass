@@ -1253,7 +1253,7 @@ test_that("a sample step and a filter record in one call, samples first", {
         c("samples", "filter"))
     sl <- getSpatialLocations(mg, view = "b1")
     expect_identical(.samples_of(sl), "b")
-    expect_lt(nrow(sl[]), length(spatIDs(mg, object = "b")))
+    expect_lt(nrow(sl[]), length(spatIDs(mg, samples = "b")))
 })
 
 test_that("getter samples = must sit inside the view's sample step", {
@@ -1325,13 +1325,13 @@ test_that("joint slots read through gAny honour a view's sample step", {
     mg <- setDimReduction(mg, d)
     mg <- subset(mg, samples = "a", view = "only_a")
     got <- rownames(getDimReduction(mg, output = "matrix", view = "only_a"))
-    expect_setequal(got, spatIDs(mg, object = "a"))
+    expect_setequal(got, spatIDs(mg, samples = "a"))
 })
 
 test_that("eager subset(samples = ) slices the multi", {
     mg <- .fixture_gmulti()
     expect_named(subset(mg, samples = "b")@objects, "b")
-    ids <- spatIDs(mg, object = "b")[1:2]
+    ids <- spatIDs(mg, samples = "b")[1:2]
     expect_setequal(spatIDs(subset(mg, samples = "b", cells = ids)), ids)
     expect_error(subset(.fixture_giotto(), samples = "a"),
         "narrows the children of a giottoMulti")
@@ -1431,7 +1431,7 @@ test_that("resolve on giottoMulti narrows children by a joint-only column", {
 
 test_that("resolve on giottoMulti carries the frozen subset to the children", {
     mg <- .fixture_gmulti()
-    first <- head(spatIDs(mg, object = "a"), 10L)
+    first <- head(spatIDs(mg, samples = "a"), 10L)
     mg <- suppressMessages(subset(mg, cells = first))
     # a view that only picks samples still sees the subset
     mg <- subset(mg, samples = c("a", "b"), view = "both")
