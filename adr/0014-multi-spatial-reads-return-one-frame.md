@@ -130,7 +130,7 @@ their edges cross samples.
   (`samples =` narrows the multi's own output).
 - `R/gmulti.R`: `.gm_holding_samples()`, `.gm_spatial_samples()`,
   `.gm_spatial_result()`, `.gm_merge_networks()`.
-- `R/slot_accessors.R`: `.sv_multi_spatlocs()`.
+- `R/slot_accessors.R`: `.SV_MULTI_FOLD`.
 - `R/manifest.R`: `.gm_manifest_sample()`, the per-sample records both read
   modes use.
 - `vignettes/articles/design_gmulti.Rmd`, *The access layer*.

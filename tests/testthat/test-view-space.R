@@ -2674,3 +2674,17 @@ test_that("a geometric crop clips in the frame its step was drawn in", {
         "drawn in space 'shifted'")
 })
 
+
+test_that("network getters take a view", {
+    g <- .fixture_giotto()
+    g <- subset(g, leiden_clus == 1, view = "c1")
+    keep <- spatIDs(resolveRecipe(g, view = "c1"))
+    sn <- getSpatialNetwork(g, view = "c1", output = "networkDT")
+    expect_lt(nrow(sn), nrow(getSpatialNetwork(g, output = "networkDT")))
+    expect_true(all(c(sn$from, sn$to) %in% keep))
+    nn <- getNearestNetwork(g, view = "c1", output = "data.table")
+    expect_true(all(c(nn$from, nn$to) %in% keep))
+    expect_identical(
+        data.table::as.data.table(getGiotto(g, slot = "nn_network",
+            view = "c1")), nn)
+})

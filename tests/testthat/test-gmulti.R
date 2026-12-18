@@ -1797,3 +1797,55 @@ test_that("setGiotto refuses a per-sample spatial subobject on the multi", {
         sdimx = 1:3, sdimy = 1:3, cell_ID = paste0("c", 1:3)))
     expect_error(setGiotto(mg, sl, verbose = FALSE), "belong to one sample each")
 })
+
+# reads that take the sample::name shorthand (adr/0008) ####
+
+test_that("spatValues name params take the sample::name shorthand", {
+    g <- GiottoData::loadGiottoMini("vizgen", verbose = FALSE)
+    mg <- createGiottoMulti(list(a = g, b = g))
+    feat <- featIDs(mg, feat_type = "rna")[[1L]]
+    sv <- spatValues(mg, feats = feat, spat_unit = "aggregate",
+        expression_values = "a::raw")
+    expect_true(all(startsWith(sv$cell_ID, "a::")))
+    expect_error(spatValues(mg, feats = feat, spat_unit = "aggregate",
+        expression_values = "a::raw", samples = "b"),
+        "conflicting sample selection")
+    # an svkey carries it too, and spatValues() reads it as samples =
+    expect_identical(spatValues(mg, svkey = svkey(feats = feat,
+        spat_unit = "aggregate", expression_values = "a::raw")), sv)
+
+    # polygon attributes fold across samples, like locations
+    both <- spatValues(mg, feats = "agg_n", poly_info = "aggregate",
+        spat_unit = "aggregate")
+    one <- spatValues(mg, feats = "agg_n", poly_info = "b::aggregate",
+        spat_unit = "aggregate")
+    expect_setequal(unique(sub("::.*", "", both$cell_ID)), c("a", "b"))
+    expect_identical(nrow(both), 2L * nrow(one))
+    expect_true(all(startsWith(one$cell_ID, "b::")))
+
+    # the deprecated polygon_name alias takes it too
+    gp <- suppressWarnings(getPolygonInfo(mg, polygon_name = "b::aggregate",
+        return_giottoPolygon = TRUE))
+    expect_true(all(startsWith(spatIDs(gp), "b::")))
+})
+
+test_that("multiomics results narrow by sample where cells name a dimension", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    ids <- spatIDs(mg)
+    m <- matrix(seq_len(2L * length(ids)), ncol = 2L,
+        dimnames = list(ids, c("rna", "protein")))
+    mg <- setMultiomics(mg, m, spat_unit = "cell", feat_type = "rna",
+        result_name = "theta")
+    a <- getMultiomics(mg, feat_type = "rna", result_name = "a::theta")
+    expect_identical(rownames(a), paste0("a::c", 1:5))
+    expect_identical(a, getMultiomics(mg, feat_type = "rna",
+        result_name = "theta", samples = "a"))
+    # a nearest-neighbour index has positions for rows; narrowing would
+    # silently break it
+    mg <- setMultiomics(mg, matrix(1:8, 4), spat_unit = "cell",
+        feat_type = "rna", result_name = "knn_id")
+    expect_error(getMultiomics(mg, feat_type = "rna", result_name = "knn_id",
+        samples = "a"), "no dimension named by cell IDs")
+    expect_error(setMultiomics(mg, m, spat_unit = "cell", feat_type = "rna",
+        result_name = "a::x"), "reserved on a giottoMulti")
+})

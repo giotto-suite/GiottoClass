@@ -3287,6 +3287,51 @@ setMethod("getNearestNetwork", "giottoMulti", function(gobject,
         data.table = data.table::as.data.table(res))
 })
 
+#' @rdname getMultiomics
+#' @param samples (giottoMulti) samples to narrow the joint result to, along
+#'   each dimension whose names are cell IDs. A result with no cell-named
+#'   dimension, such as a nearest-neighbour index matrix, cannot be narrowed
+#'   and is refused. `result_name` takes the `"sample::name"` shorthand
+#' @export
+setMethod("getMultiomics", "giottoMulti", function(gobject,
+    spat_unit = NULL, feat_type = NULL, integration_method = "WNN",
+    result_name = "theta_weighted_matrix", samples = NULL) {
+    site <- "gmulti getMultiomics"
+    p <- .gm_parse_name_samples(gobject, result_name, samples, site)
+    res <- callNextMethod(gobject, spat_unit = spat_unit,
+        feat_type = feat_type, integration_method = integration_method,
+        result_name = p$name)
+    if (is.null(p$samples)) return(res)
+    .gm_narrow_by_cell_names(res,
+        .gm_resolve_samples(gobject, p$samples, site), site)
+})
+
+#' Narrow a result of no fixed shape to some samples, along every dimension
+#' named by `sample::id` cell IDs; a list is narrowed element by element. A
+#' value with no such dimension is refused: its rows may be positions
+#' (a nearest-neighbour index), which narrowing would silently break.
+#' @noRd
+.gm_narrow_by_cell_names <- function(x, samples, site) {
+    if (is.list(x) && !is.data.frame(x)) {
+        return(lapply(x, .gm_narrow_by_cell_names, samples = samples,
+            site = site))
+    }
+    dn <- if (is.null(dim(x))) list(names(x)) else dimnames(x)
+    cell_dim <- vapply(dn, function(n) {
+        !is.null(n) && !anyNA(.gm_sample_of(n))
+    }, logical(1L))
+    if (!any(cell_dim)) {
+        stop(sprintf(paste0("[%s] this result has no dimension named by ",
+            "cell IDs, so it cannot be narrowed by sample; read it without ",
+            "`samples =`"), site), call. = FALSE)
+    }
+    if (is.null(dim(x))) return(x[.gm_sample_of(names(x)) %in% samples])
+    idx <- lapply(seq_along(dn), function(i) {
+        if (cell_dim[[i]]) .gm_sample_of(dn[[i]]) %in% samples else TRUE
+    })
+    do.call(`[`, c(list(x), idx, list(drop = FALSE)))
+}
+
 #' @rdname getSpatialEnrichment
 #' @param samples (giottoMulti) samples to narrow the joint result to: the
 #'   rows of their cells. `NULL` (default) returns every cell
@@ -4246,15 +4291,15 @@ setMethod("getPolygonInfo", signature("giottoMulti"),
         view = NULL, per_sample = FALSE) {
         site <- "getPolygonInfo"
         checkmate::assert_flag(per_sample)
-        p <- .gm_parse_name_samples(gobject, name, samples,
+        # `name` is poly_info's analogue of spat_unit for narrowing, and
+        # falls back to the default handle when absent. `polygon_name` is its
+        # deprecated alias, so it takes the `sample::` shorthand too.
+        args <- list(...)
+        p <- .gm_parse_name_samples(gobject,
+            name %||% args$polygon_name %||% args$spat_unit, samples,
             paste("gmulti", site))
         name <- p$name
-        # `name` is poly_info's analogue of spat_unit for narrowing — falls
-        # back to the default handle when absent. (`polygon_name` is the
-        # deprecated alias, still honoured on the child method.)
-        args <- list(...)
-        su <- name %||% args$polygon_name %||% args$spat_unit %||%
-            .gm_default_handle(gobject, "spat_unit")
+        su <- name %||% .gm_default_handle(gobject, "spat_unit")
         sp <- .gm_resolve_space_arg(gobject, space)
         vw <- .gm_resolve_view_arg(gobject, view, spat_unit = su)
         by_sample <- .gm_cells_by_sample(gobject, su, vw$cells)

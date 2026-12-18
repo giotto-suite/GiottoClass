@@ -5,6 +5,8 @@
 \alias{resolveRecipe,cellMetaObj,dataTableCoordinator-method}
 \alias{resolveRecipe,exprObj,dataTableCoordinator-method}
 \alias{resolveRecipe,dimObj,dataTableCoordinator-method}
+\alias{resolveRecipe,nnNetObj,dataTableCoordinator-method}
+\alias{resolveRecipe,spatialNetworkObj,dataTableCoordinator-method}
 \alias{resolveRecipe,spatEnrObj,dataTableCoordinator-method}
 \alias{resolveRecipe,featMetaObj,dataTableCoordinator-method}
 \alias{resolveRecipe,spatLocsObj,dataTableCoordinator-method}
@@ -25,6 +27,10 @@ resolveRecipe(x, coordinator = NULL, ...)
 \S4method{resolveRecipe}{exprObj,dataTableCoordinator}(x, coordinator, keep = NULL, space = NULL, view = NULL, ...)
 
 \S4method{resolveRecipe}{dimObj,dataTableCoordinator}(x, coordinator, keep = NULL, space = NULL, view = NULL, ...)
+
+\S4method{resolveRecipe}{nnNetObj,dataTableCoordinator}(x, coordinator, keep = NULL, space = NULL, view = NULL, ...)
+
+\S4method{resolveRecipe}{spatialNetworkObj,dataTableCoordinator}(x, coordinator, keep = NULL, space = NULL, view = NULL, ...)
 
 \S4method{resolveRecipe}{spatEnrObj,dataTableCoordinator}(x, coordinator, keep = NULL, space = NULL, view = NULL, ...)
 

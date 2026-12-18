@@ -817,6 +817,27 @@ setMethod("resolveRecipe",
 #' @rdname resolveRecipe
 #' @export
 setMethod("resolveRecipe",
+    signature(x = "nnNetObj", coordinator = "dataTableCoordinator"),
+    function(x, coordinator, keep = NULL, space = NULL, view = NULL, ...) {
+        if (is.null(keep)) return(x)
+        .narrow_subobject(x, cells = keep$vector)
+    }
+)
+
+# A network has no coordinates (adr/0004), so only the view narrows it.
+#' @rdname resolveRecipe
+#' @export
+setMethod("resolveRecipe",
+    signature(x = "spatialNetworkObj", coordinator = "dataTableCoordinator"),
+    function(x, coordinator, keep = NULL, space = NULL, view = NULL, ...) {
+        if (is.null(keep)) return(x)
+        .narrow_subobject(x, cells = keep$vector)
+    }
+)
+
+#' @rdname resolveRecipe
+#' @export
+setMethod("resolveRecipe",
     signature(x = "spatEnrObj", coordinator = "dataTableCoordinator"),
     function(x, coordinator, keep = NULL, space = NULL, view = NULL, ...) {
         if (is.null(keep)) return(x)
