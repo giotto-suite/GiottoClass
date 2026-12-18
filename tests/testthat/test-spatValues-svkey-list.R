@@ -72,14 +72,14 @@ test_that("the same name in expression and metadata is told apart", {
     expect_identical(unique(got[[paste0("m_", f)]]), "meta")
 })
 
-test_that("keys on different spat_units are refused before any fetch", {
-    expect_error(
-        spatValues(g, svkey = list(
-            svkey(f, spat_unit = "cell"),
-            svkey(f, spat_unit = "nucleus")
-        )),
-        "different spat_units"
-    )
+test_that("units that do not share cell IDs are refused", {
+    local_mocked_bindings(spatIDs = function(gobject, spat_unit = NULL, ...) {
+        if (identical(spat_unit, "a")) paste0("c", 1:10) else
+            c(paste0("c", 1:3), paste0("x", 1:7))
+    })
+    expect_error(.sv_check_unit_overlap(g, c("a", "b")),
+        "only 3 of 10 IDs match")
+    expect_true(.sv_check_unit_overlap(g, c("a", "a")))
 })
 
 test_that("identical keys in an unnamed list ask for names", {
