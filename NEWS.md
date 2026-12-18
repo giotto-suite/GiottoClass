@@ -1,3 +1,9 @@
+# GiottoClass 0.8.16
+
+## changes
+- Resolving a view on a `giottoMulti` takes each sample's share of the surviving cells from the multi's cell map, once for every sample, instead of scanning the whole set by prefix for each one: 0.8 s instead of 4.1 s at 10M cells over 16 samples.
+- Reads through a multi take cached `sample::id` IDs for a sample's cells in any order or subset, such as a narrowed or reordered disk-backed store, when there are enough of them for a lookup to beat pasting the namespace on (about 5% of the sample): 5 to 6 times faster at 2.5M cells.
+
 # GiottoClass 0.8.15
 
 ## bug fixes

@@ -227,9 +227,19 @@ test_that("reads through the multi take the cached globals", {
     mg@id_map$cells$cell$global <- toupper(mg@id_map$cells$cell$global)
     expect_identical(colnames(getExpression(mg)[]),
         c(paste0("A::C", 1:5), paste0("B::C", 1:3)))
-    # anything else is namespaced as usual
+    # reordered or narrowed IDs the sample holds are looked up in it
     expect_identical(.gm_with_id_map(mg, remapIDs(c("c2", "c1"),
-        namespace = "a")), c("a::c2", "a::c1"))
+        namespace = "a")), c("A::C2", "A::C1"))
+    # IDs it does not hold are namespaced as usual
+    expect_identical(.gm_with_id_map(mg, remapIDs(c("c2", "zz"),
+        namespace = "a")), c("a::c2", "a::zz"))
+    # and so are queries too small for a lookup to pay
+    big <- createGiottoMulti(list(a = .mk_minimal(100, 4)))
+    big@id_map$cells$cell$global <- toupper(big@id_map$cells$cell$global)
+    expect_identical(.gm_with_id_map(big, remapIDs(c("c9", "c3"),
+        namespace = "a")), c("a::c9", "a::c3"))
+    expect_identical(.gm_with_id_map(big, remapIDs(paste0("c", 10:1),
+        namespace = "a")), paste0("A::C", 10:1))
     # outside a read, nothing is cached
     expect_identical(remapIDs(mg@objects$a@cell_ID$cell, namespace = "a"),
         paste0("a::c", 1:5))
