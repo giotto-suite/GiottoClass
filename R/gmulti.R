@@ -256,11 +256,11 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
     .Object@source <- .gm_resolve_source(.Object@source, .Object@objects)
 
     # id_map: cache rebuilt when child length-signatures differ from the
-    # cached signature, or a child's IDs differ from those the cell map was
-    # built from. Children rename IDs in place (`remapIDs()`), so length
+    # cached signature, or a child's IDs differ from those the cell or
+    # feature map was built from. Children rename IDs in place (`remapIDs()`), so length
     # alone misses changes. The content check is an identical() per cached
     # vector, which compares the pooled strings by pointer: ~20 ms for 10M
-    # IDs. The cell map also follows @mapping, so it is built after it.
+    # IDs. The maps also follow @mapping, so they are built after it.
     #
     # When the population changes (child added / removed / replaced),
     # @cell_ID / @feat_ID narrowing is reset to NULL: those slots record the
@@ -280,9 +280,9 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
     # error can name the missing member.
     cur_sig <- .gm_compute_sig(.Object@objects)
     children_changed <- !identical(cur_sig, .Object@id_sig) ||
-        !.gm_cell_idmap_matches(.Object@id_map$cells, .Object@objects)
+        !.gm_idmap_matches(.Object@id_map$cells, .Object@objects, "cell_ID") ||
+        !.gm_idmap_matches(.Object@id_map$feats, .Object@objects, "feat_ID")
     if (children_changed) {
-        .Object@id_map$feats <- .gm_build_feat_idmap(.Object@objects)
         .Object@id_sig <- cur_sig
         .Object@cell_ID <- NULL
         .Object@feat_ID <- NULL
@@ -309,7 +309,7 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
     }
     .gm_profile_panels(.Object, old_mapping)
 
-    .Object <- .gm_sync_cell_idmap(.Object, force = children_changed)
+    .Object <- .gm_sync_idmap(.Object, force = children_changed)
 
     if (children_changed) .Object <- .gm_seed_active_defaults(.Object)
 
@@ -661,10 +661,6 @@ setMethod("show", "giottoMulti", function(object) {
         # when assembling from children. When all children share a panel the
         # count matches the view total; with mismatched panels it's smaller.
         f_intersect <- Reduce(intersect, per_child_feats)
-        if (!is.null(object@id_map$feats)) {
-            f_intersect <- intersect(f_intersect,
-                unique(object@id_map$feats$global_id))
-        }
         if (length(f_intersect) != n_f_total) {
             cat(sprintf("  shared: %d feature(s) common to all children\n",
                 length(f_intersect)))
@@ -914,13 +910,13 @@ setMethod(
     "featIDs", signature(x = "giottoMulti"),
     function(x, samples = NULL, local = FALSE, uniques = TRUE,
              feat_type = NULL, ...) {
-        m <- x@id_map$feats
-        if (is.null(m) || nrow(m) == 0L) return(character())
-        if (!is.null(samples)) {
-            target <- .gm_resolve_objects(x, samples)
-            keep <- m$object %in% target
-            m <- m[keep, ]
-        }
+        # one feature map entry per feat_type handle; no type names the
+        # multi's default. Features carry no namespace, so `local` IDs are
+        # the same ones.
+        e <- .gm_feat_idmap_entry(x, feat_type)
+        if (is.null(e)) return(character())
+        held <- intersect(names(e$local), .gm_resolve_objects(x, samples))
+        ids <- unlist(e$local[held], use.names = FALSE) %||% character()
         # @feat_ID narrowing: same pattern as @cell_ID in spatIDs above,
         # nested by feat_type instead of spat_unit.
         if (length(x@feat_ID) > 0L) {
@@ -929,11 +925,8 @@ setMethod(
             } else {
                 x@feat_ID[[feat_type]]
             }
-            if (!is.null(surv)) {
-                m <- m[m$global_id %in% surv, ]
-            }
+            if (!is.null(surv)) ids <- ids[.ids_in(ids, surv)]
         }
-        ids <- if (isTRUE(local)) m$local_id else m$global_id
         if (isTRUE(uniques)) unique(ids) else ids
     }
 )
@@ -1331,7 +1324,7 @@ setMethod(
 #' Used by `initialize(giottoMulti)` as a fast-path: if signatures match the
 #' cached `@id_sig`, the id_map is up-to-date and we skip the rebuild. Catches
 #' cells/features added or removed and a child added or replaced. A
-#' same-length rename of cell IDs is caught by `.gm_cell_idmap_matches()`.
+#' same-length rename of IDs is caught by `.gm_idmap_matches()`.
 #' @noRd
 .gm_compute_sig <- function(objects) {
     lapply(objects, function(g) {
@@ -1367,25 +1360,32 @@ setMethod(
     })
 }
 
-#' The multi with its cell map rebuilt when `@mapping$spat_unit` differs
-#' from what the map was built from, or when `force`d
+#' The multi with its cell and feature maps rebuilt where `@mapping`
+#' differs from what each was built from, or when `force`d
 #' @noRd
-.gm_sync_cell_idmap <- function(x, force = FALSE) {
-    built_from <- lapply(x@id_map$cells %||% list(), `[[`, "mapping")
-    if (force || !identical(built_from, x@mapping$spat_unit %||% list())) {
+.gm_sync_idmap <- function(x, force = FALSE) {
+    stale <- function(m, axis) {
+        built_from <- lapply(m %||% list(), `[[`, "mapping")
+        force || !identical(built_from, x@mapping[[axis]] %||% list())
+    }
+    if (stale(x@id_map$cells, "spat_unit")) {
         x@id_map$cells <- .gm_build_cell_idmap(x)
+    }
+    if (stale(x@id_map$feats, "feat_type")) {
+        x@id_map$feats <- .gm_build_feat_idmap(x)
     }
     x
 }
 
-#' Whether every child still has the IDs the cell map was built from
+#' Whether every child still has the IDs a map was built from: its
+#' `cell_ID` or `feat_ID`, under each sample's name for the handle
 #' @noRd
-.gm_cell_idmap_matches <- function(cells, objects) {
-    for (e in cells) {
+.gm_idmap_matches <- function(map, objects, id_slot) {
+    for (e in map) {
         for (s in names(e$units)) {
             g <- objects[[s]]
             if (is.null(g)) return(FALSE)
-            ids <- g@cell_ID[[e$units[[s]]]] %||% character()
+            ids <- slot(g, id_slot)[[e$units[[s]]]] %||% character()
             if (!identical(ids, e$local[[s]])) return(FALSE)
         }
     }
@@ -1460,21 +1460,34 @@ setMethod(
     NULL
 }
 
+#' The feature map: for each feat_type handle in `@mapping`, every
+#' participating sample's features, the children's own vectors. Features
+#' carry no namespace, so they are their own multi-level IDs.
 #' @noRd
-.gm_build_feat_idmap <- function(objects) {
-    parts <- lapply(names(objects), function(nm) {
-        ids <- tryCatch(featIDs(objects[[nm]]), error = function(e) character())
-        if (length(ids) == 0L) return(NULL)
-        # default passthrough: feature names are the same global vocabulary
-        data.table::data.table(
-            object = nm,
-            local_id = ids,
-            global_id = ids
-        )
+.gm_build_feat_idmap <- function(x) {
+    handles <- x@mapping$feat_type %||% list()
+    if (length(handles) == 0L) return(NULL)
+    lapply(handles, function(entry) {
+        units <- entry[!is.na(entry) & names(entry) %in% names(x@objects)]
+        local <- lapply(names(units), function(s) {
+            x@objects[[s]]@feat_ID[[units[[s]]]] %||% character()
+        })
+        names(local) <- names(units)
+        list(mapping = entry, units = units, local = local)
     })
-    parts <- Filter(Negate(is.null), parts)
-    if (length(parts) == 0L) return(NULL)
-    data.table::rbindlist(parts)
+}
+
+#' One feat_type handle's feature map entry; `NULL` names the default
+#' @noRd
+.gm_feat_idmap_entry <- function(gobject, feat_type = NULL) {
+    if (is.null(feat_type)) {
+        feat_type <- tryCatch(.gm_default_handle(gobject, "feat_type"),
+            error = function(e) NULL)
+        if (is.null(feat_type)) return(NULL)
+    } else {
+        .gm_resolve_axis(gobject, "feat_type", feat_type)  # undeclared: error
+    }
+    gobject@id_map$feats[[feat_type]]
 }
 
 
@@ -2324,7 +2337,7 @@ setMethod("gmultiMapping<-", "giottoMulti",
             if (is.null(value)) {
                 x@mapping <- .gm_discover_mapping(x@objects)
                 .gm_profile_panels(x)
-                return(.gm_sync_cell_idmap(.gm_seed_active_defaults(
+                return(.gm_sync_idmap(.gm_seed_active_defaults(
                     .gm_invalidate_joint_for_mapping_change(x, old = NULL))))
             }
             checkmate::assert_list(value, names = "unique",
@@ -2333,7 +2346,7 @@ setMethod("gmultiMapping<-", "giottoMulti",
             .gm_assert_no_participation_expansion(x, old_mapping, new_mapping)
             x@mapping <- new_mapping
             .gm_profile_panels(x, old_mapping)
-            return(.gm_sync_cell_idmap(.gm_seed_active_defaults(
+            return(.gm_sync_idmap(.gm_seed_active_defaults(
                 .gm_invalidate_joint_for_mapping_change(x, old = old_mapping))))
         }
 
@@ -2382,7 +2395,7 @@ setMethod("gmultiMapping<-", "giottoMulti",
         x@mapping <- new_mapping
         .gm_profile_panels(x, old_mapping)
         # the default is derived from the mapping, so re-check it here too
-        .gm_sync_cell_idmap(.gm_seed_active_defaults(
+        .gm_sync_idmap(.gm_seed_active_defaults(
             .gm_invalidate_joint_for_mapping_change(x, old = old_mapping)))
     }
 )
