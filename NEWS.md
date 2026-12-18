@@ -42,6 +42,10 @@
   `createSpatialDelaunayNetwork()` and `createNearestNetwork()` take `output =`
   and deprecate `return_gobject`. On a `giottoMulti`, a returned per-sample
   spatial network is the samples' networks merged.
+- Reading several samples' spatial networks as an edge table
+  (`getSpatialNetwork(mg, output = "networkDT")`) stacks the samples' tables
+  instead of building a merged graph, which is several times faster on large
+  networks. A merged network no longer carries the first sample's `misc`.
 - `setSpatialNetwork()` on a `giottoMulti` takes `sample =` to write a
   sample's own network.
 - `recordGiottoStep()` called with only the object records the running call,

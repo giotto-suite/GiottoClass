@@ -79,10 +79,12 @@ Otherwise each sample that holds the network is read and, for several
 samples, they are merged into one network whose cell IDs are
 \code{sample::cell_ID}. A network holds no coordinates, so merging puts no
 frames together, and its edges never cross samples. A merged network keeps
-the first sample's \code{parameters}; \code{output = "outputObj"} needs a single
-sample or \code{per_sample = TRUE}. Networks of several samples are merged in
-memory, so disk-backed networks are read one sample at a time or with
-\code{per_sample = TRUE}.
+the first sample's \code{parameters} and none of their \code{misc};
+\code{output = "outputObj"} needs a single sample or \code{per_sample = TRUE}. An
+edge table (\code{"networkDT"}, \code{"unfiltered"}) is the samples' tables stacked,
+with no merged graph built, so it is the cheap form for several samples.
+A merged graph is built in memory, so for disk-backed networks it takes one
+sample, \code{per_sample = TRUE} or an edge table.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
