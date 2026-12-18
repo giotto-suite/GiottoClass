@@ -3786,8 +3786,12 @@ spatValues <- function(gobject,
             idx <- pending[g]
             p <- plans[[g[[1L]]]]
             # the getters may error when the data does not exist or the slot
-            # is empty; the search goes on to the next slot
+            # is empty; the search goes on to the next slot. A read that
+            # failed in a slot holding its values (sv_read_error) is raised
+            # here, outside the tryCatch, whose `error` handler would
+            # otherwise catch it again.
             got <- tryCatch(.sv_read(gobject, p, entries[idx], read),
+                sv_read_error = function(cond) cond,
                 error = function(cond) {
                     if (isTRUE(debug)) {
                         message(sprintf("Caught an error at [%s]:\n%s\n",
@@ -3796,6 +3800,10 @@ spatValues <- function(gobject,
                     }
                     vector("list", length(idx))
                 })
+            if (inherits(got, "sv_read_error")) {
+                class(got) <- setdiff(class(got), "sv_read_error")
+                stop(got)
+            }
             for (j in seq_along(idx)) {
                 if (is.null(got[[j]])) {
                     from[[idx[[j]]]] <- p$at + 1L
@@ -3967,15 +3975,23 @@ spatValues <- function(gobject,
     ok <- which(!vapply(present, is.null, logical(1L)))
     if (length(ok) == 0L) return(out)
     feats <- unique(unlist(present[ok]))
-    if (!is.null(read$keeps)) {
-        obj <- .apply_view_space(r$narrow(obj, feats), gobject,
-            view = read$view, keeps = read$keeps)
-    }
-    vals <- if (is.null(r$carrier_values)) {
-        r$values(obj, feats)
-    } else {
-        r$carrier_values(obj, feats, read$carrier)
-    }
+    # The slot holds the values, so a failure from here on is the read's own
+    # (a missing file, a view that cannot resolve, a carrier refusing), not
+    # a reason to search the next slot: .sv_collect() lets it through.
+    vals <- withCallingHandlers({
+        if (!is.null(read$keeps)) {
+            obj <- .apply_view_space(r$narrow(obj, feats), gobject,
+                view = read$view, keeps = read$keeps)
+        }
+        if (is.null(r$carrier_values)) {
+            r$values(obj, feats)
+        } else {
+            r$carrier_values(obj, feats, read$carrier)
+        }
+    }, error = function(cond) {
+        class(cond) <- c("sv_read_error", class(cond))
+        stop(cond)
+    })
     # name the pulled values in the progress message; long lists truncate
     n <- length(feats)
     lab <- paste(sprintf("'%s'", utils::head(feats, 3L)), collapse = ", ")
