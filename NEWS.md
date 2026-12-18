@@ -6,6 +6,8 @@
 
 ## changes
 - A list of svkeys may span spatial units that share cell IDs, such as cells and nuclei: at least half of the smaller unit's IDs must match, or the call errors. Each unit's keys are full-joined as before, and the units are joined by `unit_join` (`"full"`, `"inner"`, or a unit whose cells are the rows). A `view` resolves on one unit and narrows the others.
+- `spatValues()` reports an error raised while reading values from a slot that holds them, such as a missing file or a view that cannot resolve, instead of "not found".
+
 # GiottoClass 0.8.17
 
 ## new

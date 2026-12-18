@@ -61,3 +61,12 @@ test_that("an object in memory reads into a data.table for any output", {
     expect_error(valuesCarrier(dataTableCoordinator(), output = "duckdb"),
         "provided by GiottoDisk")
 })
+
+test_that("a read that fails after its slot is found reports its own error", {
+    g <- suppressMessages(subset(g, leiden_clus == 1, spat_unit = "aggregate",
+        view = "c1"))
+    # the view cannot resolve on z0; that used to read as "not found"
+    expect_error(spatValues(g, feats = "geom", poly_info = "z0",
+        spat_unit = "z0", view = "c1", verbose = FALSE),
+        "filter step reads spat_unit 'aggregate'")
+})
