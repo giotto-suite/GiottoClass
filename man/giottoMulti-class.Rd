@@ -18,12 +18,15 @@ shared across all cells.
 \describe{
 \item{\code{objects}}{named \code{list} of \code{giotto} objects (children)}
 
-\item{\code{id_map}}{\code{list} with elements \code{cells} and \code{feats}, each a \code{data.table}
-mapping \verb{(object, local_id) -> global_id}. This is an identity
-\strong{registry} covering every child ID, and is never narrowed.}
+\item{\code{id_map}}{\code{list} with elements \code{cells} and \code{feats}. \code{cells} holds one
+entry per spat_unit handle in \verb{@mapping}: each sample's local IDs, the
+\code{sample::id} globals built once from them, and each sample's offset into
+the globals. \code{feats} is a \code{data.table} mapping
+\verb{(object, local_id) -> global_id}. Covers every child ID and is never
+narrowed; derived from the children and \verb{@mapping}, never edited.}
 
-\item{\code{id_sig}}{\code{list} of per-child ID length-signatures. Drives id_map cache
-invalidation in \code{initialize()}.}
+\item{\code{id_sig}}{\code{list} of per-child ID length-signatures. With the cached
+local IDs, drives id_map cache invalidation in \code{initialize()}.}
 
 \item{\code{mapping}}{\code{list} declaring how child-level content federates up to
 gmulti-level handles. Three axes — \code{spat_unit}, \code{feat_type}, and

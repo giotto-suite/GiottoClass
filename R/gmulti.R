@@ -68,11 +68,14 @@
 #' shared across all cells.
 #'
 #' @slot objects named `list` of `giotto` objects (children)
-#' @slot id_map `list` with elements `cells` and `feats`, each a `data.table`
-#'   mapping `(object, local_id) -> global_id`. This is an identity
-#'   **registry** covering every child ID, and is never narrowed.
-#' @slot id_sig `list` of per-child ID length-signatures. Drives id_map cache
-#'   invalidation in `initialize()`.
+#' @slot id_map `list` with elements `cells` and `feats`. `cells` holds one
+#'   entry per spat_unit handle in `@mapping`: each sample's local IDs, the
+#'   `sample::id` globals built once from them, and each sample's offset into
+#'   the globals. `feats` is a `data.table` mapping
+#'   `(object, local_id) -> global_id`. Covers every child ID and is never
+#'   narrowed; derived from the children and `@mapping`, never edited.
+#' @slot id_sig `list` of per-child ID length-signatures. With the cached
+#'   local IDs, drives id_map cache invalidation in `initialize()`.
 #' @slot mapping `list` declaring how child-level content federates up to
 #'   gmulti-level handles. Three axes — `spat_unit`, `feat_type`, and
 #'   `values` (expression matrix names; flat, not per-universe) — each a
@@ -252,9 +255,12 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
     # bpcells-backed children breaks union/cbind dispatch downstream.
     .Object@source <- .gm_resolve_source(.Object@source, .Object@objects)
 
-    # id_map: cache rebuilt only when child length-signatures differ from the
-    # cached signature. Bare re-init when nothing changed is a no-op modulo a
-    # signature comparison over N children — microseconds even at atlas scale.
+    # id_map: cache rebuilt when child length-signatures differ from the
+    # cached signature, or a child's IDs differ from those the cell map was
+    # built from. Children rename IDs in place (`remapIDs()`), so length
+    # alone misses changes. The content check is an identical() per cached
+    # vector, which compares the pooled strings by pointer: ~20 ms for 10M
+    # IDs. The cell map also follows @mapping, so it is built after it.
     #
     # When the population changes (child added / removed / replaced),
     # @cell_ID / @feat_ID narrowing is reset to NULL: those slots record the
@@ -273,9 +279,9 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
     # naming a departed child is caught at resolution instead, where the
     # error can name the missing member.
     cur_sig <- .gm_compute_sig(.Object@objects)
-    children_changed <- !identical(cur_sig, .Object@id_sig)
+    children_changed <- !identical(cur_sig, .Object@id_sig) ||
+        !.gm_cell_idmap_matches(.Object@id_map$cells, .Object@objects)
     if (children_changed) {
-        .Object@id_map$cells <- .gm_build_cell_idmap(.Object@objects)
         .Object@id_map$feats <- .gm_build_feat_idmap(.Object@objects)
         .Object@id_sig <- cur_sig
         .Object@cell_ID <- NULL
@@ -302,6 +308,8 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
         .Object@mapping <- .gm_seed_new_samples(.Object)
     }
     .gm_profile_panels(.Object, old_mapping)
+
+    .Object <- .gm_sync_cell_idmap(.Object, force = children_changed)
 
     if (children_changed) .Object <- .gm_seed_active_defaults(.Object)
 
@@ -453,11 +461,12 @@ setMethod("[", signature(x = "giottoMulti", i = "ANY"),
         out@objects <- x@objects[sel]
 
         # Compute the surviving global cell-id set from kept samples'
-        # current id_map rows, then prune every joint shared slot to it.
-        # Features are not sample-namespaced so feat_metadata stays as-is.
-        cm <- x@id_map$cells
-        if (!is.null(cm) && nrow(cm) > 0L) {
-            keep_globals <- cm[cm$object %in% sel, ]$global_id
+        # globals in every spat_unit, then prune every joint shared slot to
+        # it. Features are not sample-namespaced so feat_metadata stays as-is.
+        if (length(x@id_map$cells) > 0L) {
+            keep_globals <- unique(unlist(lapply(x@id_map$cells,
+                .gm_entry_globals, samples = sel), use.names = FALSE)) %||%
+                character()
             out@expression          <- .gm_prune_expression(out@expression, keep_globals)
             out@cell_metadata       <- .gm_prune_cell_metadata(out@cell_metadata, keep_globals)
             out@dimension_reduction <- .gm_prune_dim_reduction(out@dimension_reduction, keep_globals)
@@ -818,26 +827,11 @@ setMethod("subset", "giottoMulti",
     }
 )
 
-#' Every cell of one multi-level spat_unit, in the `@id_map` layout, read
-#' from the children under their own unit names. `@id_map` holds only each
-#' child's default spat_unit, so it cannot answer this for any other.
-#' @noRd
-.gm_unit_idmap <- function(gobject, spat_unit) {
-    map <- .gm_scope_map(gobject, "spat_unit", spat_unit)
-    parts <- lapply(names(gobject@objects), function(nm) {
-        child_su <- .gm_scope_child(map, nm)
-        if (!is.null(child_su) && is.na(child_su)) return(NULL)
-        ids <- spatIDs(gobject@objects[[nm]], spat_unit = child_su)
-        if (length(ids) == 0L) return(NULL)
-        data.table::data.table(object = nm, local_id = ids,
-            global_id = remapIDs(ids, namespace = nm))
-    })
-    data.table::rbindlist(parts)
-}
-
+#' Every cell of one multi-level spat_unit, as `sample::id`
 #' @noRd
 .gm_unit_cell_ids <- function(gobject, spat_unit) {
-    .gm_unit_idmap(gobject, spat_unit)$global_id %||% character()
+    e <- .gm_cell_idmap_entry(gobject, spat_unit)
+    if (is.null(e)) character() else e$global
 }
 
 #' Samples that had cells of `spat_unit` before a subset and have none
@@ -856,43 +850,40 @@ setMethod("subset", "giottoMulti",
 # ID ACCESSORS ####
 
 # `@id_map` is read through the existing `spatIDs` / `featIDs` generics rather
-# than a dedicated accessor. The registry's third column is derivable — the
-# `sample::id` prefix names the child, and `object =` filters to it — so the
-# (object, local_id, global_id) table has no caller that the ID vectors do not
-# serve. Internal code reads the slot directly.
+# than a dedicated accessor: the ID vectors serve every caller. Internal code
+# reads cell entries through `.gm_cell_idmap_entry()`.
 
 #' @rdname spatIDs-generic
 #' @export
 setMethod(
     "spatIDs", signature(x = "giottoMulti"),
     function(x, object = NULL, local = FALSE, spat_unit = NULL, ...) {
-        # the registry holds each child's default spat_unit only; any named
-        # unit is read from the children under their own unit names
-        m <- if (is.null(spat_unit)) x@id_map$cells else
-            .gm_unit_idmap(x, spat_unit)
-        if (is.null(m) || nrow(m) == 0L) return(character())
+        # one cell map entry per spat_unit handle; no unit names the
+        # multi's default handle
+        e <- .gm_cell_idmap_entry(x, spat_unit)
+        if (is.null(e) || length(e$global) == 0L) return(character())
+        samples <- names(e$local)
         if (!is.null(object)) {
-            target <- .gm_resolve_objects(x, object)
-            # pre-compute keep to avoid data.table column-name shadowing
-            keep <- m$object %in% target
-            m <- m[keep, ]
+            samples <- intersect(samples, .gm_resolve_objects(x, object))
         }
+        ids <- .gm_entry_globals(e, samples)
         # @cell_ID narrowing: when set, intersect with global ids. The slot
         # is nested by spat_unit; restrict to one spat_unit if requested,
         # else union across spat_units. Empty @cell_ID is "no narrowing".
         # The registry itself is never narrowed, so this applies on read.
+        keep <- NULL
         if (length(x@cell_ID) > 0L) {
             surv <- if (is.null(spat_unit)) {
                 unique(unlist(x@cell_ID, use.names = FALSE))
             } else {
                 x@cell_ID[[spat_unit]]
             }
-            if (!is.null(surv)) {
-                m <- m[m$global_id %in% surv, ]
-            }
+            if (!is.null(surv)) keep <- ids %in% surv
         }
-        if (isTRUE(local)) return(m$local_id)
-        m$global_id
+        if (isTRUE(local)) {
+            ids <- unlist(e$local[samples], use.names = FALSE) %||% character()
+        }
+        if (is.null(keep)) ids else ids[keep]
     }
 )
 
@@ -1319,9 +1310,8 @@ setMethod(
 #'
 #' Used by `initialize(giottoMulti)` as a fast-path: if signatures match the
 #' cached `@id_sig`, the id_map is up-to-date and we skip the rebuild. Catches
-#' the realistic mutation modes (cells/features added or removed; child added
-#' or replaced). Misses same-length-different-content edits, which are
-#' user-error territory at the multi level.
+#' cells/features added or removed and a child added or replaced. A
+#' same-length rename of cell IDs is caught by `.gm_cell_idmap_matches()`.
 #' @noRd
 .gm_compute_sig <- function(objects) {
     lapply(objects, function(g) {
@@ -1332,20 +1322,112 @@ setMethod(
     })
 }
 
+#' The cell map: for each spat_unit handle in `@mapping`, every
+#' participating sample's local IDs, the `sample::id` globals in sample
+#' order, and where each sample's run starts in them. A sample's globals are
+#' `global[offsets[[s]] + seq_along(local[[s]])]`. The local vectors are the
+#' children's own, shared rather than copied. `mapping` records the entry the
+#' map was built from, so editing it rebuilds the map.
 #' @noRd
-.gm_build_cell_idmap <- function(objects) {
-    parts <- lapply(names(objects), function(nm) {
-        ids <- tryCatch(spatIDs(objects[[nm]]), error = function(e) character())
-        if (length(ids) == 0L) return(NULL)
-        data.table::data.table(
-            object = nm,
-            local_id = ids,
-            global_id = remapIDs(ids, namespace = nm)
-        )
+.gm_build_cell_idmap <- function(x) {
+    handles <- x@mapping$spat_unit %||% list()
+    if (length(handles) == 0L) return(NULL)
+    lapply(handles, function(entry) {
+        units <- entry[!is.na(entry) & names(entry) %in% names(x@objects)]
+        local <- lapply(names(units), function(s) {
+            x@objects[[s]]@cell_ID[[units[[s]]]] %||% character()
+        })
+        names(local) <- names(units)
+        n <- as.numeric(lengths(local))
+        global <- unlist(lapply(names(local), function(s) {
+            remapIDs(local[[s]], namespace = s)
+        }), use.names = FALSE) %||% character()
+        list(mapping = entry, units = units, local = local, global = global,
+            offsets = stats::setNames(cumsum(n) - n, names(local)))
     })
-    parts <- Filter(Negate(is.null), parts)
-    if (length(parts) == 0L) return(NULL)
-    data.table::rbindlist(parts)
+}
+
+#' The multi with its cell map rebuilt when `@mapping$spat_unit` differs
+#' from what the map was built from, or when `force`d
+#' @noRd
+.gm_sync_cell_idmap <- function(x, force = FALSE) {
+    built_from <- lapply(x@id_map$cells %||% list(), `[[`, "mapping")
+    if (force || !identical(built_from, x@mapping$spat_unit %||% list())) {
+        x@id_map$cells <- .gm_build_cell_idmap(x)
+    }
+    x
+}
+
+#' Whether every child still has the IDs the cell map was built from
+#' @noRd
+.gm_cell_idmap_matches <- function(cells, objects) {
+    for (e in cells) {
+        for (s in names(e$units)) {
+            g <- objects[[s]]
+            if (is.null(g)) return(FALSE)
+            ids <- g@cell_ID[[e$units[[s]]]] %||% character()
+            if (!identical(ids, e$local[[s]])) return(FALSE)
+        }
+    }
+    TRUE
+}
+
+#' One spat_unit handle's cell map entry. `NULL` names the multi's default;
+#' `NULL` is returned when the multi has no default to fall back on.
+#' @noRd
+.gm_cell_idmap_entry <- function(gobject, spat_unit = NULL) {
+    if (is.null(spat_unit)) {
+        spat_unit <- tryCatch(.gm_default_handle(gobject, "spat_unit"),
+            error = function(e) NULL)
+        if (is.null(spat_unit)) return(NULL)
+    } else {
+        .gm_resolve_axis(gobject, "spat_unit", spat_unit)  # undeclared: error
+    }
+    gobject@id_map$cells[[spat_unit]]
+}
+
+#' The globals of `samples` in one cell map entry, in sample order
+#' @noRd
+.gm_entry_globals <- function(e, samples = names(e$local)) {
+    samples <- intersect(names(e$local), samples)
+    if (length(samples) == length(e$local)) {
+        return(e$global)
+    }
+    idx <- unlist(lapply(samples, function(s) {
+        e$offsets[[s]] + seq_along(e$local[[s]])
+    }), use.names = FALSE)
+    e$global[idx %||% integer()]
+}
+
+# The cell map a multi read is translating through, and the scope that sets
+# it. A read hands each child's output to `remapIDs(namespace =)`, which
+# would paste the namespace onto every ID again; inside this scope, IDs
+# identical to a sample's cached ones come back as that sample's slice of the
+# cached globals instead. Only the identical case is taken: IDs in child
+# order paste at ~0.08 s per million, and a match() against the cache hashes
+# the whole sample on every call, so it only wins on near-full reads that
+# are out of order.
+.gm_id_scope <- new.env(parent = emptyenv())
+
+#' @noRd
+.gm_with_id_map <- function(gobject, code) {
+    old <- .gm_id_scope$cells
+    .gm_id_scope$cells <- gobject@id_map$cells
+    on.exit(.gm_id_scope$cells <- old, add = TRUE)
+    code
+}
+
+#' The cached globals of `ids` in `sample`, or `NULL` when no cell map in
+#' scope holds them in that order
+#' @noRd
+.gm_cached_globals <- function(ids, sample) {
+    for (e in .gm_id_scope$cells) {
+        loc <- e$local[[sample]]
+        if (!is.null(loc) && identical(ids, loc)) {
+            return(e$global[e$offsets[[sample]] + seq_along(loc)])
+        }
+    }
+    NULL
 }
 
 #' @noRd
@@ -2217,7 +2299,7 @@ setMethod(
             return(sprintf("%s (values = '%s', spat_unit = '%s', feat_type = '%s')",
                 nm, v_map[[nm]], r$su, r$ft))
         }
-        mat <- remapIDs(e, e[], namespace = nm)
+        mat <- .gm_with_id_map(gobject, remapIDs(e, e[], namespace = nm))
         list(mat = mat, exprObj = e, name = nm)
     })
     names(per_child) <- contributors
@@ -2290,7 +2372,7 @@ setMethod(
             return(sprintf("%s (spat_unit = '%s', feat_type = '%s')",
                 nm, r$su, r$ft))
         }
-        dt <- remapIDs(cm, cm[], namespace = nm)
+        dt <- .gm_with_id_map(gobject, remapIDs(cm, cm[], namespace = nm))
         # Sample-origin tag — matches joinGiottoObjects' convention so
         # downstream tools (e.g. runGiottoHarmony's vars_use = "list_ID"
         # default) work out of the box on the assembled multi metadata.
@@ -2490,8 +2572,8 @@ setMethod("gmultiMapping<-", "giottoMulti",
             if (is.null(value)) {
                 x@mapping <- .gm_discover_mapping(x@objects)
                 .gm_profile_panels(x)
-                return(.gm_seed_active_defaults(
-                    .gm_invalidate_joint_for_mapping_change(x, old = NULL)))
+                return(.gm_sync_cell_idmap(.gm_seed_active_defaults(
+                    .gm_invalidate_joint_for_mapping_change(x, old = NULL))))
             }
             checkmate::assert_list(value, names = "unique",
                 .var.name = "mapping")
@@ -2499,8 +2581,8 @@ setMethod("gmultiMapping<-", "giottoMulti",
             .gm_assert_no_participation_expansion(x, old_mapping, new_mapping)
             x@mapping <- new_mapping
             .gm_profile_panels(x, old_mapping)
-            return(.gm_seed_active_defaults(
-                .gm_invalidate_joint_for_mapping_change(x, old = old_mapping)))
+            return(.gm_sync_cell_idmap(.gm_seed_active_defaults(
+                .gm_invalidate_joint_for_mapping_change(x, old = old_mapping))))
         }
 
         # Axis-scoped or entry-scoped replacement: build the candidate
@@ -2548,8 +2630,8 @@ setMethod("gmultiMapping<-", "giottoMulti",
         x@mapping <- new_mapping
         .gm_profile_panels(x, old_mapping)
         # the default is derived from the mapping, so re-check it here too
-        .gm_seed_active_defaults(
-            .gm_invalidate_joint_for_mapping_change(x, old = old_mapping))
+        .gm_sync_cell_idmap(.gm_seed_active_defaults(
+            .gm_invalidate_joint_for_mapping_change(x, old = old_mapping)))
     }
 )
 
@@ -3861,9 +3943,8 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
 #' folded in here so the frozen narrowing (`@cell_ID`, from `subset()`) and a
 #' view can never disagree about which cells are in scope.
 #'
-#' Splits each global at its first separator, as the rename path does.
-#' `@id_map` cannot do this lookup: it holds only each child's default
-#' spat_unit.
+#' Splits each global at its first separator, as the rename path does, so
+#' the cost follows the size of the narrowing rather than of the samples.
 #' @noRd
 .gm_cells_by_sample <- function(gobject, spat_unit = NULL, cells = NULL) {
     allowed <- if (!is.null(spat_unit) && length(spat_unit) == 1L) {
@@ -3939,7 +4020,7 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
                 "returned more than one set of locations; pass a single ",
                 "`name`."), nm), call. = FALSE)
         }
-        remapIDs(sl, namespace = nm)
+        .gm_with_id_map(gobject, remapIDs(sl, namespace = nm))
     }), objs)
 }
 
@@ -4234,7 +4315,7 @@ setMethod("getSpatialNetwork", signature("giottoMulti"),
                     "returned more than one network; pass a single ",
                     "`name`."), nm), call. = FALSE)
             }
-            remapIDs(sn, namespace = nm)
+            .gm_with_id_map(gobject, remapIDs(sn, namespace = nm))
         })
         if (per_sample) {
             return(stats::setNames(lapply(out, .gm_network_output,
@@ -4439,12 +4520,12 @@ setMethod("getPolygonInfo", signature("giottoMulti"),
         })
         names(out) <- objs
         out <- .gm_narrow_child_outputs(out, gobject, by_sample = by_sample)
-        out <- lapply(objs, function(nm) {
+        out <- .gm_with_id_map(gobject, lapply(objs, function(nm) {
             one <- function(gp) .gm_poly_output(gp, nm, want_gp, overlap)
             # several polygon sets come back as a list
             if (inherits(out[[nm]], "giottoPolygon")) one(out[[nm]]) else
                 lapply(out[[nm]], one)
-        })
+        }))
         .gm_spatial_result(out, objs, per_sample, site, "polygons")
     }
 )

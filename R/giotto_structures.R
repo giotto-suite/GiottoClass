@@ -1221,7 +1221,8 @@ addSpatialCentroidLocations <- function(gobject,
                     spat_unit = names_of[[s]], name = spat_loc_name,
                     sample = s, verbose = FALSE)
             } else {
-                return_list[[layer]][[s]] <- remapIDs(sl, namespace = s)
+                return_list[[layer]][[s]] <- .gm_with_id_map(gobject,
+                    remapIDs(sl, namespace = s))
             }
         }
     }

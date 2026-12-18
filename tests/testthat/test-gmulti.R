@@ -104,10 +104,12 @@ test_that("id_map namespaces cells globally and leaves feats passthrough", {
     g2 <- .mk_minimal(3, 4)
     mg <- createGiottoMulti(list(a = g1, b = g2))
 
-    cells <- mg@id_map$cells
-    expect_identical(nrow(cells), 8L)
-    expect_identical(unique(cells$object), c("a", "b"))
-    expect_true(all(grepl("^[ab]::c[0-9]+$", cells$global_id)))
+    # one entry per spat_unit handle: locals by sample, globals in order
+    cells <- mg@id_map$cells$cell
+    expect_length(cells$global, 8L)
+    expect_identical(names(cells$local), c("a", "b"))
+    expect_identical(cells$offsets, c(a = 0, b = 5))
+    expect_true(all(grepl("^[ab]::c[0-9]+$", cells$global)))
 
     feats <- mg@id_map$feats
     # 4 features per object x 2 objects = 8 rows in long form
@@ -169,16 +171,16 @@ test_that("initialize fast-path: id_map unchanged when children unchanged", {
     before <- mg@id_map
 
     # mutate id_map to detect whether a rebuild fired
-    mg@id_map$cells <- before$cells[1, ]
+    mg@id_map$cells$cell$global <- "sentinel"
     mg2 <- initialize(mg)
-    # signatures match (children unchanged), so the narrowed id_map is kept
-    expect_identical(nrow(mg2@id_map$cells), 1L)
+    # children and mapping unchanged, so the mutated id_map is kept
+    expect_identical(mg2@id_map$cells$cell$global, "sentinel")
 })
 
 test_that("initialize rebuilds id_map when child length signature changes", {
     g1 <- .mk_minimal(5, 4)
     mg <- createGiottoMulti(list(a = g1))
-    expect_identical(nrow(mg@id_map$cells), 5L)
+    expect_length(mg@id_map$cells$cell$global, 5L)
 
     # swap in a child with a different cell count — simulates direct mutation
     g1_smaller <- .mk_minimal(2, 4)
@@ -186,7 +188,7 @@ test_that("initialize rebuilds id_map when child length signature changes", {
 
     mg2 <- initialize(mg)
     # signature changed -> full rebuild
-    expect_identical(nrow(mg2@id_map$cells), 2L)
+    expect_length(mg2@id_map$cells$cell$global, 2L)
     expect_identical(mg2@id_sig$a$cell, lengths(g1_smaller@cell_ID))
 })
 
@@ -194,13 +196,43 @@ test_that("clearing @id_sig forces a rebuild even when length matches", {
     g1 <- .mk_minimal(5, 4)
     mg <- createGiottoMulti(list(a = g1))
 
-    # narrow id_map manually
-    mg@id_map$cells <- mg@id_map$cells[1:2, ]
+    # mutate id_map manually
+    mg@id_map$cells$cell$global <- "sentinel"
     # signatures still match children's actual lengths, so initialize fast-paths
-    expect_identical(nrow(initialize(mg)@id_map$cells), 2L)
+    expect_identical(initialize(mg)@id_map$cells$cell$global, "sentinel")
     # clearing @id_sig before initialize forces a full rebuild
     mg@id_sig <- list()
-    expect_identical(nrow(initialize(mg)@id_map$cells), 5L)
+    expect_length(initialize(mg)@id_map$cells$cell$global, 5L)
+})
+
+test_that("a same-length rename of a child's IDs rebuilds id_map", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    mg@objects$a <- remapIDs(mg@objects$a, rename = c(c1 = "z1"))
+    mg <- initialize(mg)
+    expect_identical(spatIDs(mg)[1:2], c("a::z1", "a::c2"))
+    expect_identical(mg@id_map$cells$cell$local$a[[1L]], "z1")
+})
+
+test_that("a mapping edit rebuilds id_map for its handles", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    gmultiMapping(mg, "spat_unit", "only_b") <- c(a = NA, b = "cell")
+    expect_identical(spatIDs(mg, spat_unit = "only_b"), paste0("b::c", 1:3))
+    gmultiMapping(mg, "spat_unit", "only_b") <- NULL
+    expect_null(mg@id_map$cells$only_b)
+})
+
+test_that("reads through the multi take the cached globals", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    # IDs identical to a sample's cached ones come back from the cache
+    mg@id_map$cells$cell$global <- toupper(mg@id_map$cells$cell$global)
+    expect_identical(colnames(getExpression(mg)[]),
+        c(paste0("A::C", 1:5), paste0("B::C", 1:3)))
+    # anything else is namespaced as usual
+    expect_identical(.gm_with_id_map(mg, remapIDs(c("c2", "c1"),
+        namespace = "a")), c("a::c2", "a::c1"))
+    # outside a read, nothing is cached
+    expect_identical(remapIDs(mg@objects$a@cell_ID$cell, namespace = "a"),
+        paste0("a::c", 1:5))
 })
 
 test_that("bare re-init does not require re-supplying children", {
@@ -333,7 +365,7 @@ test_that("the identity registry is never narrowed by subset", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     mg2 <- subset(mg, cells = c("a::c1"))
     # @id_map still covers every child ID; only the read path narrows
-    expect_identical(nrow(mg2@id_map$cells), 8L)
+    expect_length(mg2@id_map$cells$cell$global, 8L)
     expect_identical(spatIDs(mg2), "a::c1")
 })
 
@@ -1263,8 +1295,9 @@ test_that("a new spatial unit enters the mapping and is not narrowed", {
         return_giottoPolygon = TRUE), "giottoPolygon")
     expect_error(getPolygonInfo(mg, name = "nucleus", samples = "b"),
         "'b' hold no polygons \\(name 'nucleus'\\). Held by: a")
-    # the registry was rebuilt rather than left stale
-    expect_identical(nrow(mg@id_map$cells), 8L)
+    # the registry was rebuilt rather than left stale, with the new handle
+    expect_length(mg@id_map$cells$cell$global, 8L)
+    expect_identical(mg@id_map$cells$nucleus$global, c("a::n1", "a::n2"))
     # a second sample's write widens the unmaterialized handle
     mg <- suppressWarnings(setPolygonInfo(mg, .mk_polys(c("n9")),
         sample = "b"))
@@ -1436,7 +1469,8 @@ test_that("names(mg) <- renames children, id_map, and mapping keys", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     names(mg) <- c("x", "y")
     expect_identical(names(mg), c("x", "y"))
-    expect_identical(sort(unique(mg@id_map$cells$object)), c("x", "y"))
+    expect_identical(names(mg@id_map$cells$cell$local), c("x", "y"))
+    expect_true(all(grepl("^[xy]::", mg@id_map$cells$cell$global)))
     # mapping keys followed the rename — resolution still works
     expect_identical(names(gmultiMapping(mg, "values")$raw), c("x", "y"))
     e <- getExpression(mg)
