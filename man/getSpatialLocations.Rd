@@ -29,7 +29,8 @@ getSpatialLocations(gobject, spat_unit = NULL, name = NULL, ...)
   ...,
   samples = NULL,
   space = NULL,
-  view = NULL
+  view = NULL,
+  per_sample = FALSE
 )
 }
 \arguments{
@@ -64,7 +65,11 @@ when supplied, returned spatial locations are narrowed via
 \item{space}{(giottoMulti) name of a coordinate frame registered on the
 \strong{multi}. Each child is handed the frame narrowed to itself}
 
-\item{samples}{(giottoMulti) children to read from. \code{NULL} = all children}
+\item{samples}{(giottoMulti) the sample to read, or, with a
+\code{combinedSpace} or \code{per_sample = TRUE}, which samples}
+
+\item{per_sample}{(giottoMulti) \code{TRUE} returns a named list with one entry
+per sample, each in its own frame (or the \code{combinedSpace}'s)}
 }
 \value{
 data.table with coordinates or spatLocsObj depending on \code{output}
@@ -74,12 +79,16 @@ Function to get a spatial location data.table
 }
 \details{
 On a \code{giottoMulti}, cell IDs are always \code{sample::cell_ID}, the vocabulary
-of joint cell metadata and expression. The shape follows the space. In a
-sample's native frame, or a \code{perSampleSpace}, each sample has its own
-frame, so the result is a named list with one entry per sample. A
-\code{combinedSpace} puts its members in one shared frame, so the result is a
-single object across them; \verb{samples =} then narrows the members, and
-naming a non-member is an error.
+of joint cell metadata and expression. A read returns one object in one
+frame. Each sample has its own frame, in its native coordinates or a
+\code{perSampleSpace}, so name one sample with \verb{samples =} (or
+\code{name = "<sample>::<name>"}); asking for several is an error. A
+\code{combinedSpace} puts its members in one shared frame, so with one the
+result is a single object across them; \verb{samples =} then narrows the
+members, and naming a non-member is an error. Samples that do not hold the
+locations, or that a subset or view emptied, are left out when no sample
+is named. \code{per_sample = TRUE} returns every sample's locations as a named
+list instead.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("vizgen")

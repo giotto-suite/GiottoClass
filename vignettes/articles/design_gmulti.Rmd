@@ -307,7 +307,7 @@ getSpatialLocations(mg, samples = "B191")
 
 `samples =` is the only selector on a getter, and it **narrows the multi's own
 output** (adr/0008): the joint matrix's columns, the joint PCA's rows, the
-subgraph of a joint network, or the per-sample list of spatial content. It never
+subgraph of a joint network, or one sample's spatial content. It never
 returns a child's own content. A child's PCA is fitted to that sample alone and a
 child's network has only within-sample edges, so neither is a narrowing of the
 multi's, and neither is reachable through the multi.
@@ -358,17 +358,24 @@ top. Children stay untouched. `.gm_narrow_child_outputs()` applies the
 allow-list to the assembled per-child list, translating globals back to local IDs
 by prefix, and returns the list untouched when no narrowing is active.
 
-**Spatial locations: IDs always global, shape follows the space.** These are two
-separate questions. IDs read through the multi tier are always `sample::id` —
-the vocabulary of joint `@cell_metadata`, `@expression` and `spatValues`.
-Whether samples come back as one object is decided by the space, because only
-a `combinedSpace` promises their coordinates are comparable: in native frames or
-a `perSampleSpace` the result is one entry per sample, and a `combinedSpace`
-folds its members into one `spatLocsObj`, which is the table
-`.gm_fused_spatlocs()` hands cross-sample networks. `samples =` narrows a
-combined read to members and rejects non-members, the rule GiottoVisuals uses
-for panels. The other spatial getters are not yet part of this: polygons,
-points and images still return one entry per sample in local IDs.
+**Spatial content: IDs always global, one frame per read (adr/0014).** These
+are two separate questions. IDs read through the multi tier are always
+`sample::id` — the vocabulary of joint `@cell_metadata`, `@expression` and
+`spatValues`. Every read returns one object, and for content with coordinates
+(locations, polygons, points, images) that object is in one frame. Only a
+`combinedSpace` promises samples' coordinates are comparable, so in native
+frames or a `perSampleSpace` a read names one sample, and asking for several is
+an error rather than a list unless `per_sample = TRUE` asks for one. Which
+samples a read visits comes from the multi's per-sample manifest records
+(`.gm_holding_samples()`), so a sample the mapping skips, or that carries the
+spatial unit but holds no such content, is not visited, and the flat read and
+the per-sample list share that one step. A `combinedSpace` folds its members' locations, polygons
+or points into one object (the locations fold is the table
+`.gm_fused_spatlocs()` hands cross-sample networks); images do not fold and stay
+one sample per read. `samples =` narrows a combined read to members and rejects
+non-members. Putting several frames side by side takes `per_sample = TRUE`.
+`spatValues()` is the one read that puts every sample's locations in one table:
+each row is one cell's own coordinates, and nothing is computed across rows.
 
 **The feature axis does not yet compose with points.**
 `.gm_narrow_child_outputs()` is wired into `getSpatialLocations`,
@@ -492,8 +499,11 @@ as a name prefix (adr/0006), the name already says which frame and no second
 keying level is needed.
 
 `getSpatialNetwork(mg)` resolves **parent-first**: the joint slot when it holds
-what was asked for, the per-child fan-out otherwise. Every spatial getter now
-does this. `setSpatialNetwork(mg, x)` writes to the joint slot and has no way to
+what was asked for, the per-child fan-out otherwise. A network holds no
+coordinates (adr/0004), so the fan-out is not held to one frame: several
+samples' networks merge into one, a disjoint union whose edges never cross
+samples; one sample's is `samples =` away, and each sample's own is
+`per_sample = TRUE` (adr/0014). `setSpatialNetwork(mg, x)` writes to the joint slot and has no way to
 reach a child.
 
 Building dispatches at `.create_spatial_network_from_param()`, where the param is

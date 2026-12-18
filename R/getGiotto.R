@@ -62,7 +62,9 @@ NULL
 #' spatial locations, so `getGiotto(g, name = "raw")` asks for `slot =`.
 #'
 #' On a `giottoMulti`, one item across its samples is one match, read as the
-#' multi's getter returns it.
+#' multi's getter returns it. Locations, polygons, points and images are read
+#' one sample at a time, so name the sample with `samples =` or the
+#' `"sample::name"` shorthand.
 #' @param gobject `giotto` or `giottoMulti` object
 #' @param slot character. The slot, such as `"expression"`. `NULL` searches
 #'   every slot

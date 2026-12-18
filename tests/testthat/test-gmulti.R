@@ -418,8 +418,9 @@ test_that("subset names the samples it empties, and keeps them", {
     expect_message(mg2 <- subset(mg, grp == 1), "sample\\(s\\) b")
     expect_identical(names(mg2), c("a", "b"))
     expect_output(show(mg2), "b: 0 / 3 cells")
-    # a cell-keyed read skips the emptied child
-    expect_identical(names(getSpatialLocations(mg2)), "a")
+    # a sample's locations are still read by name; the emptied one has none
+    expect_length(getSpatialLocations(mg2, samples = "a")[]$cell_ID, 2L)
+    expect_error(getSpatialLocations(mg2, samples = "b"), "no spatial locations in scope")
 })
 
 test_that("`[[` returns the child as stored; the multi's reads carry the subset", {
@@ -1036,7 +1037,8 @@ test_that("sample::name is samples = on every multi getter with a name", {
         igraph::as_data_frame(getSpatialNetwork(mg, name = "b::atlas")@network),
         igraph::as_data_frame(getSpatialNetwork(mg, name = "atlas",
             samples = "b")@network))
-    expect_identical(names(getSpatialLocations(mg, name = "a::raw")), "a")
+    expect_true(all(startsWith(
+        getSpatialLocations(mg, name = "a::raw")[]$cell_ID, "a::")))
     expect_identical(getExpression(mg, name = "b::raw")[],
         getExpression(mg, name = "raw", samples = "b")[])
 })
@@ -1080,41 +1082,77 @@ test_that("`::` is reserved in names on a multi", {
 
 # spatial-domain per-child dispatch ####
 
-test_that("getSpatialLocations on giottoMulti: per-sample list, global IDs", {
+test_that("getSpatialLocations on giottoMulti: one sample's frame, global IDs", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
-    out <- getSpatialLocations(mg)
-    # native frames are per sample, so the shape is one entry per sample
-    expect_type(out, "list")
-    expect_identical(names(out), c("a", "b"))
-    expect_s4_class(out$a, "spatLocsObj")
-    expect_identical(nrow(out$a[]), 5L)
-    # but IDs are always the joint vocabulary from the multi tier
-    expect_true(all(startsWith(out$a[]$cell_ID, "a::")))
-    expect_setequal(c(out$a[]$cell_ID, out$b[]$cell_ID), spatIDs(mg))
-    dt <- getSpatialLocations(mg, output = "data.table")
-    expect_s3_class(dt$b, "data.table")
+    # native frames are per sample, so a read names one (adr/0014)
+    expect_error(getSpatialLocations(mg), "one sample at a time.*Samples: a, b")
+    expect_error(getSpatialLocations(mg, samples = c("a", "b")),
+        "combinedSpace")
+    out <- getSpatialLocations(mg, samples = "a")
+    expect_s4_class(out, "spatLocsObj")
+    expect_identical(nrow(out[]), 5L)
+    # IDs are always the joint vocabulary from the multi tier
+    expect_true(all(startsWith(out[]$cell_ID, "a::")))
+    expect_identical(getSpatialLocations(mg, name = "b::raw")[]$cell_ID,
+        paste0("b::c", 1:3))
+    dt <- getSpatialLocations(mg, samples = "b", output = "data.table")
+    expect_s3_class(dt, "data.table")
+    # a multi of one sample needs no `samples =`
+    one <- createGiottoMulti(list(a = .mk_minimal(5, 4)))
+    expect_s4_class(getSpatialLocations(one), "spatLocsObj")
     # a sample's own object, with local IDs, is still one `[[` away
     expect_false(any(grepl("::", getSpatialLocations(mg[["a"]])[]$cell_ID)))
+})
+
+test_that("per_sample = TRUE returns each sample's content as a named list", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    out <- getSpatialLocations(mg, per_sample = TRUE)
+    expect_named(out, c("a", "b"))
+    expect_s4_class(out$b, "spatLocsObj")
+    expect_true(all(startsWith(out$b[]$cell_ID, "b::")))
+    # the shape follows the argument, not how many samples match
+    expect_named(getSpatialLocations(mg, samples = "b", per_sample = TRUE),
+        "b")
+    dt <- getSpatialLocations(mg, per_sample = TRUE, output = "data.table")
+    expect_s3_class(dt$a, "data.table")
+    # a sample the subset emptied is left out, so one sample remains
+    mg2 <- suppressMessages(subset(mg, cells = c("a::c1", "a::c2")))
+    expect_named(getSpatialLocations(mg2, per_sample = TRUE), "a")
+    expect_identical(nrow(getSpatialLocations(mg2)[]), 2L)
+})
+
+test_that("a sample holding no locations is skipped rather than read", {
+    h <- .mk_minimal(3, 4)
+    h@spatial_locs <- NULL
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = h))
+    # b carries the spatial unit, so the mapping alone would read it; the
+    # manifest's records say it holds no locations
+    expect_identical(gmultiMapping(mg, "spat_unit")$cell,
+        c(a = "cell", b = "cell"))
+    expect_identical(nrow(getSpatialLocations(mg)[]), 5L)
+    expect_named(getSpatialLocations(mg, per_sample = TRUE), "a")
+    expect_error(getSpatialLocations(mg, samples = "b"),
+        "'b' hold no spatial locations")
 })
 
 test_that("getSpatialLocations honors samples= / object= (and their conflict)", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     out <- getSpatialLocations(mg, samples = "b")
-    expect_identical(names(out), "b")
-    expect_true(all(startsWith(out$b[]$cell_ID, "b::")))
+    expect_true(all(startsWith(out[]$cell_ID, "b::")))
     # `object =` was an alias for `samples =` on the per-child getters and
     # is gone. The setters keep theirs -- there it is a write target, and
     # never had a `samples` spelling to be an alias of.
-    expect_error(getSpatialLocations(mg, object = "b"), "unused argument")
+    expect_error(getSpatialLocations(mg, samples = "b", object = "b"),
+        "unused argument")
 })
 
 test_that("sample-scoped getSpatialLocations composes with view narrowing", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     mg2 <- subset(mg, cells = c("a::c1", "a::c3", "b::c1"))
 
-    sl_a <- getSpatialLocations(mg2, samples = "a")$a
+    sl_a <- getSpatialLocations(mg2, samples = "a")
     expect_identical(sort(sl_a[]$cell_ID), c("a::c1", "a::c3"))
-    sl_b <- getSpatialLocations(mg2, samples = "b")$b
+    sl_b <- getSpatialLocations(mg2, samples = "b")
     expect_identical(sort(sl_b[]$cell_ID), "b::c1")
 
     # children themselves untouched
@@ -1162,14 +1200,14 @@ test_that("per-sample spatial setters refuse a write with no sample", {
 
 test_that("locations read through the multi are written back with sample =", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
-    sl <- getSpatialLocations(mg, samples = "b")$b
+    sl <- getSpatialLocations(mg, samples = "b")
     expect_true(all(startsWith(sl[]$cell_ID, "b::")))
     sl <- spatShift(sl, dx = 100)
     mg <- setSpatialLocations(mg, sl, sample = "b")
     # the child holds its own IDs; the multi reads the shifted coordinates
     expect_identical(mg@objects$b@spatial_locs$cell$raw[]$cell_ID,
         paste0("c", 1:3))
-    expect_identical(getSpatialLocations(mg, samples = "b")$b[]$sdimx,
+    expect_identical(getSpatialLocations(mg, samples = "b")[]$sdimx,
         sl[]$sdimx)
     # the write is in the multi's history, with its sample
     step <- attr(utils::tail(mg@parameters, 1L)[[1L]], "step")
@@ -1181,14 +1219,14 @@ test_that("local IDs are accepted, and another sample's prefix is refused", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     local_sl <- getSpatialLocations(mg@objects$b)
     expect_no_error(setSpatialLocations(mg, local_sl, sample = "b"))
-    sl_a <- getSpatialLocations(mg, samples = "a")$a
+    sl_a <- getSpatialLocations(mg, samples = "a")
     expect_error(setSpatialLocations(mg, sl_a, sample = "b"),
         "another sample's prefix \\('a::'\\)")
 })
 
 test_that("a write may add content but not change a spatial unit's cells", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
-    sl <- getSpatialLocations(mg, samples = "b")$b
+    sl <- getSpatialLocations(mg, samples = "b")
     fewer <- sl
     fewer[] <- sl[][1:2]
     expect_error(setSpatialLocations(mg, fewer, sample = "b"),
@@ -1221,9 +1259,10 @@ test_that("a new spatial unit enters the mapping and is not narrowed", {
     expect_identical(mg@cell_ID$cell, c("a::c1", "b::c2"))
     expect_null(mg@cell_ID$nucleus)
     # reads go through the mapping: only the sample carrying it is read
-    expect_identical(names(getPolygonInfo(mg, name = "nucleus")), "a")
+    expect_s4_class(getPolygonInfo(mg, name = "nucleus",
+        return_giottoPolygon = TRUE), "giottoPolygon")
     expect_error(getPolygonInfo(mg, name = "nucleus", samples = "b"),
-        "do not carry spat_unit 'nucleus'")
+        "'b' hold no polygons \\(name 'nucleus'\\). Held by: a")
     # the registry was rebuilt rather than left stale
     expect_identical(nrow(mg@id_map$cells), 8L)
     # a second sample's write widens the unmaterialized handle
@@ -1254,14 +1293,14 @@ test_that("replaced coordinates warn when the sample has spatial networks", {
             from = ids[1:2], to = ids[2:3], distance = 1, weight = 1),
             directed = FALSE), name = "net")
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = g))
-    sl <- getSpatialLocations(mg, samples = "b")$b
+    sl <- getSpatialLocations(mg, samples = "b")
     expect_warning(setSpatialLocations(mg, sl, sample = "b"),
         "may need to be")
     # a new name replaces nothing, so nothing goes stale
     expect_no_warning(setSpatialLocations(mg, sl, name = "aligned",
         sample = "b"))
     # sample a has no networks of its own
-    sl_a <- getSpatialLocations(mg, samples = "a")$a
+    sl_a <- getSpatialLocations(mg, samples = "a")
     expect_no_warning(setSpatialLocations(mg, sl_a, sample = "a"))
 })
 
@@ -1276,10 +1315,19 @@ test_that("points of a new feature type enter the mapping with a join", {
     expect_identical(gmultiMapping(mg, "join")[["protein"]], "inner")
 })
 
-test_that("joint setters still refuse a sample target", {
+test_that("joint setters refuse a sample target as an unused argument", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     expect_error(setSpatialNetwork(mg, x = 1, sample = "b"),
-        "multi level only.*sample =")
+        "\\[setSpatialNetwork\\] unused argument: `sample`")
+    ex <- getExpression(mg)
+    expect_error(setExpression(mg, ex, name = "x", samples = "a"),
+        "\\[setExpression\\] unused argument: `samples`")
+    expect_error(setCellMetadata(mg, x = 1, object = "a"),
+        "unused argument: `object`")
+    # a spatial write names its sample with `sample =`
+    sl <- getSpatialLocations(mg, samples = "b")
+    expect_error(setSpatialLocations(mg, sl, samples = "b"),
+        "goes to one sample.*`sample =`, not `samples =`")
 })
 
 test_that("setSpatialNetwork writes, and only at the multi level", {
@@ -1287,7 +1335,7 @@ test_that("setSpatialNetwork writes, and only at the multi level", {
     # a cross-sample edge has no per-sample representation, which is why
     # this one has a slot at all
     expect_error(setSpatialNetwork(mg, x = 1, object = "b"),
-        "at the multi level only")
+        "unused argument: `object`")
 })
 
 test_that("getFeatureInfo narrows by the feature axis (A6 gap closed)", {
@@ -1304,7 +1352,7 @@ test_that("getFeatureInfo narrows by the feature axis (A6 gap closed)", {
     mg2 <- subset(mg, features = c("f1", "f3"))
     out <- getFeatureInfo(mg2)
     expect_identical(
-        sort(terra::values(out$a)$feat_ID), c("f1", "f3"))
+        sort(terra::values(out)$feat_ID), c("f1", "f3"))
 })
 
 # metadata setters — keyed input only (stage 8) ####

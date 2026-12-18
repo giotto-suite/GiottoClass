@@ -941,7 +941,8 @@ test_that("spatValues space = on a giottoMulti applies each sample's frame", {
     mg <- .fixture_gmulti()
     mg <- spin(mg, 30, space = "atlas", samples = "a")
     mg <- spin(mg, 45, space = "atlas", samples = "b")
-    sl <- .gm_fold_spatlocs(getSpatialLocations(mg, space = "atlas"))[]
+    sl <- rbind(getSpatialLocations(mg, space = "atlas", samples = "a"),
+        getSpatialLocations(mg, space = "atlas", samples = "b"))[]
     sv <- spatValues(mg, feats = c("sdimx", "sdimy"), space = "atlas")
     expect_equal(sv$sdimx[match(sl$cell_ID, sv$cell_ID)], sl$sdimx)
 })
@@ -1240,7 +1241,8 @@ test_that("spatial getters honour a view's sample step", {
     mg <- subset(mg, samples = "a", view = "only_a")
     expect_identical(.samples_of(getSpatialLocations(mg, view = "only_a")),
         "a")
-    expect_named(getPolygonInfo(mg, view = "only_a"), "a")
+    expect_true(all(startsWith(
+        terra::values(getPolygonInfo(mg, view = "only_a"))$poly_ID, "a::")))
 })
 
 test_that("a sample step and a filter record in one call, samples first", {
@@ -1251,7 +1253,7 @@ test_that("a sample step and a filter record in one call, samples first", {
         c("samples", "filter"))
     sl <- getSpatialLocations(mg, view = "b1")
     expect_identical(.samples_of(sl), "b")
-    expect_lt(nrow(sl$b[]), length(spatIDs(mg, object = "b")))
+    expect_lt(nrow(sl[]), length(spatIDs(mg, object = "b")))
 })
 
 test_that("getter samples = must sit inside the view's sample step", {
@@ -1268,8 +1270,10 @@ test_that("sample steps intersect, expand groups, and reject unknowns", {
     mg <- .fixture_gmulti()
     gmultiGroup(mg, "both") <- c("a", "b")
     mg <- subset(mg, samples = "both", view = "v")
-    expect_identical(.samples_of(getSpatialLocations(mg, view = "v")),
-        c("a", "b"))
+    # a view keeping both samples still leaves one to name (adr/0014)
+    expect_error(getSpatialLocations(mg, view = "v"), "Samples: a, b")
+    expect_identical(
+        .samples_of(getSpatialLocations(mg, view = "v", samples = "a")), "a")
     mg <- subset(mg, samples = "b", view = "v")
     expect_identical(.samples_of(getSpatialLocations(mg, view = "v")), "b")
     mg <- subset(mg, samples = "nope", view = "bad")
@@ -1279,8 +1283,9 @@ test_that("sample steps intersect, expand groups, and reject unknowns", {
 test_that("tabular getters on a multi honour a view's filter", {
     mg <- .fixture_gmulti()
     mg <- subset(mg, leiden_clus == "1", view = "c1")
-    keep <- sum(vapply(getSpatialLocations(mg, view = "c1"),
-        function(sl) nrow(sl[]), integer(1L)))
+    keep <- sum(vapply(c("a", "b"), function(s) {
+        nrow(getSpatialLocations(mg, view = "c1", samples = s)[])
+    }, integer(1L)))
     cm <- getCellMetadata(mg, output = "data.table", view = "c1")
     expect_equal(nrow(cm), sum(keep))
     expect_true(all(cm$leiden_clus == "1"))
@@ -2197,11 +2202,10 @@ test_that("space= on a gmulti getter resolves against the multi, not children", 
     # the space is registered on the parent; children's @spaces are empty.
     # Forwarding the NAME made each child resolve it against its own slot
     # and fail with "'atlas' is not a registered space".
-    native <- getSpatialLocations(mg)
-    out <- getSpatialLocations(mg, space = "atlas")
-    expect_identical(out$b[]$sdimx, native$b[]$sdimx + 100)
+    read <- function(s, ...) getSpatialLocations(mg, samples = s, ...)[]
+    expect_identical(read("b", space = "atlas")$sdimx, read("b")$sdimx + 100)
     # the step was scoped to `b`, so `a` is untouched
-    expect_identical(out$a[]$sdimx, native$a[]$sdimx)
+    expect_identical(read("a", space = "atlas")$sdimx, read("a")$sdimx)
 })
 
 test_that("a combinedSpace folds its members into one object", {
@@ -2211,7 +2215,7 @@ test_that("a combinedSpace folds its members into one object", {
     out <- getSpatialLocations(mg, space = "shared")
     expect_s4_class(out, "spatLocsObj")
     expect_setequal(out[]$cell_ID, spatIDs(mg))
-    native_b <- getSpatialLocations(mg, samples = "b")$b[]
+    native_b <- getSpatialLocations(mg, samples = "b")[]
     in_b <- match(native_b$cell_ID, out[]$cell_ID)
     expect_equal(out[]$sdimx[in_b], native_b$sdimx + 100)
     expect_s3_class(getSpatialLocations(mg, space = "shared",
@@ -2220,6 +2224,36 @@ test_that("a combinedSpace folds its members into one object", {
     expect_identical(
         .samples_of(getSpatialLocations(mg, space = "shared", samples = "a")),
         "a")
+})
+
+test_that("polygons fold in a combinedSpace; images are read one at a time", {
+    mg <- .fixture_gmulti()
+    giottoSpace(mg, "shared") <- combinedSpace(c("a", "b"))
+    mg <- spatShift(mg, dx = 100, space = "shared", samples = "b")
+    gp <- getPolygonInfo(mg, space = "shared", return_giottoPolygon = TRUE)
+    expect_s4_class(gp, "giottoPolygon")
+    expect_setequal(unique(sub("::.*", "", spatIDs(gp))), c("a", "b"))
+    expect_identical(length(spatIDs(gp)), sum(vapply(c("a", "b"),
+        function(s) length(spatIDs(getPolygonInfo(mg, samples = s,
+            return_giottoPolygon = TRUE))), integer(1L))))
+    # rasters do not fold, so a shared frame still reads one sample
+    expect_error(getGiottoImage(mg), "one sample at a time.*Samples")
+    expect_error(getGiottoImage(mg, space = "shared"), "one sample at a time")
+    expect_s4_class(getGiottoImage(mg, samples = "b", space = "shared"),
+        "giottoLargeImage")
+    imgs <- getGiottoImage(mg, space = "shared", per_sample = TRUE)
+    expect_named(imgs, c("a", "b"))
+    # per_sample keeps a combinedSpace's members apart
+    expect_named(getPolygonInfo(mg, space = "shared", per_sample = TRUE),
+        c("a", "b"))
+})
+
+test_that("spatValues reads every sample's locations into one table", {
+    mg <- .fixture_gmulti()
+    sv <- spatValues(mg, feats = c("sdimx", "sdimy"))
+    expect_setequal(sv$cell_ID, spatIDs(mg))
+    expect_identical(sv[startsWith(cell_ID, "b::")]$sdimx,
+        getSpatialLocations(mg, samples = "b")[]$sdimx)
 })
 
 test_that("a combinedSpace reads only its members and rejects others", {
@@ -2274,25 +2308,32 @@ test_that("gmulti getters honour a view, narrowing children by that set", {
 
     # forwarding the NAME made each child resolve it against its own empty
     # @view and fail with "no view named 'v'"
-    out <- getSpatialLocations(mg, view = "v")
+    out <- lapply(c(a = "a", b = "b"), function(s) {
+        getSpatialLocations(mg, view = "v", samples = s)
+    })
     # the parent speaks globals, and so does what it returns
     expect_setequal(unlist(lapply(out, function(x) x[]$cell_ID)), keep)
     # and it narrows: unfiltered is strictly larger
-    expect_gt(nrow(getSpatialLocations(mg)$a[]), nrow(out$a[]))
+    expect_gt(nrow(getSpatialLocations(mg, samples = "a")[]), nrow(out$a[]))
 
     # cell-keyed polygons take the same set
-    polys <- getPolygonInfo(mg, view = "v")
+    polys <- lapply(c("a", "b"), function(s) {
+        getPolygonInfo(mg, view = "v", samples = s)
+    })
     expect_identical(sum(vapply(polys, nrow, numeric(1L))),
         as.numeric(length(keep)))
 })
 
 test_that("multi polygons come back namespaced in every output form", {
     mg <- .fixture_gmulti()
-    sv <- getPolygonInfo(mg)
-    expect_true(all(startsWith(terra::values(sv$a)$poly_ID, "a::")))
-    expect_true(all(startsWith(terra::values(sv$b)$poly_ID, "b::")))
-    gps <- getPolygonInfo(mg, return_giottoPolygon = TRUE)
-    expect_true(all(startsWith(spatIDs(gps$b), "b::")))
+    for (s in c("a", "b")) {
+        sv <- getPolygonInfo(mg, samples = s)
+        expect_true(all(startsWith(terra::values(sv)$poly_ID,
+            paste0(s, "::"))))
+    }
+    gps <- getPolygonInfo(mg, samples = "b", return_giottoPolygon = TRUE)
+    expect_true(all(startsWith(spatIDs(gps), "b::")))
+    expect_error(getPolygonInfo(mg), "one sample at a time")
     # the children keep their own IDs
     expect_false(any(grepl("::", spatIDs(mg@objects$a[["spatial_info"]][[1]]))))
 })

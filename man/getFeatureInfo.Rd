@@ -24,7 +24,8 @@ getFeatureInfo(gobject, feat_type = NULL, ...)
   ...,
   samples = NULL,
   space = NULL,
-  view = NULL
+  view = NULL,
+  per_sample = FALSE
 )
 }
 \arguments{
@@ -50,13 +51,22 @@ not cell-keyed so subset predicates do not cascade here.}
 \item{space}{(giottoMulti) name of a coordinate frame registered on the
 \strong{multi}}
 
-\item{samples}{(giottoMulti) children to read from. \code{NULL} = all children}
+\item{samples}{(giottoMulti) the sample to read, or, with a
+\code{combinedSpace} or \code{per_sample = TRUE}, which samples}
+
+\item{per_sample}{(giottoMulti) \code{TRUE} returns a named list with one entry
+per sample}
 }
 \value{
 giotto points spatVector
 }
 \description{
 Get giotto points spatVector
+}
+\details{
+On a \code{giottoMulti} a read returns one sample's points, or with a
+\code{combinedSpace} its members' points in one object, as
+\code{\link[=getSpatialLocations]{getSpatialLocations()}} does.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("vizgen")

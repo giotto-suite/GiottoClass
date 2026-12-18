@@ -23,9 +23,11 @@ getSpatialNetwork(gobject, spat_unit = NULL, name = NULL, ...)
   gobject,
   spat_unit = NULL,
   name = NULL,
+  output = c("spatialNetworkObj", "igraph", "networkDT", "unfiltered", "outputObj"),
   ...,
   samples = NULL,
-  view = NULL
+  view = NULL,
+  per_sample = FALSE
 )
 }
 \arguments{
@@ -56,12 +58,27 @@ there is a length of 1.}
 \item{samples}{(giottoMulti) samples to narrow the result to. A network
 stored on the multi, which is read only by \code{name}, is narrowed to their
 cells; otherwise only their own networks are read. \code{NULL} = all samples}
+
+\item{per_sample}{(giottoMulti) \code{TRUE} returns each sample's own network
+as a named list instead of merging them}
 }
 \value{
 spatialNetworkObj of data.table
 }
 \description{
 Function to get a spatial network
+}
+\details{
+On a \code{giottoMulti} the result is one network. A network stored on the
+multi (built in a \code{combinedSpace}) is returned narrowed to \code{samples}.
+Otherwise each sample that holds the network is read and, for several
+samples, they are merged into one network whose cell IDs are
+\code{sample::cell_ID}. A network holds no coordinates, so merging puts no
+frames together, and its edges never cross samples. A merged network keeps
+the first sample's \code{parameters}; \code{output = "outputObj"} needs a single
+sample or \code{per_sample = TRUE}. Networks of several samples are merged in
+memory, so disk-backed networks are read one sample at a time or with
+\code{per_sample = TRUE}.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

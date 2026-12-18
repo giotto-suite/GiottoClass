@@ -388,11 +388,10 @@ test_that("createSpatialNetwork(mg) builds in every child", {
 
 test_that("per-sample networks read through the multi carry global IDs", {
     mg <- createSpatialNetwork(.netfix_multi(), method = "kNN", k = 5)
-    out <- getSpatialNetwork(mg, name = "kNN_network")
-    expect_named(out, c("a", "b"))
-    for (s in names(out)) {
-        expect_true(all(startsWith(spatIDs(out[[s]]), paste0(s, "::"))),
-            info = s)
+    for (s in c("a", "b")) {
+        one <- getSpatialNetwork(mg, name = "kNN_network", samples = s)
+        expect_s4_class(one, "spatialNetworkObj")
+        expect_true(all(startsWith(spatIDs(one), paste0(s, "::"))), info = s)
     }
     # the children keep their own IDs
     expect_false(any(grepl("::", spatIDs(getSpatialNetwork(
@@ -531,8 +530,8 @@ test_that("with no name, a read is each sample's own network, not the joint", {
     mg <- .netfix_joint(.netfix_multi())
     mg <- createSpatialNetwork(mg, method = "kNN", k = 3, name = "own")
     out <- getSpatialNetwork(mg)
-    expect_identical(names(out), c("a", "b"))
-    expect_identical(objName(out$a), "own")
+    expect_identical(objName(out), "own")
+    expect_setequal(unique(sub("::.*", "", spatIDs(out))), c("a", "b"))
     # by name, the joint one is found, and samples = narrows it
     sn <- getSpatialNetwork(mg, name = "atlas_kNN_network", samples = "b")
     expect_s4_class(sn, "spatialNetworkObj")
@@ -547,5 +546,34 @@ test_that("a per-sample network is built under each sample's own spat_unit", {
     # written where the mapping reads it back from
     expect_identical(names(mg@objects$a@spatial_network), "cell")
     out <- getSpatialNetwork(mg, spat_unit = "unit", name = "own")
-    expect_identical(names(out), c("a", "b"))
+    expect_setequal(unique(sub("::.*", "", spatIDs(out))), c("a", "b"))
+})
+
+test_that("per-sample networks of several samples merge into one", {
+    mg <- createSpatialNetwork(.netfix_multi(), method = "kNN", k = 5)
+    a <- getSpatialNetwork(mg, name = "kNN_network", samples = "a",
+        output = "networkDT")
+    b <- getSpatialNetwork(mg, name = "kNN_network", samples = "b",
+        output = "networkDT")
+    both <- getSpatialNetwork(mg, name = "kNN_network", output = "networkDT")
+    expect_s3_class(both, "data.table")
+    # a disjoint union: every sample's edges, and none between samples
+    expect_identical(nrow(both), nrow(a) + nrow(b))
+    expect_identical(both, rbind(a, b))
+    expect_identical(sub("::.*", "", both$from), sub("::.*", "", both$to))
+    expect_s3_class(getSpatialNetwork(mg, name = "kNN_network",
+        output = "igraph"), "igraph")
+    expect_error(getSpatialNetwork(mg, name = "kNN_network",
+        output = "outputObj"), "per sample")
+    # or each sample's own, as a list
+    per <- getSpatialNetwork(mg, name = "kNN_network", per_sample = TRUE,
+        output = "networkDT")
+    expect_named(per, c("a", "b"))
+    expect_identical(per$b, b)
+    # the joint network converts the same way, and has no per-sample form
+    mg <- .netfix_joint(mg)
+    expect_s3_class(getSpatialNetwork(mg, name = "atlas_kNN_network",
+        output = "networkDT"), "data.table")
+    expect_error(getSpatialNetwork(mg, name = "atlas_kNN_network",
+        per_sample = TRUE), "no per-sample form")
 })

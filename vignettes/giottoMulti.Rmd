@@ -96,26 +96,39 @@ dim(getExpression(mg, output = "matrix", name = "tissue_a::raw"))  # the same
 
 **Spatial data** — locations, polygons, points, images, spatial networks —
 belongs to one sample each. Each sample sits in its own coordinate frame, so
-spatial locations come back as a named list with one entry per sample. The IDs
-are the same `sample::cell_ID` IDs as the joint tables, so they line up with
-cell metadata directly:
+locations, polygons, points and images are read one sample at a time: name it
+with `samples =`, or with the `sample::name` shorthand. The IDs are the same
+`sample::cell_ID` IDs as the joint tables, so they line up with cell metadata
+directly:
 
 ```{r}
-locs <- getSpatialLocations(mg)
-names(locs)
-locs$tissue_a
+getSpatialLocations(mg, samples = "tissue_a")
 
-nrow(getSpatialLocations(mg, samples = "tissue_a")$tissue_a[])
+nrow(getSpatialLocations(mg, name = "tissue_b::raw")[])
 ```
 
-Samples come back as one object only
-when they share a frame — see [Spaces](#spaces-laying-samples-out) below.
+Asking for several samples at once is an error, because their coordinates
+would sit side by side with nothing saying they are not comparable. Samples
+come back as one object only when they share a frame — see
+[Spaces](#spaces-laying-samples-out) below. To work with each sample in its
+own frame, ask for a list with `per_sample = TRUE`; samples that hold no
+locations are left out of it:
 
-A small helper draws the spatial locations it is given, one panel per sample,
+```{r}
+names(getSpatialLocations(mg, per_sample = TRUE))
+```
+
+A spatial network holds no coordinates, only which cells neighbour which, so
+several samples' networks are read as one network. Its edges never cross
+samples; `samples =` still reads a single sample's, and `per_sample = TRUE`
+each sample's own.
+
+A small helper draws each sample's spatial locations in a panel of its own,
 optionally highlighting some cells. It is reused below:
 
 ```{r}
-plot_samples <- function(locs, highlight = NULL) {
+plot_samples <- function(mg, highlight = NULL, ...) {
+    locs <- getSpatialLocations(mg, per_sample = TRUE, ...)
     op <- par(mfrow = c(1, length(locs)), mar = c(2, 2, 2, 1))
     on.exit(par(op))
     for (nm in names(locs)) {
@@ -127,7 +140,7 @@ plot_samples <- function(locs, highlight = NULL) {
     }
 }
 
-plot_samples(getSpatialLocations(mg))
+plot_samples(mg)
 ```
 
 ## Naming a set of samples: groups
@@ -189,11 +202,11 @@ with `sample =` naming it. IDs read through the multi can be written back as
 they are:
 
 ```{r, warning = FALSE}
-locs_b <- getSpatialLocations(mg, samples = "tissue_b")$tissue_b
+locs_b <- getSpatialLocations(mg, samples = "tissue_b")
 locs_b <- spatShift(locs_b, dx = 500)
 mg <- setSpatialLocations(mg, locs_b, sample = "tissue_b")
 
-range(getSpatialLocations(mg, samples = "tissue_b")$tissue_b[]$sdimx)
+range(getSpatialLocations(mg, samples = "tissue_b")[]$sdimx)
 ```
 
 A write may add to a sample, such as another set of locations, polygons, points
@@ -234,22 +247,23 @@ nrow(getCellMetadata(mg, output = "data.table"))
 nrow(getCellMetadata(mg, output = "data.table", view = "cluster1"))
 ```
 
-The same view narrows spatial reads, per sample:
+The same view narrows spatial reads:
 
 ```{r}
-c1 <- getSpatialLocations(mg, view = "cluster1")
-plot_samples(getSpatialLocations(mg),
-    highlight = unlist(lapply(c1, function(x) x[]$cell_ID)))
+c1 <- getCellMetadata(mg, output = "data.table", view = "cluster1")$cell_ID
+nrow(getSpatialLocations(mg, samples = "tissue_a", view = "cluster1")[])
+plot_samples(mg, highlight = c1)
 ```
 
 A view can also select samples. With `samples =` and `view =`, `subset()`
 records a sample step, and reads through the view skip the other samples
-entirely. One call can record both a sample step and a filter:
+entirely; a view that keeps one sample needs no `samples =` on a spatial read.
+One call can record both a sample step and a filter:
 
 ```{r}
 mg <- subset(mg, leiden_clus == 1, samples = "tissue_b", view = "b_cluster1")
 
-names(getSpatialLocations(mg, view = "b_cluster1"))
+getSpatialLocations(mg, view = "b_cluster1")
 table(getCellMetadata(mg, output = "data.table", view = "b_cluster1")$list_ID)
 ```
 
@@ -264,18 +278,19 @@ sample's data. On a multi, `samples =` says which samples a transform moves.
 
 A space built by recording gives each sample its own copy of the frame, so the
 samples stay independent — a job over it is one job per sample — and reads
-through it still come back one entry per sample:
+through it are still one sample at a time:
 
 ```{r}
 mg <- spatShift(mg, dx = 4000, space = "moved", samples = "tissue_b")
 
-sapply(getSpatialLocations(mg, space = "moved"), function(x) range(x[]$sdimx))
-sapply(getSpatialLocations(mg), function(x) range(x[]$sdimx))   # native
+range(getSpatialLocations(mg, samples = "tissue_b", space = "moved")[]$sdimx)
+range(getSpatialLocations(mg, samples = "tissue_b")[]$sdimx)   # native
 ```
 
 To lay samples out together, so that their coordinates can be compared and
 distances between them mean something, declare a combined space naming its
-members. Reads through it return one object across the members:
+members. Reads through it return one object across the members, for
+locations, polygons and points; images are still read one sample at a time:
 
 ```{r, fig.height = 2.6}
 giottoSpace(mg, "atlas") <- combinedSpace(c("tissue_a", "tissue_b"))

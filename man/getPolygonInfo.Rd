@@ -27,7 +27,8 @@ getPolygonInfo(gobject, name = NULL, ...)
   ...,
   samples = NULL,
   space = NULL,
-  view = NULL
+  view = NULL,
+  per_sample = FALSE
 )
 }
 \arguments{
@@ -55,13 +56,22 @@ when supplied, returned polygons are narrowed by surviving cell set via
 
 \item{polygon_name}{deprecated. Use \code{name}}
 
-\item{samples}{(giottoMulti) children to read from. \code{NULL} = all children}
+\item{samples}{(giottoMulti) the sample to read, or, with a
+\code{combinedSpace} or \code{per_sample = TRUE}, which samples}
+
+\item{per_sample}{(giottoMulti) \code{TRUE} returns a named list with one entry
+per sample}
 }
 \value{
 spatVector
 }
 \description{
 Get giotto polygon spatVector
+}
+\details{
+On a \code{giottoMulti} a read returns one sample's polygons, or with a
+\code{combinedSpace} its members' polygons in one object, as
+\code{\link[=getSpatialLocations]{getSpatialLocations()}} does. Polygon IDs are \code{sample::poly_ID}.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("vizgen")

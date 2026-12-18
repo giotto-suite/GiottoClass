@@ -16,7 +16,8 @@ getGiottoImage(gobject, name = NULL, ...)
   ...,
   samples = NULL,
   space = NULL,
-  view = NULL
+  view = NULL,
+  per_sample = FALSE
 )
 }
 \arguments{
@@ -28,13 +29,23 @@ getGiottoImage(gobject, name = NULL, ...)
 \item{space}{(giottoMulti) name of a coordinate frame registered on the
 \strong{multi}}
 
-\item{samples}{(giottoMulti) children to read from. \code{NULL} = all children}
+\item{samples}{(giottoMulti) the sample to read, or, with
+\code{per_sample = TRUE}, which samples}
+
+\item{per_sample}{(giottoMulti) \code{TRUE} returns a named list with one image
+per sample}
 }
 \value{
 a giotto image object
 }
 \description{
 Get giotto one or more image objects from gobject
+}
+\details{
+On a \code{giottoMulti} a read returns one sample's image. Images are not
+combined, so this holds in a \code{combinedSpace} too, which places the one
+sample's image in the shared frame. \code{per_sample = TRUE} returns several
+samples' images as a named list.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("vizgen")

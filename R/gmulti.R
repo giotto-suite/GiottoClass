@@ -3389,23 +3389,14 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
     as.character(k)
 }
 
-#' Refuse a per-sample selector on a multi-level setter.
-#'
-#' `...` swallows anything, so without this a caller still passing the old
-#' `object =` gets a silent multi-level write instead of the per-child one
-#' they asked for. Removing the parameter is only half the policing; saying
-#' so when someone reaches for it is the other half. Takes `...names()`
-#' rather than `...` so nothing is forced.
+#' A per-sample spatial write names its one sample with `sample =`. `samples =`
+#' is the read selector, so it gets a pointer here rather than the plain
+#' unused-argument refusal the child's setter would give.
 #' @noRd
-.gm_reject_write_selector <- function(site, nms) {
-    bad <- intersect(nms, c("object", "objects", "sample", "samples", "view"))
-    if (length(bad) == 0L) return(invisible(TRUE))
-    stop(sprintf(paste0(
-        "[gmulti %s] `%s` is not accepted: this setter writes joint content ",
-        "at the multi level only, so there is no per-sample write target. ",
-        "Per-sample spatial content (locations, polygons, points, images) ",
-        "is written with `sample =` on its own setter (adr/0009)."),
-        site, bad[[1L]]), call. = FALSE)
+.gm_refuse_samples_on_write <- function(site, nms) {
+    if (!"samples" %in% nms) return(invisible())
+    stop(sprintf(paste0("[gmulti %s] a spatial write goes to one sample: ",
+        "name it with `sample =`, not `samples =`"), site), call. = FALSE)
 }
 
 #' Refuse a per-sample spatial write that names no sample.
@@ -3913,62 +3904,172 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
     Reduce(rbind2, unname(per_sample))
 }
 
+# ---- one frame per read (adr/0014) ---------------------------------------
+#
+# Locations, polygons, points and images carry coordinates, and each sample's
+# are in its own frame. A read returns one object in one frame: one sample's,
+# or a combinedSpace the user declared, which is the only place several
+# samples share a frame. Asking for several samples without one is refused
+# rather than answered with a list, unless the caller asks for the list with
+# `per_sample = TRUE`, so the shape follows an argument and never how many
+# samples matched. Networks carry no coordinates (adr/0004) and merge instead;
+# see getSpatialNetwork().
+
+#' The samples holding a spatial slot's item, from the multi's "sample"
+#' manifest records (adr/0011). The walk reads tags, not data, and is the one
+#' objManifest() reports, so what a read visits and what the manifest lists
+#' agree. A sample whose mapping skips the handle, or that has no such item,
+#' holds nothing. `keys` are record fields to match; `NULL` matches any.
+#' @noRd
+.gm_holding_samples <- function(gobject, slot, keys) {
+    keys <- keys[!vapply(keys, is.null, logical(1L))]
+    recs <- .gm_manifest_sample(gobject, slot, detail = "keys",
+        wenv = .manifest_wenv(), levels = FALSE, tags = FALSE)
+    hit <- vapply(recs, function(r) {
+        all(vapply(names(keys), function(f) {
+            identical(r$keys[[f]], keys[[f]])
+        }, logical(1L)))
+    }, logical(1L))
+    held <- vapply(recs[hit], `[[`, character(1L), "sample")
+    intersect(names(gobject@objects), held)
+}
+
+#' What a spatial read is of, for messages: "spatial locations (spat_unit
+#' 'cell', name 'raw')".
+#' @noRd
+.gm_item_desc <- function(what, keys) {
+    keys <- keys[!vapply(keys, is.null, logical(1L))]
+    if (length(keys) == 0L) return(what)
+    sprintf("%s (%s)", what, paste(sprintf("%s '%s'", names(keys),
+        unlist(keys)), collapse = ", "))
+}
+
+#' The samples a spatial read visits. Named ones must hold the item and have
+#' cells in scope. Otherwise every sample in scope that holds it: the view's
+#' sample step, a combinedSpace's members, and, for cell-keyed content
+#' (`by_sample`), samples the subset or view emptied are left out. Without
+#' `per_sample`, or a combinedSpace for content that folds (`fold`), that
+#' must come to one sample.
+#' @noRd
+.gm_spatial_samples <- function(gobject, slot, keys, samples, sp, vw,
+    by_sample = NULL, per_sample = FALSE, site, what, fold = TRUE) {
+    held <- .gm_holding_samples(gobject, slot, keys)
+    item <- .gm_item_desc(what, keys)
+    combined <- inherits(sp, "combinedSpace")
+    emptied <- function(s) {
+        if (is.null(by_sample)) return(logical(length(s)))
+        lengths(by_sample[s]) == 0L
+    }
+    if (!is.null(samples)) {
+        objs <- .gm_read_objects(gobject, samples, vw)
+        if (combined) {
+            bad <- setdiff(objs, names(sp))
+            if (length(bad) > 0L) {
+                stop(sprintf(paste0("[gmulti %s] sample(s) %s are not ",
+                    "members of combinedSpace '%s' (members: %s)"), site,
+                    paste(sprintf("'%s'", bad), collapse = ", "), sp@name,
+                    paste(names(sp), collapse = ", ")), call. = FALSE)
+            }
+        }
+        none <- setdiff(objs, held)
+        if (length(none) > 0L) {
+            stop(sprintf("[gmulti %s] sample(s) %s hold no %s. Held by: %s",
+                site, paste(sprintf("'%s'", none), collapse = ", "), item,
+                if (length(held) > 0L) paste(held, collapse = ", ") else
+                    "none"), call. = FALSE)
+        }
+        gone <- objs[emptied(objs)]
+        if (length(gone) > 0L) {
+            stop(sprintf(paste0("[gmulti %s] sample(s) %s have no %s in ",
+                "scope: the subset or view left no cells"), site,
+                paste(sprintf("'%s'", gone), collapse = ", "), what),
+                call. = FALSE)
+        }
+    } else {
+        objs <- .gm_read_objects(gobject, NULL, vw)
+        if (combined) objs <- intersect(names(sp), objs)
+        objs <- intersect(objs, held)
+        objs <- objs[!emptied(objs)]
+        if (length(objs) == 0L) {
+            stop(sprintf("[gmulti %s] no sample in scope holds %s", site,
+                item), call. = FALSE)
+        }
+    }
+    if (!per_sample && !(combined && fold) && length(objs) > 1L) {
+        stop(sprintf(paste0("[gmulti %s] %s are read one sample at a time, ",
+            "since each sample has its own frame. Name one with `samples =` ",
+            "or `name = \"<sample>::<name>\"`%s, or pass `per_sample = TRUE` ",
+            "for a list with one entry per sample. Samples: %s"), site, what,
+            if (fold) {
+                ", read several in one frame with a combinedSpace as `space =`"
+            } else "",
+            paste(objs, collapse = ", ")), call. = FALSE)
+    }
+    objs
+}
+
+#' What a spatial read returns: the per-sample list when asked for, else one
+#' sample's object or a combinedSpace's members folded into one.
+#' @noRd
+.gm_spatial_result <- function(out, objs, per_sample, site, what) {
+    names(out) <- objs
+    if (per_sample) return(out)
+    if (length(out) == 1L) return(out[[1L]])
+    nested <- vapply(out, function(x) {
+        is.list(x) && !isS4(x) && !is.data.frame(x)
+    }, logical(1L))
+    if (any(nested)) {
+        stop(sprintf(paste0("[gmulti %s] more than one %s per sample; pass ",
+            "a single `name`"), site, what), call. = FALSE)
+    }
+    # IDs are already `sample::id`, so the children's colliding local IDs
+    # cannot meet here
+    do.call(rbind, unname(out))
+}
+
 #' @rdname getSpatialLocations
-#' @param samples (giottoMulti) children to read from. `NULL` = all children
+#' @param samples (giottoMulti) the sample to read, or, with a
+#'   `combinedSpace` or `per_sample = TRUE`, which samples
 #' @param space (giottoMulti) name of a coordinate frame registered on the
 #'   **multi**. Each child is handed the frame narrowed to itself
+#' @param per_sample (giottoMulti) `TRUE` returns a named list with one entry
+#'   per sample, each in its own frame (or the `combinedSpace`'s)
 #' @details
 #' On a `giottoMulti`, cell IDs are always `sample::cell_ID`, the vocabulary
-#' of joint cell metadata and expression. The shape follows the space. In a
-#' sample's native frame, or a `perSampleSpace`, each sample has its own
-#' frame, so the result is a named list with one entry per sample. A
-#' `combinedSpace` puts its members in one shared frame, so the result is a
-#' single object across them; `samples =` then narrows the members, and
-#' naming a non-member is an error.
+#' of joint cell metadata and expression. A read returns one object in one
+#' frame. Each sample has its own frame, in its native coordinates or a
+#' `perSampleSpace`, so name one sample with `samples =` (or
+#' `name = "<sample>::<name>"`); asking for several is an error. A
+#' `combinedSpace` puts its members in one shared frame, so with one the
+#' result is a single object across them; `samples =` then narrows the
+#' members, and naming a non-member is an error. Samples that do not hold the
+#' locations, or that a subset or view emptied, are left out when no sample
+#' is named. `per_sample = TRUE` returns every sample's locations as a named
+#' list instead.
 #' @export
 setMethod("getSpatialLocations", signature("giottoMulti"),
     function(gobject, spat_unit = NULL, name = NULL,
         output = c("spatLocsObj", "data.table"), ...,
-        samples = NULL, space = NULL, view = NULL) {
+        samples = NULL, space = NULL, view = NULL, per_sample = FALSE) {
+        site <- "getSpatialLocations"
         output <- match.arg(output)
+        checkmate::assert_flag(per_sample)
         p <- .gm_parse_name_samples(gobject, name, samples,
-            "gmulti getSpatialLocations")
+            paste("gmulti", site))
         name <- p$name
-        samples <- p$samples
         sp <- .gm_resolve_space_arg(gobject, space)
         su <- spat_unit %||%
             .gm_default_handle(gobject, "spat_unit")
         vw <- .gm_resolve_view_arg(gobject, view, spat_unit = su)
-        combined <- inherits(sp, "combinedSpace")
-        if (combined) {
-            members <- names(sp)
-            if (is.null(samples)) {
-                # the members the view (if any) keeps
-                sel <- vw$samples
-                samples <- if (is.null(sel) || (length(sel) == 1L &&
-                    is.na(sel))) members else intersect(members, sel)
-            } else {
-                asked <- .gm_resolve_objects(gobject, samples)
-                bad <- setdiff(asked, members)
-                if (length(bad) > 0L) {
-                    stop(sprintf(paste0("[gmulti getSpatialLocations] ",
-                        "sample(s) %s are not members of combinedSpace ",
-                        "'%s' (members: %s)"),
-                        paste(sprintf("'%s'", bad), collapse = ", "),
-                        sp@name, paste(members, collapse = ", ")),
-                        call. = FALSE)
-                }
-            }
-        }
-        per_sample <- .gm_spatlocs_by_sample(gobject,
-            spat_unit = spat_unit, name = name, samples = samples,
+        objs <- .gm_spatial_samples(gobject, "spatial_locs",
+            list(spat_unit = su, name = name), p$samples, sp, vw,
+            by_sample = .gm_cells_by_sample(gobject, su, vw$cells),
+            per_sample = per_sample, site = site, what = "spatial locations")
+        out <- .gm_spatlocs_by_sample(gobject,
+            spat_unit = spat_unit, name = name, samples = objs,
             space = sp, vw = vw, ...)
-        if (combined) {
-            out <- .gm_fold_spatlocs(per_sample)
-            return(switch(output, spatLocsObj = out, data.table = out[]))
-        }
-        if (output == "data.table") per_sample <- lapply(per_sample, `[`)
-        per_sample
+        if (output == "data.table") out <- lapply(out, `[`)
+        .gm_spatial_result(out, objs, per_sample, site, "spatial locations")
     }
 )
 
@@ -3981,6 +4082,7 @@ setMethod("getSpatialLocations", signature("giottoMulti"),
 setMethod("setSpatialLocations", signature("giottoMulti"),
     function(gobject, x, spat_unit = NULL, name = NULL, ..., sample = NULL) {
         site <- "setSpatialLocations"
+        .gm_refuse_samples_on_write(site, ...names())
         sample <- .gm_write_sample(gobject, sample, site, "spatial locations")
         .gm_refuse_sep_name(name, site)
         if (!inherits(x, "spatLocsObj")) {
@@ -4006,10 +4108,28 @@ setMethod("setSpatialLocations", signature("giottoMulti"),
 #' @param samples (giottoMulti) samples to narrow the result to. A network
 #'   stored on the multi, which is read only by `name`, is narrowed to their
 #'   cells; otherwise only their own networks are read. `NULL` = all samples
+#' @param per_sample (giottoMulti) `TRUE` returns each sample's own network
+#'   as a named list instead of merging them
+#' @details
+#' On a `giottoMulti` the result is one network. A network stored on the
+#' multi (built in a `combinedSpace`) is returned narrowed to `samples`.
+#' Otherwise each sample that holds the network is read and, for several
+#' samples, they are merged into one network whose cell IDs are
+#' `sample::cell_ID`. A network holds no coordinates, so merging puts no
+#' frames together, and its edges never cross samples. A merged network keeps
+#' the first sample's `parameters`; `output = "outputObj"` needs a single
+#' sample or `per_sample = TRUE`. Networks of several samples are merged in
+#' memory, so disk-backed networks are read one sample at a time or with
+#' `per_sample = TRUE`.
 #' @export
 setMethod("getSpatialNetwork", signature("giottoMulti"),
-    function(gobject, spat_unit = NULL, name = NULL, ...,
-        samples = NULL, view = NULL) {
+    function(gobject, spat_unit = NULL, name = NULL,
+        output = c("spatialNetworkObj", "igraph", "networkDT", "unfiltered",
+            "outputObj"), ...,
+        samples = NULL, view = NULL, per_sample = FALSE) {
+        site <- "getSpatialNetwork"
+        output <- match.arg(output)
+        checkmate::assert_flag(per_sample)
         p <- .gm_parse_name_samples(gobject, name, samples,
             "gmulti getSpatialNetwork")
         name <- p$name
@@ -4029,18 +4149,27 @@ setMethod("getSpatialNetwork", signature("giottoMulti"),
                 name)
         }
         if (!is.null(joint)) {
+            if (per_sample) {
+                stop("[gmulti getSpatialNetwork] network '", name, "' is ",
+                    "stored on the multi, built across samples, so it has ",
+                    "no per-sample form; read it without `per_sample`",
+                    call. = FALSE)
+            }
             # joint content is already in globals, so the view's set
             # applies directly -- no localization step
             joint <- .gm_apply_view(joint, gobject, cells = vw$cells)
-            return(.gm_slice_to_samples(joint, samples, gobject))
+            joint <- .gm_slice_to_samples(joint, samples, gobject)
+            return(.gm_network_output(joint, output))
         }
 
         by_sample <- .gm_cells_by_sample(gobject, su, vw$cells)
-        objs <- .gm_skip_emptied(.gm_read_objects(gobject, samples, vw),
-            by_sample)
-        su_names <- .gm_handle_names(gobject, "spat_unit", su, objs, samples,
-            "getSpatialNetwork")
-        objs <- names(su_names)
+        # a network has no frame, so any number of samples is one read
+        objs <- .gm_spatial_samples(gobject, "spatial_network",
+            list(spat_unit = su, name = name), samples, NULL, vw,
+            by_sample = by_sample, per_sample = TRUE, site = site,
+            what = "spatial network")
+        su_names <- .gm_handle_names(gobject, "spat_unit", su, objs, objs,
+            site)
         out <- lapply(objs, function(nm) {
             getSpatialNetwork(gobject@objects[[nm]],
                 spat_unit = su_names[[nm]], name = name, ...)
@@ -4049,27 +4178,76 @@ setMethod("getSpatialNetwork", signature("giottoMulti"),
         out <- .gm_narrow_child_outputs(out, gobject, by_sample = by_sample)
         # Namespace last: the narrowing above matches in each child's local
         # IDs.
-        stats::setNames(lapply(objs, function(nm) {
+        out <- lapply(objs, function(nm) {
             sn <- out[[nm]]
             if (!inherits(sn, "spatialNetworkObj")) {
                 stop(sprintf(paste0("[gmulti getSpatialNetwork] sample '%s' ",
-                    "returned more than one network, or not a ",
-                    "spatialNetworkObj; pass a single `name` and no ",
-                    "`output`."), nm), call. = FALSE)
+                    "returned more than one network; pass a single ",
+                    "`name`."), nm), call. = FALSE)
             }
             remapCellIDs(sn, prefix = nm)
-        }), objs)
+        })
+        if (per_sample) {
+            return(stats::setNames(lapply(out, .gm_network_output,
+                output = output), objs))
+        }
+        .gm_network_output(.gm_merge_networks(out, output), output)
     }
 )
+
+#' Merge per-sample spatial networks into one. Their cell IDs are already
+#' `sample::id` and no edge crosses samples, so the merge is a disjoint union
+#' and creates no edge. It is what lets a multi-sample analysis run once
+#' over one edge table instead of once per sample; one sample's network is
+#' still `samples =` away.
+#' @noRd
+.gm_merge_networks <- function(nets, output) {
+    if (length(nets) == 1L) return(nets[[1L]])
+    if (output == "outputObj") {
+        stop("[gmulti getSpatialNetwork] `output = \"outputObj\"` is ",
+            "per sample; pass one sample with `samples =`", call. = FALSE)
+    }
+    graphs <- lapply(nets, methods::slot, "network")
+    if (!all(vapply(graphs, igraph::is_igraph, logical(1L)))) {
+        stop("[gmulti getSpatialNetwork] networks of several samples are ",
+            "merged in memory, which a disk-backed network is not; pass ",
+            "one sample with `samples =`", call. = FALSE)
+    }
+    out <- nets[[1L]]
+    out@network <- igraph::disjoint_union(graphs)
+    unfiltered <- lapply(nets, methods::slot, "unfiltered")
+    out@unfiltered <- if (all(vapply(unfiltered, igraph::is_igraph,
+        logical(1L)))) {
+        igraph::disjoint_union(unfiltered)
+    }
+    # each sample's geometry, kept on the sample
+    out@outputObj <- NULL
+    out@cellShapeObj <- NULL
+    out@crossSectionObjects <- NULL
+    out
+}
+
+#' A multi's spatial network in the form `output` asks for, as the giotto
+#' method converts it.
+#' @noRd
+.gm_network_output <- function(sn, output) {
+    switch(output,
+        spatialNetworkObj = sn,
+        igraph = igraph::as.igraph(sn),
+        networkDT = data.table::as.data.table(sn),
+        unfiltered = .network_as_dt(sn@unfiltered),
+        outputObj = sn@outputObj
+    )
+}
 
 
 #' @rdname setSpatialNetwork
 #' @export
 setMethod("setSpatialNetwork", signature("giottoMulti"),
-    function(gobject, x, spat_unit = NULL, name = NULL, ...) {
+    function(gobject, x, spat_unit = NULL, name = NULL, verbose = NULL, ...) {
         # A cross-sample network has to live here: no child's slot can hold
         # an edge whose endpoints are in different samples.
-        .gm_reject_write_selector("setSpatialNetwork", ...names())
+        .check_setter_dots("setSpatialNetwork", gobject, ...)
         su <- .gm_joint_key(
             spat_unit %null% .gm_key_of(x, spatUnit) %null%
                 .gm_default_handle(gobject, "spat_unit"),
@@ -4077,6 +4255,12 @@ setMethod("setSpatialNetwork", signature("giottoMulti"),
         nm <- .gm_joint_key(name %null% .gm_key_of(x, objName),
             "setSpatialNetwork", "name")
         .gm_refuse_sep_name(nm, "setSpatialNetwork")
+        # the replacement notice the giotto method gives
+        if (!is.null(.gm_joint_level(.gm_joint_level(gobject@spatial_network,
+            su), nm))) {
+            vmsg(.v = verbose, '> "', nm,
+                '" already exists and will be replaced with new spatial network')
+        }
         gobject@spatial_network <- .gm_joint_assign(
             gobject@spatial_network, c(su, nm), x)
         gobject
@@ -4084,17 +4268,25 @@ setMethod("setSpatialNetwork", signature("giottoMulti"),
 )
 
 #' @rdname getPolygonInfo
-#' @param samples (giottoMulti) children to read from. `NULL` = all children
+#' @param samples (giottoMulti) the sample to read, or, with a
+#'   `combinedSpace` or `per_sample = TRUE`, which samples
 #' @param space (giottoMulti) name of a coordinate frame registered on the
 #'   **multi**
+#' @param per_sample (giottoMulti) `TRUE` returns a named list with one entry
+#'   per sample
+#' @details
+#' On a `giottoMulti` a read returns one sample's polygons, or with a
+#' `combinedSpace` its members' polygons in one object, as
+#' [getSpatialLocations()] does. Polygon IDs are `sample::poly_ID`.
 #' @export
 setMethod("getPolygonInfo", signature("giottoMulti"),
     function(gobject, name = NULL, ..., samples = NULL, space = NULL,
-        view = NULL) {
+        view = NULL, per_sample = FALSE) {
+        site <- "getPolygonInfo"
+        checkmate::assert_flag(per_sample)
         p <- .gm_parse_name_samples(gobject, name, samples,
-            "gmulti getPolygonInfo")
+            paste("gmulti", site))
         name <- p$name
-        samples <- p$samples
         # `name` is poly_info's analogue of spat_unit for narrowing — falls
         # back to the default handle when absent. (`polygon_name` is the
         # deprecated alias, still honoured on the child method.)
@@ -4104,11 +4296,11 @@ setMethod("getPolygonInfo", signature("giottoMulti"),
         sp <- .gm_resolve_space_arg(gobject, space)
         vw <- .gm_resolve_view_arg(gobject, view, spat_unit = su)
         by_sample <- .gm_cells_by_sample(gobject, su, vw$cells)
-        objs <- .gm_skip_emptied(.gm_read_objects(gobject, samples, vw),
-            by_sample)
-        su_names <- .gm_handle_names(gobject, "spat_unit", su, objs, samples,
-            "getPolygonInfo")
-        objs <- names(su_names)
+        objs <- .gm_spatial_samples(gobject, "spatial_info",
+            list(name = su), p$samples, sp, vw, by_sample = by_sample,
+            per_sample = per_sample, site = site, what = "polygons")
+        su_names <- .gm_handle_names(gobject, "spat_unit", su, objs, objs,
+            site)
         # Each child's polygons are read whole, narrowed, and then only the
         # part the call returns is namespaced: rewriting an in-memory
         # SpatVector copies it, so overlaps the caller did not ask for are
@@ -4127,12 +4319,13 @@ setMethod("getPolygonInfo", signature("giottoMulti"),
         })
         names(out) <- objs
         out <- .gm_narrow_child_outputs(out, gobject, by_sample = by_sample)
-        stats::setNames(lapply(objs, function(nm) {
+        out <- lapply(objs, function(nm) {
             one <- function(gp) .gm_poly_output(gp, nm, want_gp, overlap)
             # several polygon sets come back as a list
             if (inherits(out[[nm]], "giottoPolygon")) one(out[[nm]]) else
                 lapply(out[[nm]], one)
-        }), objs)
+        })
+        .gm_spatial_result(out, objs, per_sample, site, "polygons")
     }
 )
 
@@ -4161,6 +4354,7 @@ setMethod("getPolygonInfo", signature("giottoMulti"),
 setMethod("setPolygonInfo", signature("giottoMulti"),
     function(gobject, x, name = NULL, ..., sample = NULL) {
         site <- "setPolygonInfo"
+        .gm_refuse_samples_on_write(site, ...names())
         sample <- .gm_write_sample(gobject, sample, site, "polygons")
         .gm_refuse_sep_name(name, site)
         if (!inherits(x, "giottoPolygon")) {
@@ -4180,21 +4374,32 @@ setMethod("setPolygonInfo", signature("giottoMulti"),
 )
 
 #' @rdname getFeatureInfo
-#' @param samples (giottoMulti) children to read from. `NULL` = all children
+#' @param samples (giottoMulti) the sample to read, or, with a
+#'   `combinedSpace` or `per_sample = TRUE`, which samples
 #' @param space (giottoMulti) name of a coordinate frame registered on the
 #'   **multi**
+#' @param per_sample (giottoMulti) `TRUE` returns a named list with one entry
+#'   per sample
+#' @details
+#' On a `giottoMulti` a read returns one sample's points, or with a
+#' `combinedSpace` its members' points in one object, as
+#' [getSpatialLocations()] does.
 #' @export
 setMethod("getFeatureInfo", signature("giottoMulti"),
     function(gobject, feat_type = NULL, ..., samples = NULL, space = NULL,
-        view = NULL) {
+        view = NULL, per_sample = FALSE) {
+        site <- "getFeatureInfo"
+        checkmate::assert_flag(per_sample)
         ft <- feat_type %||%
             .gm_default_handle(gobject, "feat_type")
         sp <- .gm_resolve_space_arg(gobject, space)
         vw <- .gm_resolve_view_arg(gobject, view)
-        objs <- .gm_read_objects(gobject, samples, vw)
-        ft_names <- .gm_handle_names(gobject, "feat_type", ft, objs, samples,
-            "getFeatureInfo")
-        objs <- names(ft_names)
+        # points have no cell axis, so nothing empties a sample of them
+        objs <- .gm_spatial_samples(gobject, "feat_info",
+            list(feat_type = ft), samples, sp, vw, per_sample = per_sample,
+            site = site, what = "points")
+        ft_names <- .gm_handle_names(gobject, "feat_type", ft, objs, objs,
+            site)
         # Points have no cell axis, so a crop clips them geometrically, here
         # at the parent: each child returns in its output frame, and each
         # region is projected into it from the frame its step names.
@@ -4210,7 +4415,8 @@ setMethod("getFeatureInfo", signature("giottoMulti"),
         names(out) <- objs
         # feature-axis narrowing (@feat_ID) — the fourth call site of the
         # output-level filter (plan A6 closes the feature-axis gap)
-        .gm_narrow_child_outputs(out, gobject, feat_type = ft)
+        out <- .gm_narrow_child_outputs(out, gobject, feat_type = ft)
+        .gm_spatial_result(unname(out), objs, per_sample, site, "points")
     }
 )
 
@@ -4221,6 +4427,7 @@ setMethod("getFeatureInfo", signature("giottoMulti"),
 setMethod("setFeatureInfo", signature("giottoMulti"),
     function(gobject, x, feat_type = NULL, ..., sample = NULL) {
         site <- "setFeatureInfo"
+        .gm_refuse_samples_on_write(site, ...names())
         sample <- .gm_write_sample(gobject, sample, site, "feature points")
         .gm_refuse_sep_name(feat_type, site)
         child <- setFeatureInfo(gobject@objects[[sample]], x,
@@ -4231,20 +4438,32 @@ setMethod("setFeatureInfo", signature("giottoMulti"),
 )
 
 #' @rdname getGiottoImage
-#' @param samples (giottoMulti) children to read from. `NULL` = all children
+#' @param samples (giottoMulti) the sample to read, or, with
+#'   `per_sample = TRUE`, which samples
 #' @param space (giottoMulti) name of a coordinate frame registered on the
 #'   **multi**
+#' @param per_sample (giottoMulti) `TRUE` returns a named list with one image
+#'   per sample
+#' @details
+#' On a `giottoMulti` a read returns one sample's image. Images are not
+#' combined, so this holds in a `combinedSpace` too, which places the one
+#' sample's image in the shared frame. `per_sample = TRUE` returns several
+#' samples' images as a named list.
 #' @export
 setMethod("getGiottoImage", signature("giottoMulti"),
     function(gobject, name = NULL, ..., samples = NULL, space = NULL,
-        view = NULL) {
+        view = NULL, per_sample = FALSE) {
+        site <- "getGiottoImage"
+        checkmate::assert_flag(per_sample)
         p <- .gm_parse_name_samples(gobject, name, samples,
-            "gmulti getGiottoImage")
+            paste("gmulti", site))
         name <- p$name
-        samples <- p$samples
         sp <- .gm_resolve_space_arg(gobject, space)
         vw <- .gm_resolve_view_arg(gobject, view)
-        objs <- .gm_read_objects(gobject, samples, vw)
+        # rasters do not fold, so a combinedSpace still reads one member
+        objs <- .gm_spatial_samples(gobject, "images", list(name = name),
+            p$samples, sp, vw, per_sample = per_sample, site = site,
+            what = "images", fold = FALSE)
         # images have no ID axis either -- see getFeatureInfo above
         out <- lapply(objs, function(nm) {
             child <- getGiottoImage(gobject@objects[[nm]], name = name,
@@ -4254,8 +4473,7 @@ setMethod("getGiottoImage", signature("giottoMulti"),
                     spaces = .gm_spaces_for_child(gobject, nm),
                     space = .gm_space_for_child(sp, nm))
         })
-        names(out) <- objs
-        out
+        .gm_spatial_result(out, objs, per_sample, site, "images")
     }
 )
 
@@ -4265,6 +4483,7 @@ setMethod("getGiottoImage", signature("giottoMulti"),
 setMethod("setGiottoImage", signature("giottoMulti"),
     function(gobject, x, name = NULL, ..., sample = NULL) {
         site <- "setGiottoImage"
+        .gm_refuse_samples_on_write(site, ...names())
         sample <- .gm_write_sample(gobject, sample, site, "images")
         .gm_refuse_sep_name(name, site)
         child <- setGiottoImage(gobject@objects[[sample]], x, name = name,
