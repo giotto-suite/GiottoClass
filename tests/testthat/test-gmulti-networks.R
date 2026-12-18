@@ -353,6 +353,30 @@ test_that("`names<-` rewrites the unfiltered graph too", {
     expect_setequal(unique(sub("::.*$", "", unf)), c("x", "y"))
 })
 
+test_that("a sample's network read through the multi writes back local", {
+    mg <- createSpatialNetwork(.netfix_multi(), method = "kNN", k = 3,
+        name = "own")
+    sn <- getSpatialNetwork(mg, name = "own", samples = "a",
+        output = "spatialNetworkObj")
+    expect_true(all(startsWith(spatIDs(sn), "a::")))
+    mg <- setSpatialNetwork(mg, sn, name = "back", sample = "a",
+        verbose = FALSE)
+    stored <- getSpatialNetwork(mg@objects$a, name = "back",
+        output = "spatialNetworkObj")
+    expect_false(any(grepl("::", spatIDs(stored), fixed = TRUE)))
+    reread <- getSpatialNetwork(mg, name = "back", samples = "a",
+        output = "spatialNetworkObj")
+    expect_setequal(spatIDs(reread), spatIDs(sn))
+})
+
+test_that("a network spanning samples is refused as one sample's", {
+    mg <- createSpatialNetwork(.netfix_multi(), method = "kNN", k = 3,
+        name = "own")
+    both <- getSpatialNetwork(mg, name = "own", output = "spatialNetworkObj")
+    expect_error(setSpatialNetwork(mg, both, name = "back", sample = "a"),
+        "another sample's prefix \\('b::'\\)")
+})
+
 test_that("a joint network blocks adding a sample it would not cover", {
     mg <- .netfix_joint(.netfix_multi())
     expect_error(mg[["c"]] <- .netfix_giotto(), "spatial_network")

@@ -1489,6 +1489,22 @@ test_that("names(mg) <- rewrites joint shared slot keys", {
     expect_true(all(grepl("^A::", new_cn)))
 })
 
+test_that("names(mg) <- keeps the frozen subset, renamed", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    mg <- suppressMessages(subset(mg, cells = c("a::c1", "b::c2")))
+    names(mg) <- c("x", "y")
+    expect_identical(mg@cell_ID$cell, c("x::c1", "y::c2"))
+    expect_identical(spatIDs(mg), c("x::c1", "y::c2"))
+})
+
+test_that("names(mg) <- can swap sample names", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(2, 4), b = .mk_minimal(3, 4)))
+    mg <- setExpression(mg, getExpression(mg), name = "raw", verbose = FALSE)
+    names(mg) <- c("b", "a")
+    expect_identical(colnames(mg@expression$cell$rna$raw[]),
+        c(paste0("b::c", 1:2), paste0("a::c", 1:3)))
+})
+
 test_that("show(mg) surfaces children, mapping and joint slots", {
     mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
     out <- paste(capture.output(show(mg)), collapse = "\n")

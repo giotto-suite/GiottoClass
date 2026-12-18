@@ -551,19 +551,11 @@ setReplaceMethod("names", signature(x = "giottoMulti", value = "character"),
                 "child and a group cannot share a name.", call. = FALSE)
         }
 
-        # Rewrite sample::id prefix across every joint shared slot that
-        # carries cell-axis keys. Features are never sample-namespaced
-        # (id_map$feats$global_id == local_id) so feat_metadata stays as-is.
-        # Disk-backed networks (parquetEdgeStore) get a separate alias-layer
-        # treatment — this in-memory walk doesn't touch them.
         old_to_new <- stats::setNames(value, old_names)
-        x@expression          <- .gm_rewrite_expression(x@expression, old_to_new)
-        x@cell_metadata       <- .gm_rewrite_cell_metadata(x@cell_metadata, old_to_new)
-        x@dimension_reduction <- .gm_rewrite_dim_reduction(x@dimension_reduction, old_to_new)
-        x@nn_network          <- .gm_rewrite_nn_network(x@nn_network, old_to_new)
-        x@spatial_enrichment  <- .gm_rewrite_spatial_enrichment(x@spatial_enrichment, old_to_new)
-        x@spatial_network     <- .gm_rewrite_spatial_network(x@spatial_network, old_to_new)
-        x@cell_ID             <- .gm_rewrite_narrowing(x@cell_ID, old_to_new)
+        old_cells <- x@id_map$cells
+        # a rename is not a new population, so the frozen subset is kept
+        narrowing <- .gm_rewrite_narrowing(x@cell_ID, old_to_new)
+        feat_narrowing <- x@feat_ID
 
         # @mapping entries are keyed by sample name — rename the keys too,
         # or every entry stops matching and every read errors.
@@ -577,12 +569,45 @@ setReplaceMethod("names", signature(x = "giottoMulti", value = "character"),
             old_to_new = old_to_new)
 
         names(x@objects) <- value
-        # id_map embeds the old names in object column AND in global_id;
-        # full rebuild is the simplest correct path.
+        # id_map embeds the old names in its globals: rebuild it
         x@id_sig <- list()
-        initialize(x)
+        x <- initialize(x)
+        x@cell_ID <- narrowing
+        x@feat_ID <- feat_narrowing
+
+        # Joint slots hold `sample::id`. Each subobject renames its own,
+        # stores included, from old and new globals of the same local IDs.
+        # Features are never sample-namespaced, so they stay as they are.
+        rename <- .gm_sample_rename_map(old_cells, x@id_map$cells, old_to_new)
+        if (length(rename) > 0L) {
+            x <- .gobject_map_subobjects(x, function(s) {
+                remapIDs(s, rename = rename)
+            }, slots = .gm_joint_slots)
+        }
+        x
     }
 )
+
+#' Old to new `sample::id` for every cell of a renamed sample, from the cell
+#' map before and after the rename. Both hold the same local IDs in the same
+#' order, so the two slices pair up.
+#' @noRd
+.gm_sample_rename_map <- function(old_cells, new_cells, old_to_new) {
+    moved <- old_to_new[names(old_to_new) != old_to_new]
+    slice <- function(e, s) e$global[e$offsets[[s]] + seq_along(e$local[[s]])]
+    old <- new <- list()
+    for (h in intersect(names(old_cells), names(new_cells))) {
+        for (s in intersect(names(moved), names(old_cells[[h]]$local))) {
+            old[[length(old) + 1L]] <- slice(old_cells[[h]], s)
+            new[[length(new) + 1L]] <- slice(new_cells[[h]], moved[[s]])
+        }
+    }
+    old <- unlist(old, use.names = FALSE)
+    new <- unlist(new, use.names = FALSE)
+    if (is.null(old)) return(character())
+    keep <- !duplicated(old)
+    stats::setNames(new[keep], old[keep])
+}
 
 
 # SHOW ####
@@ -1453,16 +1478,17 @@ setMethod(
 # Joint slots hold results computed over the multi's children; `show()`
 # prints them as "joint slots".
 
+.gm_joint_slots <- c("expression", "cell_metadata", "feat_metadata",
+    "dimension_reduction", "nn_network", "spatial_enrichment",
+    "spatial_network")
+
 #' @noRd
 .gm_populated_joint_slots <- function(x) {
-    candidates <- c("expression", "cell_metadata", "feat_metadata",
-        "dimension_reduction", "nn_network", "spatial_enrichment",
-        "spatial_network")
-    has <- vapply(candidates, function(s) {
+    has <- vapply(.gm_joint_slots, function(s) {
         v <- slot(x, s)
         !is.null(v) && length(v) > 0L
     }, logical(1L))
-    candidates[has]
+    .gm_joint_slots[has]
 }
 
 # Everything outside @objects that was built over the current children: the
@@ -1481,12 +1507,9 @@ setMethod(
 
 # ---- helpers for sample-prefix rewriting on rename ------------------------
 #
-# Joint shared slots key cell-axis content by `sample::local_id`. Renaming a
-# child (sample) requires rewriting that prefix everywhere it appears so
-# downstream getters / view filters keep matching. Each helper walks one
-# slot's specific nesting and returns the rewritten value. Features are
-# never sample-namespaced (id_map$feats$global_id == local_id) so the
-# feat_metadata / @feat_ID slots stay untouched.
+# The frozen subset keys cells by `sample::local_id`, so a sample rename
+# rewrites its prefix. Joint slots are renamed by `remapIDs()` in `names<-`.
+# Features are never sample-namespaced, so @feat_ID stays untouched.
 
 #' @noRd
 .rewrite_sample_id <- function(ids, old_to_new) {
@@ -1502,113 +1525,6 @@ setMethod(
     new_samp[is.na(new_samp)] <- samp[is.na(new_samp)]
     ids[has_sep] <- paste0(new_samp, rest)
     ids
-}
-
-#' @noRd
-.gm_rewrite_expression <- function(expr_slot, old_to_new) {
-    if (is.null(expr_slot) || length(expr_slot) == 0L) return(expr_slot)
-    for (su in names(expr_slot)) {
-        for (ft in names(expr_slot[[su]])) {
-            for (v in names(expr_slot[[su]][[ft]])) {
-                e <- expr_slot[[su]][[ft]][[v]]
-                m <- e[]
-                cn <- colnames(m)
-                if (!is.null(cn)) {
-                    colnames(m) <- .rewrite_sample_id(cn, old_to_new)
-                    e[] <- m
-                }
-                expr_slot[[su]][[ft]][[v]] <- e
-            }
-        }
-    }
-    expr_slot
-}
-
-#' @noRd
-.gm_rewrite_cell_metadata <- function(cm_slot, old_to_new) {
-    if (is.null(cm_slot) || length(cm_slot) == 0L) return(cm_slot)
-    cell_ID <- NULL    # NSE
-    for (su in names(cm_slot)) {
-        for (ft in names(cm_slot[[su]])) {
-            cm <- cm_slot[[su]][[ft]]
-            dt <- data.table::copy(cm[])
-            if ("cell_ID" %in% names(dt)) {
-                dt[, cell_ID := .rewrite_sample_id(cell_ID, old_to_new)]
-                cm[] <- dt
-            }
-            cm_slot[[su]][[ft]] <- cm
-        }
-    }
-    cm_slot
-}
-
-#' @noRd
-.gm_rewrite_dim_reduction <- function(dr_slot, old_to_new) {
-    if (is.null(dr_slot) || length(dr_slot) == 0L) return(dr_slot)
-    for (red in names(dr_slot)) {
-        for (su in names(dr_slot[[red]])) {
-            for (ft in names(dr_slot[[red]][[su]])) {
-                for (method in names(dr_slot[[red]][[su]][[ft]])) {
-                    for (nm in names(dr_slot[[red]][[su]][[ft]][[method]])) {
-                        d <- dr_slot[[red]][[su]][[ft]][[method]][[nm]]
-                        rn <- rownames(d@coordinates)
-                        if (!is.null(rn)) {
-                            rownames(d@coordinates) <-
-                                .rewrite_sample_id(rn, old_to_new)
-                        }
-                        dr_slot[[red]][[su]][[ft]][[method]][[nm]] <- d
-                    }
-                }
-            }
-        }
-    }
-    dr_slot
-}
-
-#' @noRd
-.gm_rewrite_nn_network <- function(nn_slot, old_to_new) {
-    if (is.null(nn_slot) || length(nn_slot) == 0L) return(nn_slot)
-    for (su in names(nn_slot)) {
-        for (ft in names(nn_slot[[su]])) {
-            for (nn_type in names(nn_slot[[su]][[ft]])) {
-                for (nm in names(nn_slot[[su]][[ft]][[nn_type]])) {
-                    nn <- nn_slot[[su]][[ft]][[nn_type]][[nm]]
-                    g <- nn@network
-                    if (inherits(g, "igraph")) {
-                        vn <- names(igraph::V(g))
-                        if (!is.null(vn)) {
-                            new_vn <- .rewrite_sample_id(vn, old_to_new)
-                            g <- igraph::set_vertex_attr(g,
-                                "name", value = new_vn)
-                            nn@network <- g
-                        }
-                    }
-                    nn_slot[[su]][[ft]][[nn_type]][[nm]] <- nn
-                }
-            }
-        }
-    }
-    nn_slot
-}
-
-#' @noRd
-.gm_rewrite_spatial_enrichment <- function(se_slot, old_to_new) {
-    if (is.null(se_slot) || length(se_slot) == 0L) return(se_slot)
-    cell_ID <- NULL    # NSE
-    for (su in names(se_slot)) {
-        for (ft in names(se_slot[[su]])) {
-            for (nm in names(se_slot[[su]][[ft]])) {
-                se <- se_slot[[su]][[ft]][[nm]]
-                dt <- data.table::copy(se[])
-                if ("cell_ID" %in% names(dt)) {
-                    dt[, cell_ID := .rewrite_sample_id(cell_ID, old_to_new)]
-                    se[] <- dt
-                }
-                se_slot[[su]][[ft]][[nm]] <- se
-            }
-        }
-    }
-    se_slot
 }
 
 #' @noRd
@@ -1689,28 +1605,8 @@ setMethod(
 #' @noRd
 # The joint @spatial_network is `spat_unit -> name`, matching
 # `giotto@spatial_network`, and holds the same kind of graph in the same
-# slot name as an nnNetObj -- so these mirror `.gm_rewrite_nn_network` /
-# `.gm_prune_nn_network` with two loops fewer.
-#' @noRd
-.gm_rewrite_spatial_network <- function(sn_slot, old_to_new) {
-    if (is.null(sn_slot) || length(sn_slot) == 0L) return(sn_slot)
-    for (su in names(sn_slot)) {
-        for (nm in names(sn_slot[[su]])) {
-            sn <- sn_slot[[su]][[nm]]
-            for (s in c("network", "unfiltered")) {
-                g <- slot(sn, s)
-                if (!inherits(g, "igraph")) next
-                vn <- names(igraph::V(g))
-                if (is.null(vn)) next
-                slot(sn, s) <- igraph::set_vertex_attr(g, "name",
-                    value = .rewrite_sample_id(vn, old_to_new))
-            }
-            sn_slot[[su]][[nm]] <- sn
-        }
-    }
-    sn_slot
-}
-
+# slot name as an nnNetObj -- so these mirror `.gm_prune_nn_network` with two
+# loops fewer.
 #' @noRd
 .gm_prune_spatial_network <- function(sn_slot, keep_globals) {
     if (is.null(sn_slot) || length(sn_slot) == 0L) return(sn_slot)
@@ -3613,19 +3509,29 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
     x
 }
 
-#' A spatial network in the sample's own IDs. Its graph keys cells by
-#' vertex name, so only the names change. A disk-backed network is built in
-#' the sample's IDs and is not rewritten here.
+#' A spatial network in the sample's own IDs, its graph or store renamed by
+#' `remapIDs()`. One carrying another sample's prefix (a network merged
+#' across samples, say) is refused. A store's `spatIDs()` lists only the
+#' nodes its pending ops keep, so the rename also covers every cell of the
+#' sample in the cell map: no node it holds is left carrying the prefix.
 #' @noRd
-.gm_localize_network <- function(x, sample, site) {
-    local <- function(g) {
-        if (!igraph::is_igraph(g)) return(g)
-        vn <- names(igraph::V(g))
-        if (is.null(vn) || !any(grepl(.gm_id_sep, vn, fixed = TRUE))) {
-            return(g)
-        }
-        igraph::set_vertex_attr(g, "name",
-            value = .gm_localize_ids(vn, sample, site))
+.gm_localize_network <- function(x, gobject, sample, site) {
+    cells <- Filter(function(e) !is.null(e$local[[sample]]),
+        gobject@id_map$cells)
+    local <- function(net) {
+        if (is.null(net)) return(net)
+        ids <- spatIDs(net)
+        if (!any(grepl(.gm_id_sep, ids, fixed = TRUE))) return(net)
+        loc <- .gm_localize_ids(ids, sample, site)
+        own <- loc != ids
+        old <- c(ids[own], unlist(lapply(cells, function(e) {
+            e$global[e$offsets[[sample]] + seq_along(e$local[[sample]])]
+        }), use.names = FALSE))
+        new <- c(loc[own], unlist(lapply(cells, function(e) {
+            e$local[[sample]]
+        }), use.names = FALSE))
+        keep <- !duplicated(old)
+        remapIDs(x, net, rename = stats::setNames(new[keep], old[keep]))
     }
     x@network <- local(x@network)
     x@unfiltered <- local(x@unfiltered)
@@ -4440,7 +4346,7 @@ setMethod("setSpatialNetwork", signature("giottoMulti"),
                     call. = FALSE)
             }
             child <- gobject@objects[[sample]]
-            x <- .gm_localize_network(x, sample, site)
+            x <- .gm_localize_network(x, gobject, sample, site)
             child <- setSpatialNetwork(child, x, spat_unit = spat_unit,
                 name = name, verbose = verbose, ...)
             return(.gm_commit_sample_write(gobject, sample, child, site,

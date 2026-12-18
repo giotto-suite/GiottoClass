@@ -87,7 +87,8 @@ Omit to remap everything \code{x} holds}
 \item{namespace}{character. The sample name. Must not contain \code{::}}
 
 \item{rename}{named character vector: old IDs as names, new IDs as values.
-New IDs must be unique, and not already used by an ID that stays}
+New IDs must be unique, and not already used by an ID that stays. A new
+ID contains \code{::} only to change the namespace of one that has it}
 
 \item{ids}{\code{"cell"} (default) or \code{"feat"}: which IDs to remap}
 
