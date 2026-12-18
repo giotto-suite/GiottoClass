@@ -166,11 +166,34 @@ setMethod(
 )
 
 #' @rdname replace_dollar
+#' @section \code{`$<-`} methods:
+#'   Set a column of the active spatial unit's cell metadata in a giotto
+#'   object, as [addCellMetadata()] does. Values named by cell ID are
+#'   matched by ID; cells without a value get `NA`. Unnamed values must be
+#'   one per row in [pDataDT()] order, or a single value. `cell_ID` cannot be
+#'   set this way: renaming cells applies to the whole object.
 setMethod(
     "$<-", signature("giotto"), function(x, name, value) {
-        cx <- getCellMetadata(x, output = "data.table", copy_obj = FALSE)
-        cx[, (name) := value]
-        return(x)
+        site <- "[giotto $<-]"
+        if (identical(name, "cell_ID")) {
+            stop(site, " cell IDs cannot be set as a metadata column; ",
+                "renaming cells applies to the whole object", call. = FALSE)
+        }
+        # annotation keyed by cell ID, as addCellMetadata() keys it
+        if (!is.null(names(value))) {
+            return(addCellMetadata(x, new_metadata = value,
+                vector_name = name, by_column = TRUE))
+        }
+        # a copy written back through the setter, so another object sharing
+        # the table is not changed in place
+        cm <- getCellMetadata(x, output = "cellMetaObj", copy_obj = TRUE)
+        if (!length(value) %in% c(1L, nrow(cm))) {
+            stop(site, " ", length(value), " values for ", nrow(cm),
+                " cells. Name them by cell ID, or give one per row in ",
+                "pDataDT() order", call. = FALSE)
+        }
+        cm[] <- cm[][, (name) := value]
+        setCellMetadata(x, cm, verbose = FALSE, initialize = FALSE)
     }
 )
 

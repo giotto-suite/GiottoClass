@@ -1,6 +1,6 @@
 Package: GiottoClass
 Title: Giotto Suite Object Definitions and Framework
-Version: 0.8.10
+Version: 0.8.11
 Authors@R: c(
 	person("Ruben", "Dries", email = "rubendries@gmail.com",
 		 role = c("aut", "cre"), comment = c(ORCID = "0000-0001-7650-7754")),
@@ -146,7 +146,7 @@ Collate:
     'methods-recipe.R'
     'methods-reconnect.R'
     'methods-relate.R'
-    'methods-remapCellIDs.R'
+    'methods-remapIDs.R'
     'methods-rescale.R'
     'methods-resolver.R'
     'methods-setGiotto.R'

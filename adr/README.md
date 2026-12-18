@@ -109,6 +109,7 @@ record's *References*. 0006 onward carry them.
 | [0014](0014-multi-spatial-reads-return-one-frame.md) | A `giottoMulti`'s spatial reads return one object in one frame unless asked for a list; spatial networks merge | Proposed | 2026-12-14 |
 | [0015](0015-createnetwork-builds-and-writes-by-frame.md) | `createNetwork()` on an object builds in a frame and writes; object verbs choose with `output` | Proposed | 2026-12-15 |
 | [0016](0016-one-history-recorder-finds-its-call.md) | One history recorder, `recordGiottoStep()`, finds the call it records | Proposed | 2026-12-15 |
+| [0017](0017-subobjects-keep-ids-as-names.md) | Subobjects keep their IDs as names; a central ID registry was rejected | Rejected | 2026-12-17 |
 
 ## Backfill candidates
 

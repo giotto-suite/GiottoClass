@@ -1,0 +1,456 @@
+#' @include generics.R
+NULL
+
+#' @title Remap IDs
+#' @name remapIDs
+#' @description
+#' Change the cell or feature IDs of a giotto object, a subobject, its data,
+#' or an ID vector. Give one of:
+#' * `rename`, a named character vector `c(old = "new")`. Each old ID becomes
+#'   its new one; the rest stay. On a giotto object the rename reaches every
+#'   subobject of the spatial unit (`ids = "cell"`) or feature type
+#'   (`ids = "feat"`) in one step.
+#' * `namespace`, a sample name, which gives cell IDs the `sample::cell_ID`
+#'   form that everything read through a [giottoMulti-class] carries. For
+#'   subobjects only: a giotto object takes no namespace, and one whose cell
+#'   IDs carry one cannot join a multi.
+#'
+#' In-memory data is rewritten. Disk-backed data whose IDs are in its files
+#' records the namespace or rename and applies it when read; data that keeps
+#' its IDs in memory (expression and edge stores) is rewritten.
+#' @param x giotto object, subobject, or character vector of IDs
+#' @param y data held by `x`, such as a matrix, `data.table` or `igraph`.
+#'   Omit to remap everything `x` holds
+#' @param namespace character. The sample name. Must not contain `::`
+#' @param rename named character vector: old IDs as names, new IDs as values.
+#'   New IDs must be unique, and not already used by an ID that stays
+#' @param ids `"cell"` (default) or `"feat"`: which IDs to remap
+#' @param spat_unit,feat_type giotto object only: the spatial unit
+#'   (`ids = "cell"`) or feature type (`ids = "feat"`) to remap; the active
+#'   one by default
+#' @param ... additional params to pass
+#' @returns `x` (or `y`, when given) with remapped IDs
+#' @examples
+#' remapIDs(c("c1", "c2"), namespace = "a")
+#' remapIDs(c("c1", "c2"), rename = c(c2 = "cell_2"))
+#'
+#' g <- GiottoData::loadGiottoMini("visium")
+#' g <- remapIDs(g, rename = c("AAACAAGTATCTCCCA-1" = "spot_1"))
+#' g <- remapIDs(g, ids = "feat", rename = c(Gna12 = "GNA12"))
+NULL
+
+# A namespace only adds a prefix. Children are never modified and everything
+# read through a multi is namespaced, so nothing needs to go back to local
+# IDs. Renaming a sample changes the namespace on IDs that are already global,
+# in joint slots holding every sample, and is done by `names<-`, not here.
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("character", "missing"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (length(x) == 0L) return(x)
+        if (!is.null(namespace)) return(paste(namespace, x, sep = .gm_id_sep))
+        .rename_ids(x, rename)
+    }
+)
+
+# an empty slot (e.g. no unfiltered network) has no IDs
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("ANY", "NULL"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") NULL
+)
+
+
+# giotto object ####
+
+# One rename across every subobject of a spatial unit or feature type.
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("giotto", "missing"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        site <- "[remapIDs]"
+        # S4 keeps the generic's arguments after `...` last, so these two
+        # arrive through it
+        dots <- list(...)
+        spat_unit <- dots$spat_unit
+        feat_type <- dots$feat_type
+        if (!is.null(namespace)) {
+            stop(site, " a giotto object takes no namespace; a giottoMulti ",
+                "applies its samples' namespaces when it reads",
+                call. = FALSE)
+        }
+        nest <- if (ids == "cell") {
+            set_default_spat_unit(x, spat_unit = spat_unit)
+        } else {
+            set_default_feat_type(x, spat_unit = spat_unit,
+                feat_type = feat_type)
+        }
+        x <- .gobject_map_subobjects(x, function(s) {
+            if (!.remap_in_space(s, ids, nest)) return(s)
+            remapIDs(s, rename = rename, ids = ids,
+                feat_type = if (ids == "feat") nest)
+        })
+        id_slot <- if (ids == "cell") "cell_ID" else "feat_ID"
+        known <- slot(x, id_slot)[[nest]]
+        if (!is.null(known)) {
+            slot(x, id_slot)[[nest]] <- .rename_ids(known, rename, site)
+        }
+        initialize(x)
+    }
+)
+
+# Whether subobject `s` carries the IDs of this spatial unit or feature type
+.remap_in_space <- function(s, ids, nest) {
+    if (ids == "cell") {
+        if (inherits(s, "featMetaObj") || inherits(s, "giottoPoints")) {
+            return(FALSE)
+        }
+        if (inherits(s, "dimObj") && identical(s@reduction, "feats")) {
+            return(FALSE)
+        }
+        return(identical(tryCatch(spatUnit(s), error = function(e) NA), nest))
+    }
+    if (inherits(s, "giottoPolygon")) return(nest %in% names(s@overlaps))
+    if (inherits(s, c("exprObj", "featMetaObj", "giottoPoints")) ||
+        (inherits(s, "dimObj") && identical(s@reduction, "feats"))) {
+        return(identical(tryCatch(featType(s), error = function(e) NA), nest))
+    }
+    FALSE
+}
+
+# Apply `f` to every subobject a giotto object holds, at any nesting depth
+.gobject_map_subobjects <- function(x, f) {
+    walk <- function(v) {
+        if (is.list(v) && !isS4(v)) return(lapply(v, walk))
+        if (isS4(v) && methods::is(v, "giottoSubobject")) return(f(v))
+        v
+    }
+    for (s in c("expression", "cell_metadata", "feat_metadata",
+        "spatial_locs", "spatial_enrichment", "dimension_reduction",
+        "nn_network", "spatial_network", "spatial_info", "feat_info")) {
+        v <- slot(x, s)
+        if (!is.null(v)) slot(x, s) <- walk(v)
+    }
+    x
+}
+
+
+# subobject: everything it holds ####
+
+# The data in slot `s` of a subobject, remapped
+.remap_slot <- function(x, s, namespace, rename, ids) {
+    slot(x, s) <- remapIDs(x, slot(x, s), namespace = namespace,
+        rename = rename, ids = ids)
+    x
+}
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("exprObj", "missing"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        .remap_slot(x, "exprMat", namespace, rename, ids)
+    }
+)
+
+# a reduction's rows are its cells, or its features for a feature reduction
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("dimObj", "missing"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        rows <- if (identical(x@reduction, "feats")) "feat" else "cell"
+        if (rows != ids) return(x)
+        .remap_slot(x, "coordinates", namespace, rename, ids)
+    }
+)
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("cellMetaObj", "missing"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (ids != "cell") return(x)
+        .remap_slot(x, "metaDT", namespace, rename, ids)
+    }
+)
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("featMetaObj", "missing"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (ids != "feat") return(x)
+        .remap_slot(x, "metaDT", namespace, rename, ids)
+    }
+)
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("spatLocsObj", "missing"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (ids != "cell") return(x)
+        .remap_slot(x, "coordinates", namespace, rename, ids)
+    }
+)
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("spatEnrObj", "missing"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (ids != "cell") return(x)
+        .remap_slot(x, "enrichDT", namespace, rename, ids)
+    }
+)
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("nnNetObj", "missing"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (ids != "cell") return(x)
+        .remap_slot(x, "network", namespace, rename, ids)
+    }
+)
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("spatialNetworkObj", "missing"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (ids != "cell") return(x)
+        x <- .remap_slot(x, "network", namespace, rename, ids)
+        .remap_slot(x, "unfiltered", namespace, rename, ids)
+    }
+)
+
+
+# subobject + its data ####
+
+# The table may be shared with the child, so it is copied before the ID
+# column is written by reference.
+.remap_dt_ids <- function(x, y, ..., namespace = NULL, rename = NULL,
+    ids = "cell") {
+    col <- if (ids == "feat") "feat_ID" else "cell_ID"
+    if (!col %in% names(y)) return(y)
+    y <- data.table::copy(y)
+    data.table::set(y, j = col, value = remapIDs(as.character(y[[col]]),
+        namespace = namespace, rename = rename, ids = ids))
+    y
+}
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("spatLocsObj", "data.table"), .remap_dt_ids)
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("cellMetaObj", "data.table"), .remap_dt_ids)
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("featMetaObj", "data.table"), .remap_dt_ids)
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("spatEnrObj", "data.table"), .remap_dt_ids)
+
+# cells are columns of an expression matrix, features its rows
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("exprObj", "allMatrix"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (ids == "feat") {
+            rn <- rownames(y)
+            if (!is.null(rn)) rownames(y) <- remapIDs(rn, rename = rename)
+            return(y)
+        }
+        cn <- colnames(y)
+        if (!is.null(cn)) {
+            colnames(y) <- remapIDs(cn, namespace = namespace,
+                rename = rename, ids = ids)
+        }
+        y
+    }
+)
+
+# a dim reduction's rows are its cells or features
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("dimObj", "allMatrix"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        rn <- rownames(y)
+        if (!is.null(rn)) {
+            rownames(y) <- remapIDs(rn, namespace = namespace,
+                rename = rename, ids = ids)
+        }
+        y
+    }
+)
+
+# Edges are stored by vertex index, so only the vertex names change.
+.remap_igraph_names <- function(x, y, ..., namespace = NULL, rename = NULL,
+    ids = "cell") {
+    vn <- names(igraph::V(y))
+    if (is.null(vn)) return(y)
+    igraph::set_vertex_attr(y, "name", value = remapIDs(vn,
+        namespace = namespace, rename = rename, ids = ids))
+}
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("nnNetObj", "igraph"), .remap_igraph_names)
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("spatialNetworkObj", "igraph"),
+    .remap_igraph_names)
+
+
+# giottoPolygon ####
+
+# A polygon's cell IDs are its poly_IDs: in the geometry, the centroids, the
+# ID cache, and every overlap. Its feature IDs are those its point overlaps
+# name. Rewriting an in-memory SpatVector copies it; that is the price of
+# reading in-memory polygons through a multi, which only a store can avoid
+# by applying the namespace when it is read.
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("giottoPolygon", "missing"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (ids == "feat") {
+            ft <- list(...)$feat_type %||% setdiff(names(x@overlaps),
+                "intensity")
+            for (nm in intersect(ft, names(x@overlaps))) {
+                x@overlaps[[nm]] <- remapIDs(x, x@overlaps[[nm]],
+                    rename = rename, ids = ids)
+            }
+            return(x)
+        }
+        x@spatVector <- remapIDs(x, x@spatVector,
+            namespace = namespace, rename = rename, ids = ids)
+        x@spatVectorCentroids <- remapIDs(x, x@spatVectorCentroids,
+            namespace = namespace, rename = rename, ids = ids)
+        if (!all(is.na(x@unique_ID_cache))) {
+            x@unique_ID_cache <- remapIDs(x@unique_ID_cache,
+                namespace = namespace, rename = rename, ids = ids)
+        }
+        x@overlaps <- .remap_overlaps(x, x@overlaps,
+            namespace = namespace, rename = rename, ids = ids)
+        x
+    }
+)
+
+# Point overlaps sit by feat_type; intensity overlaps one level down, under
+# `intensity`, by image.
+.remap_overlaps <- function(x, ovlps, ...) {
+    if (length(ovlps) == 0L) return(ovlps)
+    for (nm in names(ovlps)) {
+        ovlps[[nm]] <- if (identical(nm, "intensity")) {
+            lapply(ovlps[[nm]], function(o) remapIDs(x, o, ...))
+        } else {
+            remapIDs(x, ovlps[[nm]], ...)
+        }
+    }
+    ovlps
+}
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("giottoPolygon", "SpatVector"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (!"poly_ID" %in% names(y)) return(y)
+        # Read through as.list() and write the whole attribute table back:
+        # with terra 1.9.27 on 169k polygons, as.list() reads a column in half
+        # the time of `$`, and values<- beats `$<-` for one column at every
+        # width measured (2-22 columns: 92-266 ms against 168-475 ms).
+        attrs <- terra::as.list(y)
+        attrs$poly_ID <- remapIDs(as.character(attrs$poly_ID),
+            namespace = namespace, rename = rename, ids = ids)
+        terra::values(y) <- as.data.frame(attrs)
+        y
+    }
+)
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("giottoPolygon", "overlapPointDT"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (ids == "feat") {
+            y@feat_ids <- remapIDs(y@feat_ids, rename = rename)
+            return(y)
+        }
+        y@spat_ids <- remapIDs(y@spat_ids,
+            namespace = namespace, rename = rename, ids = ids)
+        y
+    }
+)
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("giottoPolygon", "overlapIntensityDT"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        poly_ID <- NULL # NSE
+        if (ids != "cell" || !"poly_ID" %in% names(y@data)) return(y)
+        dt <- data.table::copy(y@data)
+        dt[, poly_ID := remapIDs(as.character(poly_ID),
+            namespace = namespace, rename = rename, ids = ids)]
+        y@data <- dt
+        y
+    }
+)
+
+
+# giottoPoints ####
+
+# Points name their features in the geometry's feat_ID column; the ID cache
+# follows it. A store renames as it is read, and its cache is renamed in
+# place rather than read again from every point.
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("giottoPoints", "missing"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (ids != "feat") return(x)
+        if (!inherits(x@spatVector, "SpatVector")) {
+            x@spatVector <- remapIDs(x, x@spatVector, rename = rename,
+                ids = ids)
+            if (!all(is.na(x@unique_ID_cache))) {
+                x@unique_ID_cache <- remapIDs(x@unique_ID_cache,
+                    rename = rename)
+            }
+            return(x)
+        }
+        attrs <- terra::as.list(x@spatVector)
+        attrs$feat_ID <- remapIDs(as.character(attrs$feat_ID),
+            rename = rename)
+        terra::values(x@spatVector) <- as.data.frame(attrs)
+        .refresh_id_cache(x)
+    }
+)
+
+
+# renames ####
+
+# `c(old = "new")`: names and values unique non-empty IDs, no separator
+.check_rename <- function(rename, site) {
+    old <- names(rename)
+    ok <- is.character(rename) && length(rename) > 0L && !is.null(old) &&
+        !anyNA(old) && all(nzchar(old)) && !anyDuplicated(old) &&
+        !anyNA(rename) && all(nzchar(rename)) && !anyDuplicated(rename)
+    if (!ok) {
+        stop(site, " `rename` must be a named character vector of unique ",
+            "IDs, c(old = \"new\")", call. = FALSE)
+    }
+    if (any(grepl(.gm_id_sep, rename, fixed = TRUE))) {
+        stop(site, " new IDs cannot contain '", .gm_id_sep, "'", call. = FALSE)
+    }
+    invisible(rename)
+}
+
+# Rename the matching entries of an ID vector. A new ID that an entry not
+# being renamed already uses would merge two IDs into one, so it is refused.
+.rename_ids <- function(ids, rename, site = "[remapIDs]") {
+    hit <- match(ids, names(rename))
+    renamed <- !is.na(hit)
+    if (!any(renamed)) return(ids)
+    taken <- intersect(unname(rename[unique(hit[renamed])]), ids[!renamed])
+    if (length(taken)) {
+        stop(site, " new IDs already in use: ",
+            toString(taken[seq_len(min(5L, length(taken)))]), call. = FALSE)
+    }
+    ids[renamed] <- unname(rename[hit[renamed]])
+    ids
+}

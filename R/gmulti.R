@@ -219,6 +219,9 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
     if (!is.null(objects) && length(objects) > 0L) {
         checkmate::assert_list(objects, types = "giotto", names = "unique",
             .var.name = "objects")
+        for (nm in names(objects)) {
+            .gm_refuse_namespaced_child(objects[[nm]], nm)
+        }
 
         .Object@objects <- objects
     }
@@ -418,6 +421,7 @@ setReplaceMethod("[[",
                 i, paste(built, collapse = ", ")), call. = FALSE)
         }
 
+        .gm_refuse_namespaced_child(value, i)
         x@objects[[i]] <- value
         # Default: re-initialize so id_map rebuilds and @mapping auto-seeds
         # the new sample (plan Q1). Cost is a length-vector signature check on
@@ -490,6 +494,23 @@ setMethod("[", signature(x = "giottoMulti", i = "ANY"),
         out
     }
 )
+
+# A child's cell IDs carry no namespace: the multi gives each sample its own
+# when it reads, so one already there would nest.
+.gm_refuse_namespaced_child <- function(g, name) {
+    for (su in names(g@cell_ID)) {
+        ids <- g@cell_ID[[su]]
+        if (length(ids) && any(grepl(.gm_id_sep, ids, fixed = TRUE))) {
+            stop(sprintf(paste0("[giottoMulti] child '%s' has cell IDs ",
+                "in a namespace ('%s', spat_unit '%s'). A multi gives each ",
+                "sample its namespace; rename the child's cells first, e.g. ",
+                "with remapIDs(rename =)."), name,
+                ids[grepl(.gm_id_sep, ids, fixed = TRUE)][[1L]], su),
+                call. = FALSE)
+        }
+    }
+    invisible(g)
+}
 
 #' The sample part of each global cell ID (before the first separator).
 #' @noRd
@@ -809,7 +830,7 @@ setMethod("subset", "giottoMulti",
         ids <- spatIDs(gobject@objects[[nm]], spat_unit = child_su)
         if (length(ids) == 0L) return(NULL)
         data.table::data.table(object = nm, local_id = ids,
-            global_id = remapCellIDs(ids, prefix = nm))
+            global_id = remapIDs(ids, namespace = nm))
     })
     data.table::rbindlist(parts)
 }
@@ -1319,7 +1340,7 @@ setMethod(
         data.table::data.table(
             object = nm,
             local_id = ids,
-            global_id = remapCellIDs(ids, prefix = nm)
+            global_id = remapIDs(ids, namespace = nm)
         )
     })
     parts <- Filter(Negate(is.null), parts)
@@ -2196,7 +2217,7 @@ setMethod(
             return(sprintf("%s (values = '%s', spat_unit = '%s', feat_type = '%s')",
                 nm, v_map[[nm]], r$su, r$ft))
         }
-        mat <- remapCellIDs(e, e[], prefix = nm)
+        mat <- remapIDs(e, e[], namespace = nm)
         list(mat = mat, exprObj = e, name = nm)
     })
     names(per_child) <- contributors
@@ -2269,7 +2290,7 @@ setMethod(
             return(sprintf("%s (spat_unit = '%s', feat_type = '%s')",
                 nm, r$su, r$ft))
         }
-        dt <- remapCellIDs(cm, cm[], prefix = nm)
+        dt <- remapIDs(cm, cm[], namespace = nm)
         # Sample-origin tag — matches joinGiottoObjects' convention so
         # downstream tools (e.g. runGiottoHarmony's vars_use = "list_ID"
         # default) work out of the box on the assembled multi metadata.
@@ -3530,7 +3551,7 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
 }
 
 #' Polygons in the sample's own IDs: the geometry, its centroids, the ID
-#' cache and the in-memory overlaps, everywhere `remapCellIDs()` prefixed
+#' cache and the in-memory overlaps, everywhere `remapIDs()` prefixed
 #' them. A disk-backed polygon applies a prefix as an op when it is read, so
 #' one carrying a prefix cannot be written back yet.
 #' @noRd
@@ -3918,7 +3939,7 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
                 "returned more than one set of locations; pass a single ",
                 "`name`."), nm), call. = FALSE)
         }
-        remapCellIDs(sl, prefix = nm)
+        remapIDs(sl, namespace = nm)
     }), objs)
 }
 
@@ -4213,7 +4234,7 @@ setMethod("getSpatialNetwork", signature("giottoMulti"),
                     "returned more than one network; pass a single ",
                     "`name`."), nm), call. = FALSE)
             }
-            remapCellIDs(sn, prefix = nm)
+            remapIDs(sn, namespace = nm)
         })
         if (per_sample) {
             return(stats::setNames(lapply(out, .gm_network_output,
@@ -4431,7 +4452,7 @@ setMethod("getPolygonInfo", signature("giottoMulti"),
 #' One child's polygons as `getPolygonInfo()` returns them, namespaced.
 #' @noRd
 .gm_poly_output <- function(gp, sample, want_gp, overlap = NULL) {
-    if (want_gp) return(remapCellIDs(gp, prefix = sample))
+    if (want_gp) return(remapIDs(gp, namespace = sample))
     if (!is.null(overlap)) {
         o <- gp@overlaps[[overlap]]
         if (is.null(o)) {
@@ -4439,9 +4460,9 @@ setMethod("getPolygonInfo", signature("giottoMulti"),
                 "polygon overlap information named '%s'"), sample, overlap),
                 call. = FALSE)
         }
-        return(remapCellIDs(gp, o, prefix = sample))
+        return(remapIDs(gp, o, namespace = sample))
     }
-    remapCellIDs(gp, gp[], prefix = sample)
+    remapIDs(gp, gp[], namespace = sample)
 }
 
 #' @rdname setPolygonInfo
