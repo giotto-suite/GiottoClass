@@ -1,3 +1,11 @@
+# GiottoClass 0.8.18
+
+## new
+- `spatValues()` reads a polygon's geometry as the value `"geom"`, as WKB, in the frame of `space` when one is given (`svkey("geom", poly_info = "cell")`).
+- `spatValues(output =)` returns a disk-backed object's values as a lazy `"duckdb"`, `"arrow"` or `"sedona"` query, through the object's `valuesCarrier()`, which GiottoDisk provides. An object held in memory always returns a `data.table`.
+
+## changes
+- A list of svkeys may span spatial units that share cell IDs, such as cells and nuclei: at least half of the smaller unit's IDs must match, or the call errors. Each unit's keys are full-joined as before, and the units are joined by `unit_join` (`"full"`, `"inner"`, or a unit whose cells are the rows). A `view` resolves on one unit and narrows the others.
 # GiottoClass 0.8.17
 
 ## new

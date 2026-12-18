@@ -3542,10 +3542,19 @@ setMethod("setGiottoImage", signature("giotto"), function(gobject,
 #' locations, polygon info) remain inaccessible from `spatValues(mg, ...)`
 #' regardless — use the joint-level slots as the ground truth and avoid
 #' reaching into `mg[[sample]]` for per-child content.
+#' @param output character. What the values are returned as. An object held
+#' in memory always returns a `data.table`. A disk-backed object can return a
+#' lazy query instead: `"duckdb"`, `"arrow"` or `"sedona"`, provided by
+#' GiottoDisk. A lazy query holds geometry with any pending transform applied
+#' only on `"duckdb"` and `"sedona"`.
+#' @param unit_join character. How keys on different spatial units are
+#' joined (see details): `"full"` (default), `"inner"`, or the name of one of
+#' the call's spatial units, whose cells are the rows. Keys on one spatial
+#' unit are always full-joined.
 #' @param verbose verbosity
 #' @param debug logical. (default = FALSE) See details.
 #' @returns A data.table with a cell_ID column and whichever feats were
-#' requested
+#' requested, or a lazy query of the same columns (see `output`)
 #' @details
 #' **\[search\]**\cr
 #' spatValues searches through the set of available information within the
@@ -3571,6 +3580,17 @@ setMethod("setGiottoImage", signature("giotto"), function(gobject,
 #' those columns are prefixed with the key's list name, or, for an unnamed
 #' list, with what locates the key (its `expression_values`, `slot`, etc.).
 #' If that still does not tell them apart, name the list.\cr\cr
+#' **\[spatial units\]**\cr
+#' Keys may be on different spatial units when the units share cell IDs, as
+#' cells and nuclei, or z-layers, usually do. At least half of the smaller
+#' unit's IDs must be found in the other, or the call errors. Each unit's keys
+#' are full-joined first, and the units are then joined by `unit_join`. A
+#' `view` is resolved once, on the unit `unit_join` names or else the first
+#' key's unit, and its surviving cells narrow every unit.\cr\cr
+#' **\[geometry\]**\cr
+#' `"geom"` names a polygon's geometry in polygon info
+#' (`svkey("geom", poly_info = "cell")`). It is returned as WKB, in the frame
+#' of `space` when one is given.\cr\cr
 #' **\[debug\]**\cr
 #' This function uses Giotto's accessor functions which can usually throw errors
 #' whenever a specific set of data or the features within that set do not
@@ -3616,8 +3636,12 @@ spatValues <- function(gobject,
     view = NULL,
     space = NULL,
     samples = NULL,
+    output = c("data.table", "duckdb", "arrow", "sedona"),
+    unit_join = "full",
     verbose = NULL,
     debug = FALSE) {
+    output <- match.arg(output)
+    checkmate::assert_string(unit_join, .var.name = "unit_join")
     # Accepts giotto or giottoMulti. On gmulti, expression / cell_metadata
     # getters return joint / assembled subobjects; per-child-only getters
     # (e.g. getSpatialLocations) are tryCatch-wrapped inside the
@@ -3682,13 +3706,22 @@ spatValues <- function(gobject,
     }
     # settings of the whole read: every key and spat_unit it pulls shares the
     # view's surviving sets
+    # The carrier follows the coordinator, as view resolution does: an object
+    # held in memory reads into data.tables whatever `output` asks for
+    # (adr/0018).
+    carrier <- valuesCarrier(.default_view_coordinator(gobject),
+        output = if (is.null(gobject@source)) "data.table" else output)
     read <- list(view = view, space = space, samples = samples,
-        keeps = if (!is.null(view)) .view_keeps(gobject, view))
+        keeps = if (!is.null(view)) .view_keeps(gobject, view),
+        carrier = carrier)
     if (single) {
-        return(.sv_values(gobject, keys[[1L]], read, debug = debug))
+        res <- .sv_values(gobject, keys[[1L]], read, debug = debug)
+    } else {
+        names(keys) <- names(svkey)
+        res <- .sv_key_list(gobject, keys, read, unit_join = unit_join,
+            verbose = verbose, debug = debug)
     }
-    names(keys) <- names(svkey)
-    .sv_key_list(gobject, keys, read, verbose = verbose, debug = debug)
+    carrier$finish(carrier$lift(res))
 }
 
 # The values one svkey points at, read by .sv_collect(). A key naming several
@@ -3704,6 +3737,11 @@ spatValues <- function(gobject,
         k
     })
     res <- .sv_collect(gobject, ks, read, debug = debug)
+    if (!all(vapply(res, data.table::is.data.table, logical(1L)))) {
+        stop("[spatValues] a key naming several spat_units stacks them in ",
+            "memory; read a disk-backed geometry one spat_unit at a time.",
+            call. = FALSE)
+    }
     dt_list <- Map(function(r, su) r[, spat_unit := su], res, units)
     combtable <- Reduce(rbind, dt_list)
     data.table::setcolorder(combtable, c("cell_ID", "spat_unit"))
@@ -3863,6 +3901,7 @@ spatValues <- function(gobject,
             vocab <- unlist(lapply(rs, function(r) {
                 if (sn == "expression") r$feat_ids else r$columns
             }))
+            if (sn == "spatial_info") vocab <- c(vocab, "geom")
             list(keys = rs[[1L]]$keys,
                 n = if (unread) NA_integer_ else sum(feats %in% vocab))
         })
@@ -3886,9 +3925,12 @@ spatValues <- function(gobject,
 .sv_read <- function(gobject, p, entries, read) {
     sn <- p$slot
     r <- .SV_READ[[sn]]
+    # polygon geometry is a coordinate too, so it is read in the space
+    wants_geom <- sn == "spatial_info" && any(vapply(entries,
+        function(e) "geom" %in% e$feats, logical(1L)))
     settings <- c(
         if (!is.null(read$samples)) list(samples = read$samples),
-        if (sn == "spatial_locs" && !is.null(read$space)) {
+        if ((sn == "spatial_locs" || wants_geom) && !is.null(read$space)) {
             list(space = read$space)
         })
     getter <- if (inherits(gobject, "giottoMulti") &&
@@ -3929,7 +3971,11 @@ spatValues <- function(gobject,
         obj <- .apply_view_space(r$narrow(obj, feats), gobject,
             view = read$view, keeps = read$keeps)
     }
-    vals <- r$values(obj, feats)
+    vals <- if (is.null(r$carrier_values)) {
+        r$values(obj, feats)
+    } else {
+        r$carrier_values(obj, feats, read$carrier)
+    }
     # name the pulled values in the progress message; long lists truncate
     n <- length(feats)
     lab <- paste(sprintf("'%s'", utils::head(feats, 3L)), collapse = ", ")
@@ -3941,7 +3987,7 @@ spatValues <- function(gobject,
         return(out)
     }
     for (i in ok) {
-        out[[i]] <- vals[, c("cell_ID", present[[i]]), with = FALSE]
+        out[[i]] <- read$carrier$select(vals, c("cell_ID", present[[i]]))
     }
     out
 }
@@ -4031,19 +4077,16 @@ spatValues <- function(gobject,
                 featType(o), o@reduction_method, objName(o))
         }),
     spatial_info = list(fetch = list(verbose = FALSE), prep = identity,
-        names = function(o) names(o[]),
-        # the values are attributes; centroids and overlaps would only be
-        # narrowed to be dropped
+        # the attributes, and "geom" for the geometry itself
+        names = function(o) union(names(o[]), "geom"),
+        # centroids and overlaps would only be narrowed to be dropped
         narrow = function(o, f) {
             o@spatVectorCentroids <- NULL
             o@overlaps <- NULL
             o
         },
-        values = function(o, f) {
-            vals <- data.table::as.data.table(o[])
-            data.table::setnames(vals, old = "poly_ID", new = "cell_ID")
-            vals[, unique(c("cell_ID", f)), with = FALSE]
-        },
+        # a store's geometry can stay lazy, so the carrier reads it
+        carrier_values = function(o, f, carrier) carrier$read(o, f),
         describe = function(o) sprintf("[%s] polygon info", spatUnit(o)))
 )
 
@@ -4086,9 +4129,12 @@ svkey <- function(feats,
 # keys reading the same subobject share its read (.sv_collect()). Each key is a full location (slot, item, spat_unit, feat_type), so
 # a repeated value name across keys is the expected case -- raw vs normalized,
 # expression vs metadata -- and is resolved by prefixing, not refused.
-.sv_key_list <- function(gobject, keys, read, verbose = NULL,
-    debug = FALSE) {
-    # cell IDs are only comparable within one spat_unit
+#
+# A unit's contents are one set of cells, so its keys are always full-joined.
+# Joining units is the choice `unit_join` makes, and it only means anything
+# when the units share cell IDs, which is checked rather than assumed.
+.sv_key_list <- function(gobject, keys, read, unit_join = "full",
+    verbose = NULL, debug = FALSE) {
     units <- vapply(keys, function(k) {
         u <- k@spat_unit
         if (length(u) > 1L) {
@@ -4097,11 +4143,26 @@ svkey <- function(feats,
         }
         if (is.null(u)) set_default_spat_unit(gobject = gobject) else u
     }, character(1L))
-    if (length(unique(units)) > 1L) {
-        stop("[spatValues] svkeys resolve to different spat_units (",
-            paste(unique(units), collapse = ", "), "). Cell IDs are not ",
-            "shared across units; pull each unit in its own call.",
-            call. = FALSE)
+    ulev <- unique(units)
+    if (length(ulev) > 1L) {
+        if (!unit_join %in% c("full", "inner", ulev)) {
+            stop(sprintf(paste0("[spatValues] `unit_join` is \"full\", ",
+                "\"inner\" or one of the call's spat_units (%s), not '%s'."),
+                paste(ulev, collapse = ", "), unit_join), call. = FALSE)
+        }
+        # The view resolves on one unit, and its cells narrow the rest: a
+        # step recorded on one unit cannot be evaluated on another, and the
+        # overlap check shows the IDs correspond.
+        anchor <- NULL
+        if (!is.null(read$keeps)) {
+            anchor <- .sv_view_unit(gobject, read$view) %||%
+                (if (unit_join %in% ulev) unit_join else units[[1L]])
+            keeps <- read$keeps
+            read$keeps <- function(spat_unit = NULL, feat_type = NULL) {
+                keeps(anchor, feat_type)
+            }
+        }
+        .sv_check_unit_overlap(gobject, unique(c(ulev, anchor)))
     }
 
     ks <- lapply(keys, function(k) {
@@ -4110,7 +4171,37 @@ svkey <- function(feats,
     })
     res <- .sv_collect(gobject, ks, read, debug = debug)
 
-    .sv_join_keyed(res, labels = .sv_key_labels(keys))
+    .sv_join_keyed(res, labels = .sv_key_labels(keys), units = units,
+        unit_join = unit_join, carrier = read$carrier)
+}
+
+# The spat_unit a view's filter steps were recorded on, when they agree on
+# one; NULL otherwise.
+.sv_view_unit <- function(gobject, view) {
+    steps <- .view_steps_of(giottoView(gobject, view), "filter")
+    su <- unique(unlist(lapply(steps, function(s) s$scope_args$spat_unit)))
+    if (length(su) == 1L) su else NULL
+}
+
+# Units joined on cell_ID must share most of them (adr/0018): at least half
+# of the smaller unit's IDs are found in the other. Units that do not (cells
+# and aggregate bins) would otherwise join to a table of NAs.
+.sv_check_unit_overlap <- function(gobject, units, min_share = 0.5) {
+    ids <- lapply(units, function(u) spatIDs(gobject, spat_unit = u))
+    names(ids) <- units
+    for (pair in utils::combn(units, 2L, simplify = FALSE)) {
+        a <- ids[[pair[[1L]]]]
+        b <- ids[[pair[[2L]]]]
+        n <- length(intersect(a, b))
+        small <- min(length(a), length(b))
+        if (small == 0L || n / small < min_share) {
+            stop(sprintf(paste0("[spatValues] svkeys join spat_units '%s' ",
+                "and '%s' on cell_ID, but only %d of %d IDs match. These ",
+                "units do not share cell IDs; pull each in its own call."),
+                pair[[1L]], pair[[2L]], n, small), call. = FALSE)
+        }
+    }
+    invisible(TRUE)
 }
 
 # An svkey made before it extended gkey keeps its old slots as attributes;
@@ -4138,18 +4229,20 @@ svkey <- function(feats,
     }, character(1L))
 }
 
-# Full join of per-key tables on cell_ID, in first-appearance order. Value
-# columns named by more than one table are prefixed `<label>_<name>`.
-.sv_join_keyed <- function(res, labels) {
-    vcols <- lapply(res, function(r) setdiff(colnames(r), "cell_ID"))
+# Join per-key tables on cell_ID. Value columns named by more than one table
+# are prefixed `<label>_<name>`. Each spat_unit's tables are full-joined, in
+# first-appearance order; the units are then joined by `unit_join`: "full",
+# "inner", or a unit's name, whose cells are the rows.
+.sv_join_keyed <- function(res, labels, units = NULL, unit_join = "full",
+    carrier = .sv_dt_carrier) {
+    vcols <- lapply(res, function(r) setdiff(carrier$names(r), "cell_ID"))
     counts <- table(unlist(vcols))
     shared <- names(counts)[counts > 1L]
     for (i in seq_along(res)) {
         hit <- intersect(vcols[[i]], shared)
         if (length(hit)) {
             new <- paste0(labels[[i]], "_", hit)
-            res[[i]] <- data.table::copy(res[[i]])
-            data.table::setnames(res[[i]], hit, new)
+            res[[i]] <- carrier$rename(res[[i]], hit, new)
             vcols[[i]][match(hit, vcols[[i]])] <- new
         }
     }
@@ -4161,13 +4254,16 @@ svkey <- function(feats,
             ". Name the list to prefix them.", call. = FALSE)
     }
 
-    ids <- unique(unlist(lapply(res, `[[`, "cell_ID")))
-    out <- data.table::data.table(cell_ID = ids)
-    for (i in seq_along(res)) {
-        idx <- match(ids, res[[i]]$cell_ID)
-        out[, (vcols[[i]]) := res[[i]][idx, vcols[[i]], with = FALSE]]
+    if (is.null(units)) units <- rep("", length(res))
+    ulev <- unique(units)
+    per_unit <- lapply(ulev, function(u) {
+        carrier$join(res[units == u], how = "full")
+    })
+    if (length(per_unit) == 1L) return(per_unit[[1L]])
+    if (unit_join %in% c("full", "inner")) {
+        return(carrier$join(per_unit, how = unit_join))
     }
-    out[]
+    carrier$join(per_unit, how = "left", base = match(unit_join, ulev))
 }
 
 # The slot each spatValues() search location reads, in search order.
