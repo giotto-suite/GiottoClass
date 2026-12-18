@@ -1,3 +1,11 @@
+# GiottoClass 0.8.15
+
+## bug fixes
+- `mg[i]` and `samples =` on a multi's getters narrow joint disk-backed networks to the kept samples' cells; they used to return every sample's.
+
+## changes
+- Narrowing a subobject to a set of cell or feature IDs (subsets, views, `samples =`) matches character IDs through data.table's `%chin%`, about three times faster than `%in%` at 10M cells.
+
 # GiottoClass 0.8.14
 
 ## breaking changes
