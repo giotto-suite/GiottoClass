@@ -25,7 +25,8 @@ setSpatialNetwork(gobject, x, spat_unit = NULL, name = NULL, ...)
   spat_unit = NULL,
   name = NULL,
   verbose = NULL,
-  ...
+  ...,
+  sample = NULL
 )
 }
 \arguments{
@@ -46,6 +47,11 @@ removes a specified set of spatial network information from the gobject.}
 
 \item{initialize}{(default = FALSE) whether to initialize the gobject before
 returning}
+
+\item{sample}{(giottoMulti) the one sample a network built in its own
+frame belongs to. Without it the network is written to the multi, which
+is where one built across samples in a \code{combinedSpace} lives. IDs may be
+the sample's own or \code{sample::id}}
 }
 \value{
 giotto object

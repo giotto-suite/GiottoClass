@@ -3510,6 +3510,25 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
     x
 }
 
+#' A spatial network in the sample's own IDs. Its graph keys cells by
+#' vertex name, so only the names change. A disk-backed network is built in
+#' the sample's IDs and is not rewritten here.
+#' @noRd
+.gm_localize_network <- function(x, sample, site) {
+    local <- function(g) {
+        if (!igraph::is_igraph(g)) return(g)
+        vn <- names(igraph::V(g))
+        if (is.null(vn) || !any(grepl(.gm_id_sep, vn, fixed = TRUE))) {
+            return(g)
+        }
+        igraph::set_vertex_attr(g, "name",
+            value = .gm_localize_ids(vn, sample, site))
+    }
+    x@network <- local(x@network)
+    x@unfiltered <- local(x@unfiltered)
+    x
+}
+
 #' Polygons in the sample's own IDs: the geometry, its centroids, the ID
 #' cache and the in-memory overlaps, everywhere `remapCellIDs()` prefixed
 #' them. A disk-backed polygon applies a prefix as an op when it is read, so
@@ -4249,12 +4268,35 @@ setMethod("getSpatialNetwork", signature("giottoMulti"),
 
 
 #' @rdname setSpatialNetwork
+#' @param sample (giottoMulti) the one sample a network built in its own
+#'   frame belongs to. Without it the network is written to the multi, which
+#'   is where one built across samples in a `combinedSpace` lives. IDs may be
+#'   the sample's own or `sample::id`
 #' @export
 setMethod("setSpatialNetwork", signature("giottoMulti"),
-    function(gobject, x, spat_unit = NULL, name = NULL, verbose = NULL, ...) {
+    function(gobject, x, spat_unit = NULL, name = NULL, verbose = NULL, ...,
+        sample = NULL) {
+        site <- "setSpatialNetwork"
+        .gm_refuse_samples_on_write(site, ...names())
+        if (!is.null(sample)) {
+            # a sample's own network, as spatial locations are (adr/0009)
+            sample <- .gm_write_sample(gobject, sample, site,
+                "spatial networks")
+            .gm_refuse_sep_name(name, site)
+            if (!inherits(x, "spatialNetworkObj")) {
+                stop("[gmulti ", site, "] `x` must be one spatialNetworkObj",
+                    call. = FALSE)
+            }
+            child <- gobject@objects[[sample]]
+            x <- .gm_localize_network(x, sample, site)
+            child <- setSpatialNetwork(child, x, spat_unit = spat_unit,
+                name = name, verbose = verbose, ...)
+            return(.gm_commit_sample_write(gobject, sample, child, site,
+                name %||% objName(x)))
+        }
         # A cross-sample network has to live here: no child's slot can hold
         # an edge whose endpoints are in different samples.
-        .check_setter_dots("setSpatialNetwork", gobject, ...)
+        .check_setter_dots(site, gobject, ...)
         su <- .gm_joint_key(
             spat_unit %null% .gm_key_of(x, spatUnit) %null%
                 .gm_default_handle(gobject, "spat_unit"),

@@ -15,7 +15,8 @@ createNearestNetwork(
   feats_to_use = NULL,
   expression_values = c("normalized", "scaled", "custom"),
   name = NULL,
-  return_gobject = TRUE,
+  return_gobject = deprecated(),
+  output = c("gobject", "nnNetObj", "igraph", "data.table"),
   k = 30,
   minimum_shared = 5,
   top_shared = 3,
@@ -52,7 +53,11 @@ createNearestNetwork(
 \item{name}{arbitrary name for NN network. Defaults to
 [type].[dim_reduction_to_use]}
 
-\item{return_gobject}{boolean: return giotto object (default = TRUE)}
+\item{return_gobject}{\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}} use \code{output}}
+
+\item{output}{\code{"gobject"} (default) writes the network into the object and
+returns the object; \code{"nnNetObj"}, \code{"igraph"} or \code{"data.table"} returns
+the network instead}
 
 \item{k}{number of k neighbors to use}
 

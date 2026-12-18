@@ -32,6 +32,18 @@
   labels are read from.
 - `addSpatialCentroidLocations()` on a `giottoMulti` writes each sample's
   centroids as that sample's spatial locations.
+- `createNetwork()` on a `giotto` or `giottoMulti` writes the network into the
+  object by default; `output =` returns it instead, as a network object,
+  `igraph` or `data.table`. Its `space =` is now a coordinate frame for spatial
+  input, and on a `giottoMulti` it builds spatial networks per sample or
+  across a `combinedSpace` itself, over the cells the multi's subset keeps. `key = "spatial_locs"` or
+  `"dimension_reduction"` picks the input.
+- `createSpatialNetwork()`, `createSpatialKNNnetwork()`,
+  `createSpatialDelaunayNetwork()` and `createNearestNetwork()` take `output =`
+  and deprecate `return_gobject`. On a `giottoMulti`, a returned per-sample
+  spatial network is the samples' networks merged.
+- `setSpatialNetwork()` on a `giottoMulti` takes `sample =` to write a
+  sample's own network.
 - The setters refuse an argument they do not take, naming it, instead of
   silently ignoring it. On a `giottoMulti` that includes `sample =` and
   `samples =` on the joint setters, which write for every sample.

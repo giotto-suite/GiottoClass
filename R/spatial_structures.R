@@ -205,43 +205,26 @@ createSpatialDelaunayNetwork <- function(gobject,
     options = "Pp",
     Y = TRUE, j = TRUE, S = 0,
     verbose = TRUE,
-    return_gobject = TRUE,
-    output = c("spatialNetworkObj", "data.table"),
+    return_gobject = deprecated(),
+    output = c("gobject", "spatialNetworkObj", "data.table"),
     space = NULL,
     ...) {
-    # Thin wrapper over createNetwork() + spatialNetworkObj construction.
+    # argument mapping over createNetwork(<gAny>), which builds and writes
     method <- match.arg(method, c("delaunayn_geometry", "deldir", "RTriangle"))
-
-    # `method` is kept in the wrapper's spelling for @method and the param
-    # record; the Param API calls the same backend "geometry".
+    # the Param API calls the qhull backend "geometry"
     param_method <- if (method == "delaunayn_geometry") "geometry" else method
-
-    .create_spatial_network_from_param(
-        gobject = gobject,
+    .spatial_network_wrapper(gobject,
         param = delaunayNetworkParam(
             method = param_method,
             maximum_distance = maximum_distance,
             minimum_k = minimum_k,
-            output = "igraph",
             options = options, Y = Y, j = j, S = S
         ),
-        method = method,
-        parameters = list(
-            maximum_distance = maximum_distance,
-            minimum_k = minimum_k,
-            dimensions = dimensions
-        ),
-        spat_unit = spat_unit,
-        spat_loc_name = spat_loc_name,
-        dimensions = dimensions,
-        name = name,
-        default_name = default_name,
-        verbose = verbose,
-        return_gobject = return_gobject,
-        output = output,
-        space = space,
-        ...
-    )
+        name = name, default_name = default_name, spat_unit = spat_unit,
+        spat_loc_name = spat_loc_name, dimensions = dimensions,
+        verbose = verbose, return_gobject = return_gobject,
+        output = output, space = space, site = "createSpatialDelaunayNetwork",
+        ...)
 }
 
 
@@ -275,7 +258,6 @@ createSpatialDelaunayNetwork <- function(gobject,
 #' for kNN network
 #' @param minimum_k minimum nearest neigbhours if maximum_distance != NULL
 #' @param verbose verbose
-#' @param return_gobject boolean: return giotto object (default = TRUE)
 #' @inheritParams createSpatialNetwork
 #' @param \dots additional arguments to the selected method function
 #' @returns giotto object with updated spatial network slot
@@ -310,21 +292,18 @@ createSpatialKNNnetwork <- function(gobject,
     maximum_distance = NULL,
     minimum_k = 0,
     verbose = FALSE,
-    return_gobject = TRUE,
-    output = c("spatialNetworkObj", "data.table"),
+    return_gobject = deprecated(),
+    output = c("gobject", "spatialNetworkObj", "data.table"),
     space = NULL,
     ...) {
-    # Thin wrapper over createNetwork() + spatialNetworkObj construction.
+    # argument mapping over createNetwork(<gAny>), which builds and writes
     method <- match.arg(method, c("dbscan"))
-
-    .create_spatial_network_from_param(
-        gobject = gobject,
+    .spatial_network_wrapper(gobject,
         param = kNNNetworkParam(
             k = k,
             filter = TRUE,
             maximum_distance = maximum_distance,
             minimum_k = minimum_k,
-            output = "igraph",
             # Spatial coordinates are 2-3 dimensional, where an exact kd-tree
             # search is optimal and an HNSW index never amortizes its build.
             # This is kNNNetworkParam()'s own default; stated here so a future
@@ -332,24 +311,11 @@ createSpatialKNNnetwork <- function(gobject,
             # through the approximate path.
             engine = "dbscan"
         ),
-        method = method,
-        parameters = list(
-            k = k,
-            maximum_distance = maximum_distance,
-            minimum_k = minimum_k,
-            dimensions = dimensions
-        ),
-        spat_unit = spat_unit,
-        spat_loc_name = spat_loc_name,
-        dimensions = dimensions,
-        name = name,
-        default_name = default_name,
-        verbose = verbose,
-        return_gobject = return_gobject,
-        output = output,
-        space = space,
-        ...
-    )
+        name = name, default_name = default_name, spat_unit = spat_unit,
+        spat_loc_name = spat_loc_name, dimensions = dimensions,
+        verbose = verbose, return_gobject = return_gobject,
+        output = output, space = space, site = "createSpatialKNNnetwork",
+        ...)
 }
 
 
@@ -407,14 +373,17 @@ createSpatialKNNnetwork <- function(gobject,
 #' locations. Every pair of cells within this distance of each other is
 #' connected. Required when `method = "radius"`.
 #' @param verbose be verbose
-#' @param return_gobject logical. return giotto object (default = TRUE)
-#' @param output character. Object type to return spatial network as when
-#' `return_gobject = FALSE`. (default: 'spatialNetworkObj')
-#' @param space (`giottoMulti` only) `character(1)`. Name of a coordinate
-#' frame recorded on the object, or `NULL` (default) for each sample's own
-#' native frame. The frame decides the job: every sample it covers gets a
-#' network built in that frame's coordinates, written into its own
-#' `@spatial_network` slot — so this mutates the wrapped children.
+#' @param return_gobject `r lifecycle::badge("deprecated")` use `output`
+#' @param output `"gobject"` (default) writes the network into the object and
+#'   returns the object; `"spatialNetworkObj"` or `"data.table"` returns the
+#'   network instead. On a `giottoMulti`, per-sample networks are returned
+#'   merged into one, with no edge between samples
+#' @param space `character(1)`. Name of a coordinate frame registered on
+#' the object, or `NULL` (default) for each sample's own native frame. On a
+#' `giottoMulti` the frame decides the job: a `combinedSpace` builds one
+#' network across its members, stored on the multi; otherwise each sample
+#' gets a network built in its own frame, written into that sample. See
+#' *Spatial networks* in [createNetwork()].
 #'
 #' This is **not** a sample selector. An artifact generator takes none,
 #' because once the rows are in a slot nothing downstream can tell which
@@ -458,16 +427,16 @@ createSpatialNetwork <- function(gobject,
     maximum_distance_knn = NULL,
     radius = NULL,
     verbose = FALSE,
-    return_gobject = TRUE,
-    output = c("spatialNetworkObj", "data.table"),
+    return_gobject = deprecated(),
+    output = c("gobject", "spatialNetworkObj", "data.table"),
     space = NULL,
     ...) {
-    # `space` is a COORDINATE FRAME name, not a set of samples: an artifact
-    # generator takes no sample selector, and its job size is read from the
-    # frame. See adr/0006. A giottoMulti needs no dispatch here -- all three
-    # arms below reach `.create_spatial_network_from_param()`, which reads
-    # the job size off the space for every door at once.
+    # Argument mapping over createNetwork(<gAny>), which reads the job size
+    # off `space` (adr/0006). `space` is a coordinate frame, not a set of
+    # samples: an artifact generator takes no sample selector.
     method <- match.arg(method, c("Delaunay", "kNN", "radius"))
+    output <- .wrapper_output(return_gobject, output, "createSpatialNetwork",
+        returned = "spatialNetworkObj")
 
     if (method == "kNN") {
         knn_method <- match.arg(knn_method, c("dbscan"))
@@ -486,7 +455,6 @@ createSpatialNetwork <- function(gobject,
             minimum_k = minimum_k,
             name = name,
             verbose = verbose,
-            return_gobject = return_gobject,
             output = output,
             space = space,
             ...
@@ -513,7 +481,6 @@ createSpatialNetwork <- function(gobject,
             j = j,
             S = S,
             verbose = verbose,
-            return_gobject = return_gobject,
             output = output,
             space = space,
             ...
@@ -525,324 +492,51 @@ createSpatialNetwork <- function(gobject,
                 "of the spatial locations)."
             ), call. = FALSE)
         }
-        out <- .create_spatial_network_from_param(
-            gobject = gobject,
-            param = radiusNetworkParam(
-                eps = radius, minimum_k = minimum_k, output = "igraph"
-            ),
-            method = "radius",
-            parameters = list(
-                eps = radius, minimum_k = minimum_k, dimensions = dimensions
-            ),
-            spat_unit = spat_unit,
-            spat_loc_name = spat_loc_name,
-            dimensions = dimensions,
-            name = name,
-            verbose = verbose,
-            return_gobject = return_gobject,
-            output = output,
-            space = space,
-            ...
-        )
+        out <- .spatial_network_wrapper(gobject,
+            param = radiusNetworkParam(eps = radius, minimum_k = minimum_k),
+            name = name, default_name = "radius_network",
+            spat_unit = spat_unit, spat_loc_name = spat_loc_name,
+            dimensions = dimensions, verbose = verbose, output = output,
+            space = space, site = "createSpatialNetwork", ...)
     }
 
     return(out)
 }
 
 
-# giottoMulti network builds ####
-#
-# The space says how big the job is (adr/0006), and that is the whole of the
-# decision:
-#
-#   combinedSpace  -- its samples share one coordinate system, so a job over
-#                     it is ONE job. Locations are fused across its members
-#                     into a single table of `sample::id` globals, one
-#                     network is built spanning them, and it goes in the
-#                     multi's own @spatial_network. This is the only place a
-#                     cross-sample edge can exist, and the reason that slot
-#                     exists at all.
-#   perSampleSpace -- each sample gets its own copy of the frame, so a job
-#                     over it is N independent jobs, one written per child.
-#
-# Reached from `.create_spatial_network_from_param()`, which means all three
-# public doors get it. Previously only `createSpatialNetwork()` handled a
-# multi at all and it planned every frame per-sample, so a `combinedSpace`
-# built N networks in a shared frame and missed exactly the cross-sample
-# edges it exists for; the two wrappers died on `incorrect number of
-# dimensions` because `getSpatialLocations(mg)` handed back a list.
-#
-# `param` arrives already built, which is also what retires the call-replay
-# this used to do. That machinery existed to avoid hand-listing 19 formals
-# to forward per child -- a list that went stale when `radius` arrived
-# upstream, binding at the container and reaching no child. A built `param`
-# has no formals to forget, so there is nothing left to drift. Do not
-# reintroduce a forward. See adr/0006.
-
-#' @noRd
-.csn_multi <- function(gobject, param, method, parameters, space,
-    spat_unit, spat_loc_name, dimensions, name, verbose,
-    return_gobject, output, ...) {
-    if (length(gobject@objects) == 0L) {
-        stop("[createSpatialNetwork] giottoMulti has no child gobjects",
-            call. = FALSE)
-    }
-
-    if (inherits(space, "combinedSpace")) {
-        return(.csn_combined(gobject, param = param, method = method,
-            parameters = parameters, space = space, spat_unit = spat_unit,
-            spat_loc_name = spat_loc_name, dimensions = dimensions,
-            name = name, verbose = verbose,
-            return_gobject = return_gobject, output = output, ...))
-    }
-
-    # per-sample: N artifacts, and no single one to hand back
-    if (!isTRUE(return_gobject)) {
-        stop("[createSpatialNetwork] a per-sample job builds one network ",
-            "per child, so it needs the container to write them into: ",
-            "`return_gobject = TRUE`. A combinedSpace builds one network ",
-            "and can return it.", call. = FALSE)
-    }
-    # the multi's spat_unit is a mapping handle; each child builds under its
-    # own name for it, which is where the mapping reads it back from, and a
-    # child the handle skips builds nothing (adr/0010)
-    su <- spat_unit %||% .gm_default_handle(gobject, "spat_unit")
-    su_names <- .gm_handle_names(gobject, "spat_unit", su,
-        names(gobject@objects), samples = NULL, "createSpatialNetwork")
-    for (nm in names(su_names)) {
-        gobject@objects[[nm]] <- .create_spatial_network_from_param(
-            gobject = gobject@objects[[nm]],
-            param = param, method = method, parameters = parameters,
-            spat_unit = su_names[[nm]], spat_loc_name = spat_loc_name,
-            dimensions = dimensions,
-            # composed once at the container, so every child agrees
-            name = name,
-            # the child cannot resolve the parent's frame by name, so it is
-            # handed the frame narrowed to itself
-            space = space[nm],
-            verbose = verbose, return_gobject = TRUE, output = output, ...)
-    }
-    gobject
-}
-
-# One job over a combinedSpace's members.
-#
-# Membership is derived from the recipe's steps (`names()`), never from
-# `names(@objects)` -- a space that claimed every child would restate the
-# object rather than declare anything. A sample that belongs to the layout
-# without moving says so with a `member` step.
-#' @noRd
-.csn_combined <- function(gobject, param, method, parameters, space,
-    spat_unit, spat_loc_name, dimensions, name, verbose,
-    return_gobject, output, ...) {
-    members <- names(space)
-    if (length(members) == 0L) {
-        stop("[createSpatialNetwork] combinedSpace '", space@name,
-            "' names no samples, so there is nothing to build over. ",
-            "Record a transform onto it, or declare membership with a ",
-            "member step.", call. = FALSE)
-    }
-    unknown <- setdiff(members, names(gobject@objects))
-    if (length(unknown) > 0L) {
-        stop("[createSpatialNetwork] combinedSpace '", space@name,
-            "' names sample(s) absent from the object: ",
-            toString(unknown), call. = FALSE)
-    }
-
-    # `.gm_fused_spatlocs()` owns the order that matters: scope the frame per
-    # child, apply, promote IDs to `sample::id`, THEN fold. Folding first
-    # would trip the duplicate-ID check, since children share local IDs.
-    sl <- .gm_fused_spatlocs(gobject, space,
-        spat_unit = spat_unit, name = spat_loc_name, samples = members)
-    if (is.null(sl)) {
-        stop("[createSpatialNetwork] no spatial locations found for ",
-            "sample(s): ", toString(members), call. = FALSE)
-    }
-
-    want <- if (identical(output, "data.table") && !return_gobject) {
-        "data.table"
-    } else {
-        "spatialNetworkObj"
-    }
-    built <- .spatial_network_from_locs(sl, param,
-        method = method, parameters = parameters, name = name,
-        dimensions = dimensions, spat_unit = spat_unit,
-        verbose = verbose, output = want, ...)
-
-    # One artifact, so returning it is unambiguous -- unlike the per-sample
-    # path, where there are N and no single answer.
-    if (!return_gobject) return(built)
-
-    gobject <- setSpatialNetwork(gobject, x = built,
-        spat_unit = spat_unit, name = name, verbose = verbose)
-    update_giotto_params(gobject,
-        description = "_spatial_network", toplevel = 1L)
-}
-
-
-# Build a spatial network from spatial locations and an already-constructed
-# networkParam. The gobject-free half of the job: it takes a `spatLocsObj`
-# and hands back an object, so one builder serves both a single giotto's own
-# locations and a giottoMulti's fused cross-sample locations, where the IDs
-# are `sample::id` globals and there is no single gobject to read from.
-# Everything that knows about slots stays in the caller.
-#
-# `spat_unit` is accepted rather than read off `sl` because the caller has
-# already resolved the default and the two must not disagree.
-#' @noRd
-.spatial_network_from_locs <- function(sl,
-    param,
-    method,
-    parameters,
-    name,
-    dimensions = "all",
-    spat_unit = NULL,
-    verbose = FALSE,
-    output = c("spatialNetworkObj", "data.table"),
-    ...) {
-    output <- match.arg(output, c("spatialNetworkObj", "data.table"))
-    sl_dt <- sl[]
-    coord_cols <- intersect(c("sdimx", "sdimy", "sdimz"), names(sl_dt))
-    if (!identical(dimensions, "all")) coord_cols <- coord_cols[dimensions]
-    coords <- as.matrix(sl_dt[, coord_cols, with = FALSE])
-
-    g_net <- createNetwork(coords, param,
-        node_ids = sl_dt$cell_ID, verbose = verbose, ...
-    )
-
-    if (identical(output, "data.table")) {
-        return(data.table::as.data.table(
-            igraph::as_data_frame(g_net, what = "edges")
-        ))
-    }
-
-    create_spat_net_obj(
-        name = name,
-        method = method,
-        parameters = parameters,
-        network = g_net,
-        spat_unit = spat_unit %null% spatUnit(sl),
-        provenance = prov(sl)
-    )
-}
-
-
-# Build a spatial network on cell centroids from an already-constructed
-# networkParam, and do the gobject plumbing around it.
-#
-# THE one place all three doors converge: createSpatialNetwork(),
-# createSpatialKNNnetwork() and createSpatialDelaunayNetwork() all route
-# here with `param` already built. So this is where the frame reaches the
-# name, and where a giottoMulti's job size is read off the space -- doing
-# either in a caller means doing it three times and drifting twice.
-#
-# `name` is NULL until composed here, which is why the two wrappers declare
-# `name = NULL` rather than their literal defaults: an eager default fires
-# before this function can tell a user-supplied name from a fallback, and
-# the frame prefix would then be dropped exactly when a frame was used.
-.create_spatial_network_from_param <- function(gobject,
-    param,
-    method,
-    parameters,
-    spat_unit = NULL,
-    spat_loc_name = NULL,
-    dimensions = "all",
-    name = NULL,
-    default_name = NULL,
-    verbose = FALSE,
-    return_gobject = TRUE,
-    output = c("spatialNetworkObj", "data.table"),
-    space = NULL,
-    ...) {
-    output <- match.arg(output, c("spatialNetworkObj", "data.table"))
-    spat_unit <- set_default_spat_unit(gobject, spat_unit = spat_unit)
-    sp <- .resolve_space(gobject, space)
-
-    # Default name: `<method>_network` (or the wrapper's own spelling),
-    # prefixed by the frame when one was given. The frame has to reach the
-    # name because it changes the artifact -- `rescale`, `shear` and a
-    # general `affine` change distances, so `maximum_distance` and `radius`
-    # mean different things in each, and shear changes Delaunay topology
-    # outright -- and two frames must not collide on one name. Prefixing
-    # rather than replacing keeps framed and native names the same kind of
-    # thing, so the method is still readable off either. An explicit
-    # `name =` is taken as given.
-    #
-    # (`spin` / `flip` / `spatShift` are isometries and leave the network
-    # identical; the default does not try to detect that, because whether a
-    # frame happens to be rigid is not something a name should depend on.)
-    #
-    # There is no name for the native frame -- `space = NULL` IS the native
-    # frame -- so a NULL `sp` here means "built where the data already is"
-    # and takes no prefix. That is why these three sites can test
-    # `is.null(sp)` rather than consult a sentinel.
-    #
-    # `name` is the ONLY key a frame may compose into. Never `spat_unit`:
-    # that keys expression, metadata and every nesting axis, so a
-    # frame-named unit forks the object into the same cells twice. A frame
-    # moves cells, it does not create them. See adr/0006.
+# The spatial network wrappers map their arguments onto createNetwork(<gAny>),
+# which reads the input, sizes the job by the frame (adr/0006) and writes.
+# What stays here is each wrapper's own spelling: its default name, prefixed
+# by the frame as the verb's own default is, and `dimensions = "all"`.
+.spatial_network_wrapper <- function(gobject, param, name, default_name,
+    spat_unit, spat_loc_name, dimensions, verbose, output, space, site,
+    return_gobject = deprecated(), ...) {
+    output <- .wrapper_output(return_gobject, output, site,
+        returned = "spatialNetworkObj")
     if (is.null(name)) {
-        name <- default_name %null% paste0(method, "_network")
-        if (!is.null(sp)) name <- paste0(sp@name, "_", name)
+        frame <- if (inherits(space, "giottoSpace")) space@name else space
+        name <- paste0(if (!is.null(frame)) paste0(frame, "_"), default_name)
     }
+    res <- createNetwork(gobject, param,
+        key = gkey(slot = "spatial_locs", name = spat_loc_name),
+        spat_unit = spat_unit, space = space, name = name,
+        dimensions_to_use = if (!identical(dimensions, "all")) dimensions,
+        output = output, verbose = verbose, ...)
+    if (output != "gobject") return(res)
+    update_giotto_params(res, description = "_spatial_network", toplevel = 1L)
+}
 
-    # The native frame records as NA, however the caller spelled it: an
-    # artifact built there is indistinguishable from one built with no
-    # `space` at all, because it is the same artifact.
-    #
-    # Recorded in `parameters`, not in `@provenance`: that slot answers
-    # "which spat_units were aggregated to make this", a different question,
-    # and two of its consumers assume an atomic value.
-    #
-    # Assigned rather than appended, so that the per-sample path -- which
-    # re-enters this function once per child -- records one `space` and not
-    # a second one beside it. The child computes the same value from the
-    # frame narrowed to itself, so the write is idempotent.
-    parameters[["space"]] <-
-        if (is.null(sp)) NA_character_ else sp@name
-
-    # giottoMulti: the space says how big the job is (adr/0006).
-    if (inherits(gobject, "giottoMulti")) {
-        return(.csn_multi(gobject, param = param, method = method,
-            parameters = parameters, space = sp, spat_unit = spat_unit,
-            spat_loc_name = spat_loc_name, dimensions = dimensions,
-            name = name, verbose = verbose,
-            return_gobject = return_gobject, output = output, ...))
-    }
-
-    sl <- getSpatialLocations(gobject,
-        spat_unit = spat_unit, name = spat_loc_name,
-        output = "spatLocsObj"
-    )
-    if (!is.null(sp)) {
-        sl <- .apply_space_to_subobj(sl, sp)
-    }
-
-    # An edge table is only ever the answer when there is no gobject to write
-    # into; with `return_gobject = TRUE` the object is built and set either way.
-    want <- if (identical(output, "data.table") && !return_gobject) {
-        "data.table"
-    } else {
-        "spatialNetworkObj"
-    }
-    built <- .spatial_network_from_locs(sl, param,
-        method = method, parameters = parameters, name = name,
-        dimensions = dimensions, spat_unit = spat_unit,
-        verbose = verbose, output = want, ...
-    )
-    if (identical(want, "data.table")) return(built)
-    sn_obj <- built
-
-    if (!return_gobject) return(sn_obj)
-
-    # setSpatialNetwork() reports an overwrite itself, so there is no name
-    # check here. The older wrappers above still carry one and say it twice.
-    gobject <- setSpatialNetwork(gobject,
-        x = sn_obj, spat_unit = spat_unit, name = name, verbose = verbose
-    )
-    update_giotto_params(gobject,
-        description = "_spatial_network", toplevel = 1L
-    )
+# `output` from a wrapper's deprecated `return_gobject`: TRUE writes;
+# FALSE returns the network as `output` names it, or as `returned` when
+# `output` is left at its default.
+.wrapper_output <- function(return_gobject, output, site, returned,
+    choices = c("gobject", returned, "data.table")) {
+    output <- match.arg(output[[1L]], choices)
+    if (!lifecycle::is_present(return_gobject)) return(output)
+    deprecate_soft("0.8.10", sprintf("%s(return_gobject)", site),
+        sprintf("%s(output)", site))
+    if (isTRUE(return_gobject)) return("gobject")
+    if (identical(output, "gobject")) returned else output
 }
 
 
