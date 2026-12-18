@@ -1,3 +1,9 @@
+# GiottoClass 0.8.20
+
+## bug fixes
+- A `giottoMulti` no longer lists joint expression that no sample holds, such as a `nucleus` matrix when the samples have expression only for `cell`. `filterGiotto()` and `subsetGiotto()` across every spatial unit read those entries and failed.
+- A disk-backed multi's joint expression can be normalized: an expression object accepts a union of on-disk expression stores as well as a single one.
+
 # GiottoClass 0.8.19
 
 ## changes

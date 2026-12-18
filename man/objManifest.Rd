@@ -127,8 +127,8 @@ A \code{giottoMulti}'s records describe what its getters return, and carry a
 samples through \code{\link[=gmultiMapping]{gmultiMapping()}}, keyed by the mapping's handles, with
 their \code{contributors} and, for expression and feature metadata, \code{join}. A
 contributor whose sample cannot produce the item is listed in
-\code{unsatisfiable}, since the read errors on it. A stored record shadows an
-assemblable one with the same keys.
+\code{unsatisfiable}, since the read errors on it. An item no sample holds has
+no record. A stored record shadows an assemblable one with the same keys.
 \item \code{"sample"}: spatial content that belongs to one \code{sample}, one record per
 sample, under the mapping's handles. Spatial locations list the
 \code{combinedSpace}s they fold under in \code{combined_in}.

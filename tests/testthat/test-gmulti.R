@@ -843,6 +843,30 @@ test_that("the unsatisfiable-child remedy of re-pointing the entry works", {
     expect_identical(e@misc$gmulti$resolved$b$values, "counts")
 })
 
+# Samples with a second spatial unit that has polygons but no expression, as
+# nuclei usually do.
+.mk_with_nuclei <- function(ncell, nfeat) {
+    g <- .mk_minimal(ncell, nfeat)
+    sq <- data.table::rbindlist(lapply(seq_len(ncell), function(i) {
+        data.table::data.table(poly_ID = paste0("c", i),
+            x = i + c(0, 0.5, 0.5, 0), y = c(0, 0, 0.5, 0.5))
+    }))
+    gp <- createGiottoPolygon(sq, name = "nucleus", verbose = FALSE)
+    setPolygonInfo(g, gp, verbose = FALSE, initialize = TRUE)
+}
+
+test_that("expression no sample holds is not listed or visited", {
+    mg <- suppressMessages(createGiottoMulti(list(a = .mk_with_nuclei(5, 4),
+        b = .mk_with_nuclei(3, 4))))
+    ex <- objManifest(mg, slots = "expression", output = "data.table")
+    expect_identical(ex$spat_unit, "cell")
+    # filterGiotto() subsets every spat_unit and feat_type this way
+    s <- subsetGiotto(mg, spat_unit = "cell", feat_type = "rna",
+        cell_ids = c("a::c1", "a::c2", "b::c1"), feat_ids = c("f1", "f2"),
+        spat_unit_fsub = ":all:", feat_type_ssub = ":all:", verbose = FALSE)
+    expect_setequal(spatIDs(s), c("a::c1", "a::c2", "b::c1"))
+})
+
 # joins + the panel profile (adr/0010) ####
 
 .mk_panels <- function() {

@@ -97,10 +97,11 @@ evaluate_input <- function(type, x, ...) {
     accepted_classes <- c(
         "Matrix", "DelayedMatrix", "dbMatrix", "IterableMatrix",
         "tiledb_array", "ScaledMatrix",
-        # GiottoDisk's streaming expression backend; passed through
+        # GiottoDisk's streaming expression backends, a single store and the
+        # union a multi's joint expression reads through; passed through
         # unchanged so exprObj-wrapping in normalizeGiotto / convenience
         # readers preserves the lazy parquet recipe.
-        "parquetExprStore"
+        "parquetExprBase"
     )
   
     # Main decision tree for converting inputmatrix
