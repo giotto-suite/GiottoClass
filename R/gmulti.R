@@ -2357,44 +2357,6 @@ setMethod(
     template
 }
 
-#' Fetch a child augmented with joint-only metadata columns, via the
-#' access layer.
-#'
-#' Per-child consumers (combineMetadata / combineCellData, per-panel
-#' plotting) need joint analysis columns (leiden, harmony projections ...)
-#' that by the child-immutability invariant live only on the parent's
-#' joint slot. This fetches the sample's slice through
-#' `getCellMetadata(mg, samples = )` — the access-layer choke point, so
-#' any active narrowing applies — strips the `sample::` prefix, and adds
-#' the joint-only columns to a local copy of the child. The child in
-#' `@objects` is never mutated.
-#' @noRd
-.gm_child_with_joint_meta <- function(mg, child_name) {
-    cell_ID <- NULL # NSE
-    child_g <- mg@objects[[child_name]]
-    joint_cm <- tryCatch(
-        getCellMetadata(mg, output = "data.table", samples = child_name),
-        error = function(e) NULL
-    )
-    if (is.null(joint_cm) || nrow(joint_cm) == 0L) return(child_g)
-
-    prefix <- paste0(child_name, .gm_id_sep)
-    joint_cm <- joint_cm[startsWith(cell_ID, prefix)]
-    if (nrow(joint_cm) == 0L) return(child_g)
-    joint_cm <- data.table::copy(joint_cm)
-    joint_cm[, cell_ID := substring(cell_ID, nchar(prefix) + 1L)]
-
-    child_cm <- tryCatch(pDataDT(child_g), error = function(e) NULL)
-    if (is.null(child_cm)) return(child_g)
-    joint_only <- setdiff(names(joint_cm), c(names(child_cm), "list_ID"))
-    if (length(joint_only) == 0L) return(child_g)
-
-    addCellMetadata(child_g,
-        new_metadata = joint_cm[, c("cell_ID", joint_only), with = FALSE],
-        by_column = TRUE,
-        column_cell_ID = "cell_ID")
-}
-
 
 # MULTI-SPECIFIC ACCESSORS ####
 

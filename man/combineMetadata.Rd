@@ -12,7 +12,9 @@ combineMetadata(
   spat_enr_names = NULL,
   verbose = TRUE,
   view = NULL,
-  space = NULL
+  space = NULL,
+  samples = NULL,
+  per_sample = FALSE
 )
 }
 \arguments{
@@ -32,6 +34,13 @@ combineMetadata(
 registered on \code{gobject}. The object is pre-narrowed once before any
 slot is read, so the returned table reflects the view-scoped subset in
 the frame \code{space} names.}
+
+\item{samples, per_sample}{(giottoMulti) which samples to combine, and
+whether to return one table per sample. With spatial locations the
+table is read as \code{\link[=getSpatialLocations]{getSpatialLocations()}} reads them: one sample's, or a
+\code{combinedSpace}'s members in one table, or with \code{per_sample = TRUE} a
+named list with one table per sample. Without spatial locations there
+is no frame, and the table covers every sample \code{samples} names.}
 }
 \value{
 Extended cell metadata in data.table format.

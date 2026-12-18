@@ -20,6 +20,12 @@
 #' registered on `gobject`. The object is pre-narrowed once before any
 #' slot is read, so the returned table reflects the view-scoped subset in
 #' the frame `space` names.
+#' @param samples,per_sample (giottoMulti) which samples to combine, and
+#'   whether to return one table per sample. With spatial locations the
+#'   table is read as [getSpatialLocations()] reads them: one sample's, or a
+#'   `combinedSpace`'s members in one table, or with `per_sample = TRUE` a
+#'   named list with one table per sample. Without spatial locations there
+#'   is no frame, and the table covers every sample `samples` names.
 #' @returns Extended cell metadata in data.table format.
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
@@ -33,49 +39,47 @@ combineMetadata <- function(gobject,
     spat_enr_names = NULL,
     verbose = TRUE,
     view = NULL,
-    space = NULL) {
-    # DT vars
-    cell_ID <- NULL
+    space = NULL,
+    samples = NULL,
+    per_sample = FALSE) {
+    # A giottoMulti reads through its own getters, which apply the view and
+    # space at the parent, so it is not pre-narrowed.
+    if (inherits(gobject, "giottoMulti")) {
+        spat_unit <- spat_unit %||% .gm_default_handle(gobject, "spat_unit")
+        return(.gm_combine(gobject, "combineMetadata",
+            frame = if (!is.null(spat_loc_name)) {
+                list(slot = "spatial_locs", what = "spatial locations",
+                    keys = list(spat_unit = spat_unit, name = spat_loc_name))
+            },
+            spat_unit = spat_unit, samples = samples, view = view,
+            space = space, per_sample = per_sample,
+            build = function(read) {
+                .combine_metadata_read(gobject, spat_unit = spat_unit,
+                    feat_type = feat_type, spat_loc_name = spat_loc_name,
+                    spat_enr_names = spat_enr_names, verbose = verbose,
+                    read = read)
+            }))
+    }
+    .gm_assert_multi_only(samples, per_sample, "combineMetadata")
 
-    # Pre-narrow ONCE for the slots this combine reads, before the
-    # giottoMulti branch below — a view resolves at the parent and nowhere
-    # else, and `space` is a name the parent owns that a child cannot look
-    # up. See combineCellData for the full rationale.
+    # Pre-narrow once for the slots this combine reads, so the getters below
+    # run without a view.
     if (!is.null(view) || !is.null(space)) {
         gobject <- resolveRecipe(gobject, view = view, space = space,
             slots = c("cell_metadata", "spatial_locs",
                 "spatial_enrichment"),
             spat_unit = spat_unit, feat_type = feat_type)
-        view <- NULL
-        space <- NULL
     }
+    .combine_metadata_read(gobject, spat_unit = spat_unit,
+        feat_type = feat_type, spat_loc_name = spat_loc_name,
+        spat_enr_names = spat_enr_names, verbose = verbose)
+}
 
-    # giottoMulti: dispatch only when per-child spatial slots are being
-    # combined. When `spat_loc_name = NULL`, this function only touches
-    # joint @cell_metadata (+ optional joint enrichment) — both already
-    # come as single DTs via the gmulti's joint getters, so fall through
-    # to the standard path with no per-child walk.
-    # Otherwise: per-child loop, each child augmented with joint-only
-    # metadata columns through the access layer
-    # (.gm_child_with_joint_meta -> getCellMetadata(samples = )); returns
-    # a named list of per-sample combined DTs (each in its own coord
-    # frame).
-    if (inherits(gobject, "giottoMulti") && !is.null(spat_loc_name)) {
-        children <- names(gobject@objects)
-        out <- lapply(children, function(nm) {
-            combineMetadata(.gm_child_with_joint_meta(gobject, nm),
-                spat_unit = spat_unit,
-                feat_type = feat_type,
-                spat_loc_name = spat_loc_name,
-                spat_enr_names = spat_enr_names,
-                verbose = verbose
-            )
-        })
-        names(out) <- children
-        return(out)
-    }
-
-    # Set feat_type and spat_unit
+# The reads behind combineMetadata(). `read` holds the settings a
+# giottoMulti's getters take (`samples`, `view`, `space`); a giotto, already
+# narrowed, reads with none.
+.combine_metadata_read <- function(gobject, spat_unit, feat_type,
+    spat_loc_name, spat_enr_names, verbose, read = list()) {
     spat_unit <- set_default_spat_unit(
         gobject = gobject,
         spat_unit = spat_unit
@@ -87,29 +91,28 @@ combineMetadata <- function(gobject,
     )
 
     # cell metadata
-    metadata <- getCellMetadata(
+    metadata <- do.call(getCellMetadata, c(list(
         gobject,
         spat_unit = spat_unit,
         feat_type = feat_type,
         output = "data.table"
-    )
+    ), read[intersect(names(read), c("samples", "view"))]))
 
     # spatial locations
     if (!is.null(spat_loc_name)) {
-        spatial_locs <- getSpatialLocations(
+        spatial_locs <- do.call(getSpatialLocations, c(list(
             gobject = gobject,
             spat_unit = spat_unit,
             name = spat_loc_name,
             output = "data.table",
             copy_obj = TRUE,
             verbose = verbose
-        )
+        ), read))
     } else {
         spatial_locs <- NULL
     }
 
     if (!is.null(spatial_locs)) {
-        # metadata = cbind(metadata, spatial_locs[, cell_ID := NULL])
         metadata <- data.table::merge.data.table(
             metadata,
             spatial_locs,
@@ -118,15 +121,49 @@ combineMetadata <- function(gobject,
     }
 
     # cell/spot enrichment data
-    final_meta <- .merge_spatial_enrich_info(
+    .merge_spatial_enrich_info(
         gobject = gobject,
         comb_dt = metadata,
         spat_unit = spat_unit,
         feat_type = feat_type,
-        spat_enr_names = spat_enr_names
+        spat_enr_names = spat_enr_names,
+        read = read[intersect(names(read), "samples")]
     )
+}
 
-    return(final_meta)
+# A combine on a giottoMulti (adr/0014). Content with coordinates (`frame`)
+# is read as its getter reads it: one sample, a combinedSpace's members, or
+# with `per_sample` one result per sample. The samples come from the same
+# discovery the getters use, and `build` reads each group through the
+# multi's getters, so IDs are `sample::id` and the subset, mapping, view and
+# space all apply. Without a frame there is nothing to keep apart, and one
+# result covers the samples asked for.
+.gm_combine <- function(gobject, site, frame, spat_unit, samples, view,
+    space, per_sample, build) {
+    checkmate::assert_flag(per_sample)
+    sp <- .gm_resolve_space_arg(gobject, space)
+    vw <- .gm_resolve_view_arg(gobject, view, spat_unit = spat_unit)
+    objs <- if (!is.null(frame)) {
+        .gm_spatial_samples(gobject, frame$slot, frame$keys, samples, sp, vw,
+            by_sample = .gm_cells_by_sample(gobject, spat_unit, vw$cells),
+            per_sample = per_sample, site = site, what = frame$what)
+    } else {
+        .gm_read_objects(gobject, samples, vw)
+    }
+    if (!per_sample) {
+        return(build(list(samples = objs, view = view, space = space)))
+    }
+    stats::setNames(lapply(objs, function(s) {
+        build(list(samples = s, view = view, space = space))
+    }), objs)
+}
+
+# `samples` and `per_sample` select among a giottoMulti's samples.
+.gm_assert_multi_only <- function(samples, per_sample, site) {
+    if (!is.null(samples) || !isFALSE(per_sample)) {
+        stop("[", site, "] `samples` and `per_sample` apply to a ",
+            "giottoMulti only", call. = FALSE)
+    }
 }
 
 
@@ -258,7 +295,12 @@ combineSpatialCellMetadataInfo <- function(gobject,
 #' the space transforms composed, before being combined. Pass through to
 #' plot functions (`view = "tumor_focus"`, etc.) when the combined table
 #' should reflect a view-scoped subset. On a `giottoMulti` both resolve at
-#' the parent, so every child is returned narrowed and in the same frame.
+#' the parent.
+#' @param samples,per_sample (giottoMulti) which samples to combine, and
+#'   whether to return one result per sample. Polygons and spatial locations
+#'   are read as their getters read them: one sample's, or a
+#'   `combinedSpace`'s members together, or with `per_sample = TRUE` a named
+#'   list with one result per sample. Cell IDs are `sample::cell_ID`.
 #' @concept combine cell metadata
 #' @returns data.table with combined spatial information
 #' @examples
@@ -279,14 +321,43 @@ combineCellData <- function(gobject,
     ylim = NULL,
     remove_background_polygon = TRUE,
     view = NULL,
-    space = NULL) {
+    space = NULL,
+    samples = NULL,
+    per_sample = FALSE) {
 
     checkmate::assert_numeric(xlim, len = 2L, null.ok = TRUE)
     checkmate::assert_numeric(ylim, len = 2L, null.ok = TRUE)
+    args <- list(feat_type = feat_type, include_spat_locs = include_spat_locs,
+        spat_loc_name = spat_loc_name, include_poly_info = include_poly_info,
+        poly_info = poly_info, include_spat_enr = include_spat_enr,
+        spat_enr_names = spat_enr_names, ext = ext, xlim = xlim, ylim = ylim,
+        remove_background_polygon = remove_background_polygon)
+
+    # A giottoMulti reads through its own getters, which apply the view and
+    # space at the parent, so it is not pre-narrowed. Polygons set the frame
+    # when they are read, else spatial locations.
+    if (inherits(gobject, "giottoMulti")) {
+        su <- if (length(poly_info) == 1L) poly_info else
+            .gm_default_handle(gobject, "spat_unit")
+        frame <- if (isTRUE(include_poly_info)) {
+            list(slot = "spatial_info", what = "polygons",
+                keys = list(name = su))
+        } else if (isTRUE(include_spat_locs)) {
+            list(slot = "spatial_locs", what = "spatial locations",
+                keys = list(spat_unit = su, name = spat_loc_name))
+        }
+        return(.gm_combine(gobject, "combineCellData", frame = frame,
+            spat_unit = su, samples = samples, view = view, space = space,
+            per_sample = per_sample,
+            build = function(read) {
+                do.call(.combine_cell_data_read,
+                    c(list(gobject), args, list(read = read)))
+            }))
+    }
+    .gm_assert_multi_only(samples, per_sample, "combineCellData")
 
     # Pre-narrow once for the slots this combine reads, so the getters below
-    # run without a view. It runs before the giottoMulti branch because a
-    # view and a space resolve at the parent, which a child cannot do.
+    # run without a view.
     if (!is.null(view) || !is.null(space)) {
         need_slots <- character(0L)
         if (isTRUE(include_spat_locs)) {
@@ -303,37 +374,17 @@ combineCellData <- function(gobject,
             slots = need_slots,
             spat_unit = if (length(poly_info) == 1L) poly_info,
             feat_type = feat_type)
-        view <- NULL
-        space <- NULL
     }
+    do.call(.combine_cell_data_read, c(list(gobject), args))
+}
 
-    # giottoMulti: per-child loop, each child augmented with joint-only
-    # metadata columns through the access layer. Returns a named list of
-    # per-sample combined results (each in its own coord frame, or in the
-    # frame `space` named).
-    # Cross-sample combining is deferred to a future `space =` form that
-    # aligns frames first.
-    if (inherits(gobject, "giottoMulti")) {
-        children <- names(gobject@objects)
-        out <- lapply(children, function(nm) {
-            combineCellData(.gm_child_with_joint_meta(gobject, nm),
-                feat_type = feat_type,
-                include_spat_locs = include_spat_locs,
-                spat_loc_name = spat_loc_name,
-                include_poly_info = include_poly_info,
-                poly_info = poly_info,
-                include_spat_enr = include_spat_enr,
-                spat_enr_names = spat_enr_names,
-                ext = ext,
-                xlim = xlim,
-                ylim = ylim,
-                remove_background_polygon = remove_background_polygon
-            )
-        })
-        names(out) <- children
-        return(out)
-    }
-
+# The reads behind combineCellData(). `read` holds the settings a
+# giottoMulti's getters take (`samples`, `view`, `space`); a giotto, already
+# narrowed, reads with none.
+.combine_cell_data_read <- function(gobject, feat_type, include_spat_locs,
+    spat_loc_name, include_poly_info, poly_info, include_spat_enr,
+    spat_enr_names, ext, xlim, ylim, remove_background_polygon,
+    read = list()) {
     # combine
     # 1. spatial morphology information ( = polygon)
     # 2. cell metadata
@@ -352,13 +403,13 @@ combineCellData <- function(gobject,
 
     ## spatial locations ##
     if (isTRUE(include_spat_locs)) {
-        spat_locs_dt <- getSpatialLocations(
+        spat_locs_dt <- do.call(getSpatialLocations, c(list(
             gobject = gobject,
             spat_unit = poly_info,
             name = spat_loc_name,
             output = "data.table",
             copy_obj = TRUE
-        )
+        ), read))
     } else {
         spat_locs_dt <- NULL
     }
@@ -368,11 +419,11 @@ combineCellData <- function(gobject,
     if (isTRUE(include_poly_info)) {
         # get spatial poly information. View/space already applied via
         # the pre-narrowing resolveRecipe() pass above (when supplied).
-        sv <- getPolygonInfo(
+        sv <- do.call(getPolygonInfo, c(list(
             gobject = gobject,
-            polygon_name = poly_info,
+            name = poly_info,
             return_giottoPolygon = FALSE
-        )
+        ), read))
 
         e <- ext(sv)
         need_crop <- FALSE
@@ -435,7 +486,8 @@ combineCellData <- function(gobject,
             comb_dt = comb_dt,
             spat_unit = poly_info,
             feat_type = feat_type,
-            spat_enr_names = spat_enr_names
+            spat_enr_names = spat_enr_names,
+            read = read[intersect(names(read), "samples")]
         )
     }
 
@@ -444,12 +496,12 @@ combineCellData <- function(gobject,
     res_list <- list()
     for (feat in unique(feat_type)) {
         # get spatial cell metadata
-        cell_meta <- getCellMetadata(
+        cell_meta <- do.call(getCellMetadata, c(list(
             gobject = gobject,
             spat_unit = poly_info,
             feat_type = feat,
             output = "data.table"
-        )
+        ), read[intersect(names(read), c("samples", "view"))]))
 
         # merge
         if (!is.null(comb_dt)) {
@@ -1133,7 +1185,8 @@ calculateSpatCellMetadataProportions <- function(gobject,
     comb_dt,
     spat_unit,
     feat_type,
-    spat_enr_names = NULL) {
+    spat_enr_names = NULL,
+    read = list()) {
     if (is.null(spat_enr_names)) {
         return(comb_dt)
     } # skip if not requested
@@ -1165,7 +1218,7 @@ calculateSpatCellMetadataProportions <- function(gobject,
 
     # get requested spatial enrichments and append them
     result_list <- lapply(spat_enr_names, function(enr_name) {
-        getSpatialEnrichment(
+        do.call(getSpatialEnrichment, c(list(
             gobject = gobject,
             spat_unit = spat_unit,
             feat_type = feat_type,
@@ -1173,7 +1226,7 @@ calculateSpatCellMetadataProportions <- function(gobject,
             output = "data.table",
             copy_obj = TRUE,
             set_defaults = FALSE
-        )
+        ), read))
     })
 
     final_meta <- Reduce(
