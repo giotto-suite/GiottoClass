@@ -216,3 +216,63 @@ test_that("a multi refuses children whose cell IDs carry a namespace", {
     mg <- createGiottoMulti(list(a = plain))
     expect_error(mg[["b"]] <- ns, "child 'b' has cell IDs")
 })
+
+# giottoMulti: child and joint together ------------------------------------- #
+
+.mk_remap_multi <- function() {
+    mg <- createGiottoMulti(list(a = .mk_remap_giotto(),
+        b = .mk_remap_giotto()))
+    # joint results, as an analysis on the multi would leave them
+    mg <- setExpression(mg, getExpression(mg), name = "joint",
+        verbose = FALSE)
+    cm <- getCellMetadata(mg, output = "data.table")
+    cm[, grp := seq_len(.N)]
+    setCellMetadata(mg, x = createCellMetaObj(cm), verbose = FALSE)
+}
+
+test_that("a multi renames one sample's cells in its child and joint slots", {
+    mg <- .mk_remap_multi()
+    mg <- suppressMessages(subset(mg, cells = c("a::c1", "a::c2", "b::c2")))
+    out <- remapIDs(mg, rename = c(c2 = "cell_2"), sample = "a")
+
+    expect_identical(spatIDs(out[["a"]]), c("c1", "cell_2", "c3"))
+    expect_identical(spatIDs(out[["b"]]), c("c1", "c2", "c3"))
+    joint <- colnames(getExpression(out, name = "joint", output = "matrix"))
+    expect_true(all(c("a::cell_2", "b::c2") %in% joint))
+    expect_false("a::c2" %in% joint)
+    expect_identical(getCellMetadata(out, output = "data.table")[
+        cell_ID == "a::cell_2", grp], 2L)
+    # the subset is kept, renamed
+    expect_identical(spatIDs(out), c("a::c1", "a::cell_2", "b::c2"))
+    # IDs may be given as the multi reads them
+    out2 <- remapIDs(mg, rename = c("a::c2" = "a::cell_2"), sample = "a")
+    expect_identical(spatIDs(out2), spatIDs(out))
+})
+
+test_that("a multi cell rename names one sample and stays in it", {
+    mg <- .mk_remap_multi()
+    expect_error(remapIDs(mg, rename = c(c2 = "x")), "give `sample =`")
+    expect_error(remapIDs(mg, rename = c(c2 = "x"), sample = "nope"),
+        "unknown")
+    expect_error(remapIDs(mg, rename = c("b::c2" = "x"), sample = "a"),
+        "another sample's prefix")
+    expect_error(remapIDs(mg, rename = c(c2 = "c3"), sample = "a"),
+        "already in use")
+    expect_error(remapIDs(mg, namespace = "z"), "names\\(\\)")
+})
+
+test_that("a multi renames a feature in every sample and its joint slots", {
+    mg <- .mk_remap_multi()
+    out <- remapIDs(mg, ids = "feat", rename = c(f1 = "F1"))
+    expect_identical(featIDs(out[["a"]]), c("F1", "f2"))
+    expect_identical(featIDs(out[["b"]]), c("F1", "f2"))
+    expect_identical(rownames(getExpression(out, name = "joint",
+        output = "matrix")), c("F1", "f2"))
+    expect_identical(featIDs(out), c("F1", "f2"))
+    # the subset is kept, renamed
+    sub <- suppressMessages(subset(mg, features = "f1"))
+    expect_identical(featIDs(remapIDs(sub, ids = "feat",
+        rename = c(f1 = "F1"))), "F1")
+    expect_error(remapIDs(mg, ids = "feat", rename = c(f1 = "F1"),
+        sample = "a"), "takes no `sample`")
+})

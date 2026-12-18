@@ -111,11 +111,31 @@ test_that("id_map namespaces cells globally and leaves feats passthrough", {
     expect_identical(cells$offsets, c(a = 0, b = 5))
     expect_true(all(grepl("^[ab]::c[0-9]+$", cells$global)))
 
-    feats <- mg@id_map$feats
-    # 4 features per object x 2 objects = 8 rows in long form
-    expect_identical(nrow(feats), 8L)
-    # but feature names are shared (passthrough), so global = local
-    expect_identical(feats$global_id, feats$local_id)
+    # one entry per feat_type handle: each sample's own features, which
+    # carry no namespace
+    feats <- mg@id_map$feats$rna
+    expect_identical(names(feats$local), c("a", "b"))
+    expect_identical(feats$local$a, paste0("f", 1:4))
+})
+
+test_that("featIDs reads the named feat_type", {
+    g <- .mk_minimal(5, 4)
+    m <- matrix(0, 2, 5, dimnames = list(c("p1", "p2"), paste0("c", 1:5)))
+    g <- setExpression(g, createExprObj(m, spat_unit = "cell",
+        feat_type = "protein", name = "raw"), verbose = FALSE)
+    mg <- createGiottoMulti(list(a = g, b = .mk_minimal(3, 4)))
+    expect_identical(featIDs(mg), paste0("f", 1:4))
+    expect_identical(featIDs(mg, feat_type = "protein"), c("p1", "p2"))
+    expect_error(featIDs(mg, feat_type = "nope"), "not declared")
+})
+
+test_that("a renamed child feature rebuilds the feature map", {
+    mg <- createGiottoMulti(list(a = .mk_minimal(5, 4), b = .mk_minimal(3, 4)))
+    mg@objects$a <- remapIDs(mg@objects$a, ids = "feat",
+        rename = c(f1 = "F1"))
+    mg <- initialize(mg)
+    expect_identical(featIDs(mg, samples = "a"), c("F1", paste0("f", 2:4)))
+    expect_identical(featIDs(mg), c("F1", paste0("f", 2:4), "f1"))
 })
 
 test_that("spatIDs on a giottoMulti returns global ids, local on request", {

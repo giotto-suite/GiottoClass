@@ -5,6 +5,7 @@
 \alias{remapIDs,character,missing-method}
 \alias{remapIDs,ANY,NULL-method}
 \alias{remapIDs,giotto,missing-method}
+\alias{remapIDs,giottoMulti,missing-method}
 \alias{remapIDs,exprObj,missing-method}
 \alias{remapIDs,dimObj,missing-method}
 \alias{remapIDs,cellMetaObj,missing-method}
@@ -33,6 +34,8 @@
 \S4method{remapIDs}{ANY,NULL}(x, y, ..., namespace = NULL, rename = NULL, ids = "cell")
 
 \S4method{remapIDs}{giotto,missing}(x, y, ..., namespace = NULL, rename = NULL, ids = "cell")
+
+\S4method{remapIDs}{giottoMulti,missing}(x, y, ..., namespace = NULL, rename = NULL, ids = "cell")
 
 \S4method{remapIDs}{exprObj,missing}(x, y, ..., namespace = NULL, rename = NULL, ids = "cell")
 
@@ -95,6 +98,9 @@ ID contains \code{::} only to change the namespace of one that has it}
 \item{spat_unit, feat_type}{giotto object only: the spatial unit
 (\code{ids = "cell"}) or feature type (\code{ids = "feat"}) to remap; the active
 one by default}
+
+\item{sample}{giottoMulti, \code{ids = "cell"}: the one sample whose cells are
+renamed. Old and new IDs may be the sample's own or \code{sample::id}}
 }
 \value{
 \code{x} (or \code{y}, when given) with remapped IDs
@@ -107,6 +113,9 @@ or an ID vector. Give one of:
 its new one; the rest stay. On a giotto object the rename reaches every
 subobject of the spatial unit (\code{ids = "cell"}) or feature type
 (\code{ids = "feat"}) in one step.
+On a \link[=giottoMulti-class]{giottoMulti} the rename reaches a sample's child and the
+multi's own results together: one sample's cells (\verb{sample =}), or a
+feature type's features in every sample.
 \item \code{namespace}, a sample name, which gives cell IDs the \code{sample::cell_ID}
 form that everything read through a \link[=giottoMulti-class]{giottoMulti} carries. For
 subobjects only: a giotto object takes no namespace, and one whose cell

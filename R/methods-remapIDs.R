@@ -10,6 +10,9 @@ NULL
 #'   its new one; the rest stay. On a giotto object the rename reaches every
 #'   subobject of the spatial unit (`ids = "cell"`) or feature type
 #'   (`ids = "feat"`) in one step.
+#'   On a [giottoMulti-class] the rename reaches a sample's child and the
+#'   multi's own results together: one sample's cells (`sample =`), or a
+#'   feature type's features in every sample.
 #' * `namespace`, a sample name, which gives cell IDs the `sample::cell_ID`
 #'   form that everything read through a [giottoMulti-class] carries. For
 #'   subobjects only: a giotto object takes no namespace, and one whose cell
@@ -104,6 +107,101 @@ setMethod("remapIDs", signature("giotto", "missing"),
         initialize(x)
     }
 )
+
+# giottoMulti ####
+
+# A multi holds its IDs twice: in its children, in their own form, and in its
+# joint slots, as `sample::id` for cells and as they are for features. A
+# rename changes both in one step, so they cannot drift apart. Renaming a
+# sample is `names<-`.
+
+#' @rdname remapIDs
+#' @param sample giottoMulti, `ids = "cell"`: the one sample whose cells are
+#'   renamed. Old and new IDs may be the sample's own or `sample::id`
+#' @export
+setMethod("remapIDs", signature("giottoMulti", "missing"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        site <- "[remapIDs]"
+        dots <- list(...)
+        if (!is.null(namespace)) {
+            stop(site, " a giottoMulti gives its samples their namespaces ",
+                "when it reads; rename a sample with names()", call. = FALSE)
+        }
+        x <- if (ids == "cell") {
+            .gm_rename_cells(x, rename, dots$sample, dots$spat_unit, site)
+        } else {
+            if (!is.null(dots$sample)) {
+                stop(site, " features are shared by every sample, so a ",
+                    "feature rename takes no `sample`", call. = FALSE)
+            }
+            .gm_rename_feats(x, rename, dots$feat_type, site)
+        }
+        # a rename is not a new population, so the subset is kept, renamed
+        narrowing <- x@cell_ID
+        feat_narrowing <- x@feat_ID
+        x <- initialize(x)
+        x@cell_ID <- narrowing
+        x@feat_ID <- feat_narrowing
+        x
+    }
+)
+
+# One sample's cells, in the child and in every joint subobject of a handle
+# that reads the same child unit
+.gm_rename_cells <- function(x, rename, sample, spat_unit, site) {
+    if (!checkmate::test_string(sample)) {
+        stop(site, " a giottoMulti renames one sample's cells: give ",
+            "`sample =`", call. = FALSE)
+    }
+    .gm_resolve_samples(x, sample, "remapIDs")
+    su <- spat_unit %||% .gm_default_handle(x, "spat_unit")
+    child_su <- .gm_resolve_axis(x, "spat_unit", su)$map[sample]
+    if (is.na(child_su)) {
+        stop(sprintf("%s sample '%s' does not carry spat_unit '%s' (see ",
+            "gmultiMapping(mg))", site, sample, su), call. = FALSE)
+    }
+    child_su <- unname(child_su)
+    loc <- stats::setNames(
+        .gm_localize_ids(unname(rename), sample, "remapIDs"),
+        .gm_localize_ids(names(rename), sample, "remapIDs"))
+    x@objects[[sample]] <- remapIDs(x@objects[[sample]], rename = loc,
+        spat_unit = child_su)
+
+    handles <- names(Filter(function(entry) {
+        identical(unname(entry[sample]), child_su)
+    }, x@mapping$spat_unit))
+    glob <- stats::setNames(remapIDs(unname(loc), namespace = sample),
+        remapIDs(names(loc), namespace = sample))
+    x <- .gobject_map_subobjects(x, function(s) {
+        held <- vapply(handles, function(h) .remap_in_space(s, "cell", h),
+            logical(1L))
+        if (!any(held)) return(s)
+        remapIDs(s, rename = glob)
+    }, slots = .gm_joint_slots)
+    for (h in intersect(handles, names(x@cell_ID))) {
+        x@cell_ID[[h]] <- .rename_ids(x@cell_ID[[h]], glob, site)
+    }
+    x
+}
+
+# Features, in every sample carrying the feature type and in the joint
+# subobjects of it
+.gm_rename_feats <- function(x, rename, feat_type, site) {
+    ft <- feat_type %||% .gm_default_handle(x, "feat_type")
+    names_of <- .gm_resolve_axis(x, "feat_type", ft)$map
+    for (s in names(names_of)) {
+        x@objects[[s]] <- remapIDs(x@objects[[s]], ids = "feat",
+            rename = rename, feat_type = unname(names_of[[s]]))
+    }
+    x <- .gobject_map_subobjects(x, function(s) {
+        if (!.remap_in_space(s, "feat", ft)) return(s)
+        remapIDs(s, rename = rename, ids = "feat", feat_type = ft)
+    }, slots = .gm_joint_slots)
+    if (!is.null(x@feat_ID[[ft]])) {
+        x@feat_ID[[ft]] <- .rename_ids(x@feat_ID[[ft]], rename, site)
+    }
+    x
+}
 
 # Whether subobject `s` carries the IDs of this spatial unit or feature type
 .remap_in_space <- function(s, ids, nest) {
