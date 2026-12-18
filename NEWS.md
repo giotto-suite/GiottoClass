@@ -1,3 +1,11 @@
+# GiottoClass 0.8.17
+
+## new
+- `remapIDs(mg, rename =)` on a `giottoMulti` renames IDs in a sample's child and in the multi's own results together, keeping the multi's subset: one sample's cells with `sample =` (IDs as the sample's own or `sample::id`), or a feature type's features in every sample.
+
+## bug fixes
+- `featIDs(mg, feat_type =)` returns that feature type's features; it returned the default feature type's whatever was asked. A child whose features are renamed is picked up by the multi like one whose cells are.
+
 # GiottoClass 0.8.16
 
 ## changes

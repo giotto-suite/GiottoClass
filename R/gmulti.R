@@ -71,9 +71,10 @@
 #' @slot id_map `list` with elements `cells` and `feats`. `cells` holds one
 #'   entry per spat_unit handle in `@mapping`: each sample's local IDs, the
 #'   `sample::id` globals built once from them, and each sample's offset into
-#'   the globals. `feats` is a `data.table` mapping
-#'   `(object, local_id) -> global_id`. Covers every child ID and is never
-#'   narrowed; derived from the children and `@mapping`, never edited.
+#'   the globals. `feats` holds one entry per feat_type handle: each
+#'   sample's features, which carry no namespace. Covers every child ID and
+#'   is never narrowed; derived from the children and `@mapping`, never
+#'   edited.
 #' @slot id_sig `list` of per-child ID length-signatures. With the cached
 #'   local IDs, drives id_map cache invalidation in `initialize()`.
 #' @slot mapping `list` declaring how child-level content federates up to
