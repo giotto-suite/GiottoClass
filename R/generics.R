@@ -268,6 +268,11 @@ setGeneric("fingerprint_data",
 ## setGiotto() generic ####
 setGeneric("setGiotto", function(gobject, x, ...) standardGeneric("setGiotto"))
 
+## valuesCarrier() generic ####
+# Documentation and methods found in methods-valuesCarrier.R
+setGeneric("valuesCarrier",
+    function(coordinator, output, ...) standardGeneric("valuesCarrier"))
+
 
 # coerce ####
 setGeneric("as.sf", function(x, ...) standardGeneric("as.sf"))
