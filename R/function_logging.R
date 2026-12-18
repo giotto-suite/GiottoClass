@@ -107,7 +107,10 @@ print.ghistory_item <- function(x, ...) {
 #'
 #' The history is provenance, not state: only functions that opt in are
 #' recorded. What the object holds comes from [objManifest()].
-#' @param x giotto object, a history from `objHistory()`, or the path to a
+#'
+#' A [giottoMulti-class]'s history is the steps recorded on the multi itself;
+#' each sample keeps its own.
+#' @param x giotto or giottoMulti object, a history from `objHistory()`, or the path to a
 #' [saveGiotto()] folder or its `history.ndjson`. A disk-backed project directory is read through its
 #' source: pass `name` to pick a snapshot (the most recent by default).
 #' @param summarized logical. Whether to also print a summary of the steps and
@@ -462,6 +465,11 @@ recordGiottoStep <- function(gobject,
 setGeneric(".history_build", function(x, ...) standardGeneric(".history_build"))
 
 setMethod(".history_build", signature("giotto"), function(x, ...) {
+    .history_records(x@parameters)
+})
+
+# the multi's own steps; each sample's are in that sample's history
+setMethod(".history_build", signature("giottoMulti"), function(x, ...) {
     .history_records(x@parameters)
 })
 

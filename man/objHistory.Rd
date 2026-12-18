@@ -31,7 +31,7 @@
 )
 }
 \arguments{
-\item{x}{giotto object, a history from \code{objHistory()}, or the path to a
+\item{x}{giotto or giottoMulti object, a history from \code{objHistory()}, or the path to a
 \code{\link[=saveGiotto]{saveGiotto()}} folder or its \code{history.ndjson}. A disk-backed project directory is read through its
 source: pass \code{name} to pick a snapshot (the most recent by default).}
 
@@ -63,6 +63,9 @@ result is the same as \code{objHistory()} on the object at save time.
 
 The history is provenance, not state: only functions that opt in are
 recorded. What the object holds comes from \code{\link[=objManifest]{objManifest()}}.
+
+A \link[=giottoMulti-class]{giottoMulti}'s history is the steps recorded on the multi itself;
+each sample keeps its own.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

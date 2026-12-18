@@ -96,3 +96,12 @@ test_that("a multi build writing into each sample is one step", {
     expect_identical(.n_steps(out), .n_steps(mg) + 1L)
     expect_identical(.last_step(out)$fn, "createSpatialNetwork")
 })
+
+test_that("objHistory() reads a multi's own steps", {
+    mg <- createGiottoMulti(list(a = g, b = g))
+    out <- createSpatialNetwork(mg, method = "kNN", k = 5)
+    h <- objHistory(out)
+    expect_s3_class(h, "ghistory")
+    expect_identical(h[[length(h)]]$fn, "createSpatialNetwork")
+    expect_length(objHistory(mg), 0L)
+})
