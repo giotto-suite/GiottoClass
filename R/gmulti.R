@@ -2293,12 +2293,15 @@ setMethod(
 #'   to narrow the return / target; default `NULL` returns or replaces the
 #'   full mapping list
 #' @param handle a single gmulti-level handle name (e.g. `"cell"`) under
-#'   the chosen axis; used only by the single-entry setter
+#'   the chosen axis. The getter returns that handle's entry, `NA` skips
+#'   included, and errors when the handle is not declared; the setter
+#'   replaces it
 #' @param value depends on the setter form: full mapping list,
 #'   axis-shaped list (a named character vector for `"join"`), single
 #'   per-sample-named char vector (one string for `"join"`), or `NULL`
 #' @param ... see `which` and `handle`
-#' @returns the requested mapping (full list or one axis)
+#' @returns the requested mapping (full list, one axis, or one handle's
+#'   entry)
 #' @export
 setGeneric("gmultiMapping",
     function(x, ...) standardGeneric("gmultiMapping"))
@@ -2306,10 +2309,16 @@ setGeneric("gmultiMapping",
 #' @rdname gmultiMapping
 #' @export
 setMethod("gmultiMapping", "giottoMulti",
-    function(x, which = NULL, ...) {
+    function(x, which = NULL, handle = NULL, ...) {
         if (is.null(which)) return(x@mapping)
         which <- match.arg(which, c(.gm_mapping_axes, "join"))
-        x@mapping[[which]]
+        if (is.null(handle)) return(x@mapping[[which]])
+        checkmate::assert_string(handle, .var.name = "handle")
+        # an undeclared handle is the resolver's error, in one wording for
+        # every caller; a join is declared by its feature type
+        .gm_resolve_axis(x, if (which == "join") "feat_type" else which,
+            handle)
+        x@mapping[[which]][[handle]]
     }
 )
 
