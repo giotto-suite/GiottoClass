@@ -1907,3 +1907,35 @@ test_that("label proportions run on a multi, polygons per sample", {
         spatial_network_name = "Delaunay_network", spat_unit = "aggregate"),
         res)
 })
+
+# per-sample writers (adr/0009) ####
+
+test_that("addSpatialCentroidLocations writes each sample's centroids", {
+    g <- GiottoData::loadGiottoMini("vizgen", verbose = FALSE)
+    g <- setGiotto(g, tessellate(extent = ext(g), shape = "hexagon",
+        shape_size = 60, name = "hex"), verbose = FALSE)
+    mg <- createGiottoMulti(list(a = g, b = g))
+    n_hex <- length(spatIDs(getPolygonInfo(g, name = "hex",
+        return_giottoPolygon = TRUE)))
+    mg2 <- addSpatialCentroidLocations(mg, poly_info = "hex", verbose = FALSE)
+    for (s in c("a", "b")) {
+        sl <- getSpatialLocations(mg2, spat_unit = "hex", samples = s)
+        expect_identical(nrow(sl[]), n_hex)
+        expect_true(all(startsWith(sl[]$cell_ID, paste0(s, "::"))))
+    }
+    l <- addSpatialCentroidLocations(mg, poly_info = "hex",
+        return_gobject = FALSE, verbose = FALSE)
+    expect_named(l$hex, c("a", "b"))
+    # a frozen subset narrows reads, not what a sample's write must cover
+    ms <- suppressMessages(subset(mg, spat_unit = "aggregate",
+        cells = head(spatIDs(mg, spat_unit = "aggregate"), 50)))
+    expect_no_error(addSpatialCentroidLocations(ms, poly_info = "aggregate",
+        spat_loc_name = "cent", verbose = FALSE))
+    # polygon label proportions write through it
+    p <- labelProportionsParam(labels = "leiden_clus",
+        group_method = "polygon", spat_info = "hex")
+    mg3 <- analyzeData(mg, p, spat_unit = "aggregate", output = "gobject")
+    enr <- getSpatialEnrichment(mg3, spat_unit = "hex", name = "proportions",
+        output = "data.table")
+    expect_setequal(unique(sub("::.*", "", enr$cell_ID)), c("a", "b"))
+})

@@ -30,6 +30,8 @@
   spatial locations on a multi is refused with a pointer to
   `createSpatialNetwork()`. Label proportions take `key =` naming where the
   labels are read from.
+- `addSpatialCentroidLocations()` on a `giottoMulti` writes each sample's
+  centroids as that sample's spatial locations.
 - The setters refuse an argument they do not take, naming it, instead of
   silently ignoring it. On a `giottoMulti` that includes `sample =` and
   `samples =` on the joint setters, which write for every sample.
