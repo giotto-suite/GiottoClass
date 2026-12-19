@@ -218,8 +218,8 @@ objUID <- function(x) {
 #'   samples through [gmultiMapping()], keyed by the mapping's handles, with
 #'   their `contributors` and, for expression and feature metadata, `join`. A
 #'   contributor whose sample cannot produce the item is listed in
-#'   `unsatisfiable`, since the read errors on it. A stored record shadows an
-#'   assemblable one with the same keys.
+#'   `unsatisfiable`, since the read errors on it. An item no sample holds has
+#'   no record. A stored record shadows an assemblable one with the same keys.
 #' * `"sample"`: spatial content that belongs to one `sample`, one record per
 #'   sample, under the mapping's handles. Spatial locations list the
 #'   `combinedSpace`s they fold under in `combined_in`.
@@ -717,6 +717,10 @@ setMethod(".manifest_records", signature("giottoMulti"), function(
             bad <- contrib[!vapply(contrib, function(s) {
                 has(s, sn, names_of[[s]])
             }, logical(1L))]
+            # The mapping's axes cross every spat_unit with every feat_type
+            # and values name; an item no sample holds is not content of
+            # the multi, only a combination the axes allow.
+            if (length(bad) == length(contrib)) return(NULL)
             rec <- list(slot = sn, keys = keys, class = class,
                 source = "assemblable", contributors = contrib)
             if (sn != "cell_metadata") rec$join <- join
@@ -747,7 +751,7 @@ setMethod(".manifest_records", signature("giottoMulti"), function(
                 p$contributors)))
         }
     }
-    out
+    Filter(Negate(is.null), out)
 }
 
 # What an assembled item would hold, from the samples' ID sets and the
