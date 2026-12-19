@@ -1,3 +1,8 @@
+# GiottoClass 0.8.21
+
+## bug fixes
+- `objHistory()` works on a `giottoMulti`, returning the steps recorded on the multi itself. It failed at dispatch.
+
 # GiottoClass 0.8.20
 
 ## bug fixes
