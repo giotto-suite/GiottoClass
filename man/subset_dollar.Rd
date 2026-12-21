@@ -4,7 +4,7 @@
 \alias{subset_dollar}
 \alias{`$`}
 \alias{$,giotto-method}
-\alias{$,coordDataDT-method}
+\alias{$,coordData-method}
 \alias{$,spatEnrObj-method}
 \alias{$,dimObj-method}
 \alias{$,metaData-method}
@@ -20,7 +20,7 @@
 \usage{
 \S4method{$}{giotto}(x, name)
 
-\S4method{$}{coordDataDT}(x, name)
+\S4method{$}{coordData}(x, name)
 
 \S4method{$}{spatEnrObj}(x, name)
 

@@ -110,13 +110,13 @@ setMethod(
 )
 
 
-## coordDataDT ####
+## coordData ####
 setMethod(
-    "initialize", "coordDataDT",
+    "initialize", "coordData",
     function(.Object, ...) {
         .Object <- methods::callNextMethod()
         # prepare DT for set by reference
-        if (!is.null(.Object@coordinates)) {
+        if (data.table::is.data.table(.Object@coordinates)) {
             .Object@coordinates <- data.table::setalloccol(.Object@coordinates)
         }
         .Object

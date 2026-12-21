@@ -10,11 +10,11 @@
 \alias{[,gdtData,character,missing,missing-method}
 \alias{[,gdtData,missing,numeric,missing-method}
 \alias{[,gdtData,missing,logical,missing-method}
-\alias{[,coordDataDT,ANY,ANY,missing-method}
-\alias{[,coordDataDT,missing,ANY,missing-method}
-\alias{[,coordDataDT,missing,character,missing-method}
-\alias{[,coordDataDT,ANY,missing,missing-method}
-\alias{[,coordDataDT,missing,missing,missing-method}
+\alias{[,coordData,ANY,ANY,missing-method}
+\alias{[,coordData,missing,ANY,missing-method}
+\alias{[,coordData,missing,character,missing-method}
+\alias{[,coordData,ANY,missing,missing-method}
+\alias{[,coordData,missing,missing,missing-method}
 \alias{[,giottoPoints,gIndex,missing,missing-method}
 \alias{[,metaData,missing,ANY,missing-method}
 \alias{[,metaData,missing,character,missing-method}
@@ -60,15 +60,15 @@
 
 \S4method{[}{gdtData,missing,logical,missing}(x, i, j)
 
-\S4method{[}{coordDataDT,ANY,ANY,missing}(x, i, j)
+\S4method{[}{coordData,ANY,ANY,missing}(x, i, j)
 
-\S4method{[}{coordDataDT,missing,ANY,missing}(x, i, j)
+\S4method{[}{coordData,missing,ANY,missing}(x, i, j)
 
-\S4method{[}{coordDataDT,missing,character,missing}(x, i, j)
+\S4method{[}{coordData,missing,character,missing}(x, i, j)
 
-\S4method{[}{coordDataDT,ANY,missing,missing}(x, i, j)
+\S4method{[}{coordData,ANY,missing,missing}(x, i, j)
 
-\S4method{[}{coordDataDT,missing,missing,missing}(x, i, j)
+\S4method{[}{coordData,missing,missing,missing}(x, i, j)
 
 \S4method{[}{giottoPoints,gIndex,missing,missing}(x, i, j)
 

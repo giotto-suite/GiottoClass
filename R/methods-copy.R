@@ -17,8 +17,11 @@ NULL
 
 #' @rdname copy
 #' @export
-setMethod("copy", signature(x = "coordDataDT"), function(x) {
-    x@coordinates <- data.table::copy(x@coordinates)
+setMethod("copy", signature(x = "coordData"), function(x) {
+    # a store is immutable; only an in-memory table is copied
+    if (data.table::is.data.table(x@coordinates)) {
+        x@coordinates <- data.table::copy(x@coordinates)
+    }
     x
 })
 

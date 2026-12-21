@@ -9,14 +9,16 @@
 spatLocsObj
 }
 \description{
-Framework to store spatial location information
+Spatial locations: a cell ID and an x, y point per cell. The
+points-only \link[=cellGeom-class]{cellGeom}.
 }
 \section{Slots}{
 
 \describe{
 \item{\code{name}}{name of spatLocsObj}
 
-\item{\code{coordinates}}{data.table of spatial coordinates/locations}
+\item{\code{coordinates}}{\code{data.table} (\code{cell_ID}, \code{sdimx}, \code{sdimy}) in memory, or
+a store with the same columns on disk-backed objects}
 
 \item{\code{spat_unit}}{spatial unit tag}
 
