@@ -108,6 +108,20 @@ geos was fastest on every operation; sf slowest on most. Installed: geos
 sf 94 MB. `geos_geometry` is itself an external pointer, so it is the
 engine, never the storage: WKB is parsed per operation (0.29 s / 500k).
 
+Reading a polygon file straight to WKB plus an ID column (same 500k
+polygons; vapour 0.20 with GDAL 3.8.5, an I/O library with no geometry
+operations):
+
+| file | terra | sf | vapour |
+|---|---|---|---|
+| GeoPackage, 245 MB | 2.86 | 3.84 | **1.57** |
+| GeoJSON, 597 MB | 23.4 | **18.7** | 42.8 |
+
+vapour reads geometry and attributes in separate calls, and GeoJSON has no
+index, so it parses the file twice (19.3 s geometry, 19.1 s fields); one
+pass matches sf. It is a candidate for ingestion of indexed formats only,
+and terra stays the ingestion path for now.
+
 ## Open questions
 - Which `SpatVector`-signature methods stay as conveniences (accepting a
   `SpatVector` input) after terra is no longer the storage?
