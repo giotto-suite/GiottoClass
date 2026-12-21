@@ -85,6 +85,8 @@ Each phase lands with parity tests against the terra result it replaces.
 
 - Terra stays for ingestion and rasters; only storage, and operations on
   stored geometry, leave it. Validity repair stays terra's, at ingestion.
+- `geos` is an Import of GiottoClass: the in-memory engine for stored
+  geometry, not an option.
 
 ## Engine measurements
 
@@ -107,9 +109,6 @@ sf 94 MB. `geos_geometry` is itself an external pointer, so it is the
 engine, never the storage: WKB is parsed per operation (0.29 s / 500k).
 
 ## Open questions
-
-- `geos` as an Import of GiottoClass, or a Suggest behind an engine option
-  with terra as the fallback?
 - Which `SpatVector`-signature methods stay as conveniences (accepting a
   `SpatVector` input) after terra is no longer the storage?
 
