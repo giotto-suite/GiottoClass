@@ -62,6 +62,22 @@ describe("spatial location columns before 0.9.1", {
             names(g@spatial_locs[[su]][[1]][])))
     })
 
+    it("are renamed in a giottoMulti's children", {
+        g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+        mg <- createGiottoMulti(list(a = g))
+        child <- mg@objects$a
+        su <- names(child@spatial_locs)[[1]]
+        dt <- data.table::copy(child@spatial_locs[[su]][[1]][])
+        data.table::setnames(dt, c("x_index", "y_index"), c("sdimx", "sdimy"))
+        child@spatial_locs[[su]][[1]]@coordinates <- dt
+        .gversion(child) <- numeric_version("0.9.0")
+        mg@objects$a <- child
+
+        mg <- methods::initialize(mg)
+        expect_true(all(c("x_index", "y_index") %in%
+            names(mg@objects$a@spatial_locs[[su]][[1]][])))
+    })
+
     it("are renamed when set", {
         g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
         sl <- getSpatialLocations(g)
