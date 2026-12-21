@@ -65,9 +65,8 @@ other columns.
 Each phase lands with parity tests against the terra result it replaces.
 
 1. **Format behind the accessors** (with ADR 0020 phase 1): classes hold
-   WKB; `getPolygonInfo(..., return_giottoPolygon = FALSE)` and other
-   terra-returning accessors build a `SpatVector` on request, so consumers
-   keep working.
+   WKB; accessors that return a `SpatVector` today build one on request for
+   one release, with a deprecation pointing at the geometry class.
 2. **Serialization:** drop the `.shp` round trip, `wrap()`/`unwrap()` for
    workers, and the packed classes (legacy RDS kept readable).
 3. **Coordinates and transforms:** `geom`/`crds`/`centroids`/`expanse` and
@@ -80,6 +79,10 @@ Each phase lands with parity tests against the terra result it replaces.
 6. **Downstream:** Giotto readers and analyses, GiottoVisuals (already reads
    coordinates as tables), GiottoLens `push_polygons`; GiottoDisk drops its
    terra decode of WKB where `wk` suffices.
+7. **API:** methods with a `SpatVector` signature (spatRelate, binary ops,
+   calculateOverlap, XY, affine, shear, remapIDs, crop of binpoints) move to
+   the geometry classes; `SpatVector` methods remain only on constructors
+   and setters.
 
 ## Decided (2026-12-21)
 
@@ -87,6 +90,10 @@ Each phase lands with parity tests against the terra result it replaces.
   stored geometry, leave it. Validity repair stays terra's, at ingestion.
 - `geos` is an Import of GiottoClass: the in-memory engine for stored
   geometry, not an option.
+- `SpatVector` leaves the API where possible: methods take and return the
+  suite's own geometry classes (ADR 0020). A `SpatVector` is accepted where
+  geometry enters (constructors, setters, readers) and produced only on
+  request (`as.terra()`, the vector-raster boundary).
 
 ## Engine measurements
 
@@ -108,23 +115,14 @@ geos was fastest on every operation; sf slowest on most. Installed: geos
 sf 94 MB. `geos_geometry` is itself an external pointer, so it is the
 engine, never the storage: WKB is parsed per operation (0.29 s / 500k).
 
-Reading a polygon file straight to WKB plus an ID column (same 500k
-polygons; vapour 0.20 with GDAL 3.8.5, an I/O library with no geometry
-operations):
+## Alternatives considered
 
-| file | terra | sf | vapour |
-|---|---|---|---|
-| GeoPackage, 245 MB | 2.86 | 3.84 | **1.57** |
-| GeoJSON, 597 MB | 23.4 | **18.7** | 42.8 |
-
-vapour reads geometry and attributes in separate calls, and GeoJSON has no
-index, so it parses the file twice (19.3 s geometry, 19.1 s fields); one
-pass matches sf. It is a candidate for ingestion of indexed formats only,
-and terra stays the ingestion path for now.
-
-## Open questions
-- Which `SpatVector`-signature methods stay as conveniences (accepting a
-  `SpatVector` input) after terra is no longer the storage?
+- **sf as the in-memory engine** — slowest on most operations above, and
+  converts through its own classes.
+- **vapour for ingestion** (GDAL I/O to WKB, no operations) — faster than
+  terra on GeoPackage (1.57 s vs 2.86 s for the same polygons) but twice as
+  slow on GeoJSON, which it parses once for geometry and again for
+  attributes; terra already reads every format the readers need.
 
 ## References
 
