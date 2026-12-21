@@ -397,7 +397,7 @@ evaluate_input <- function(type, x, ...) {
 
     # add spatial dimension colnames
     spatial_dimensions <- c("x", "y", "z")[seq_len(ncol(x))]
-    colnames(x) <- paste0("sdim", spatial_dimensions)
+    colnames(x) <- paste0(spatial_dimensions, "_index")
 
     # Assign first non-numeric as cell_ID
     if (!is.null(potential_cell_ids)) {

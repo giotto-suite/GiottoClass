@@ -83,9 +83,9 @@ setMethod(
 #' @rdname transpose
 #' @export
 setMethod("t", signature("spatLocsObj"), function(x) {
-    sdimy <- sdimx <- NULL
+    y_index <- x_index <- NULL
     x <- data.table::copy(x)
-    x@coordinates[, c("sdimx", "sdimy") := .(sdimy, sdimx)]
+    x@coordinates[, c("x_index", "y_index") := .(y_index, x_index)]
     return(x)
 })
 
@@ -140,9 +140,9 @@ setMethod("t", signature("affine2d"), function(x) {
 #' @method t spatLocsObj
 #' @export
 t.spatLocsObj <- function(x) {
-    sdimy <- sdimx <- NULL
+    y_index <- x_index <- NULL
     x <- data.table::copy(x)
-    x@coordinates[, c("sdimx", "sdimy") := .(sdimy, sdimx)]
+    x@coordinates[, c("x_index", "y_index") := .(y_index, x_index)]
     return(x)
 }
 

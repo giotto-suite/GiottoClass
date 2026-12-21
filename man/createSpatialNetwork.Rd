@@ -129,7 +129,7 @@ setting a minimum k for each cell.
 
 **dimensions: ** default = 'all' which takes all possible dimensions.
 Alternatively you can provide a character vector that specifies the spatial
-dimensions to use, e.g. c("sdimx', "sdimy") or a numerical vector, e.g. 2:3
+dimensions to use, e.g. c("x_index', "y_index") or a numerical vector, e.g. 2:3
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

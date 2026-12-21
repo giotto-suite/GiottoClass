@@ -1528,7 +1528,7 @@ setMethod("getSpatialLocations", signature("giotto"), function(gobject,
 #' @examples
 #' g <- GiottoData::loadGiottoMini("visium")
 #' x <- getSpatialLocations(g, output = "data.table")
-#' sl <- data.frame(cell_ID = x$cell_ID, sdimx = rnorm(624), sdimy = rnorm(624))
+#' sl <- data.frame(cell_ID = x$cell_ID, x_index = rnorm(624), y_index = rnorm(624))
 #'
 #' setSpatialLocations(gobject = g, x = createSpatLocsObj(sl, name = "raw"))
 #' @export
@@ -1614,6 +1614,7 @@ setMethod("setSpatialLocations", signature("giotto"), function(gobject,
     # NOTE: read_s4_nesting modifies spat_unit / name / provenance in this
     # frame based on the nospec_* flags.
     x <- read_s4_nesting(x)
+    x <- .update_spatlocs_cols(x)
     # Fallback for the rare case where neither the caller nor the
     # subobject supplied a name (objName(x) is NA).
     if (is.null(name)) name <- "raw"
@@ -2860,7 +2861,7 @@ setMethod("setPolygonInfo", signature("giotto"), function(gobject,
     data.table::setDT(sldf)
     data.table::setnames(sldf,
         old = c("poly_ID", "x", "y"),
-        new = c("cell_ID", "sdimx", "sdimy")
+        new = c("cell_ID", "x_index", "y_index")
     )
     createSpatLocsObj(sldf, ...)
 }

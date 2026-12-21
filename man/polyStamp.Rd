@@ -8,8 +8,8 @@ polyStamp(
   stamp_dt,
   spatlocs,
   id_col = "cell_ID",
-  x_col = "sdimx",
-  y_col = "sdimy",
+  x_col = "x_index",
+  y_col = "y_index",
   verbose = TRUE
 )
 }
@@ -18,13 +18,13 @@ polyStamp(
 Column names are expected to be 'x' and 'y' respectively}
 
 \item{spatlocs}{spatial locations with x and y coordinates where polygons
-should be stamped. Column names are 'cell_ID', 'sdimx' and 'sdimy' by default}
+should be stamped. Column names are 'cell_ID', 'x_index' and 'y_index' by default}
 
 \item{id_col}{column in spatlocs to use as IDs (default is 'cell_ID')}
 
-\item{x_col}{column in spatlocs to use as x locations (default is 'sdimx')}
+\item{x_col}{column in spatlocs to use as x locations (default is 'x_index')}
 
-\item{y_col}{column in spatlocs to use as y locations (default is 'sdimy')}
+\item{y_col}{column in spatlocs to use as y locations (default is 'y_index')}
 
 \item{verbose}{be verbose}
 }
@@ -40,8 +40,8 @@ location provided.
 # stamp shapes
 hex <- hexVertices(radius = 1)
 spatlocs <- data.table::data.table(
-    sdimx = rnorm(10, mean = 5, sd = 20),
-    sdimy = rnorm(10, mean = 5, sd = 20),
+    x_index = rnorm(10, mean = 5, sd = 20),
+    y_index = rnorm(10, mean = 5, sd = 20),
     cell_ID = paste0("spot_", seq_len(10))
 )
 random_hex <- polyStamp(hex, spatlocs)

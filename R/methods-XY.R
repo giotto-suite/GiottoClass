@@ -56,10 +56,10 @@ setMethod(
     function(x, value) {
         dt <- data.table::as.data.table(value)
         if (ncol(dt) == 2L) {
-            data.table::setnames(dt, new = c("sdimx", "sdimy"))
+            data.table::setnames(dt, new = c("x_index", "y_index"))
         }
         if (ncol(dt) == 3L) {
-            data.table::setnames(dt, new = c("sdimx", "sdimy", "sdimx"))
+            data.table::setnames(dt, new = c("x_index", "y_index", "x_index"))
         }
         x[] <- cbind(dt, x[][, "cell_ID"])
         return(x)

@@ -33,7 +33,7 @@ list of Giotto spatLocsObj
 \examples{
 df <- data.frame(
     feat_ID = c("feat_1", "feat_2", "feat_3"),
-    sdimx = c(1, 2, 3), sdimy = c(1, 2, 1)
+    x_index = c(1, 2, 3), y_index = c(1, 2, 1)
 )
 f <- tempdir()
 write.csv(df, paste0(f, "/spatlocs.csv"), row.names = FALSE)

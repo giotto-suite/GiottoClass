@@ -8,7 +8,7 @@
   spatlocs,
   rotateradians = c(xy = 0, zy = 0, xz = 0),
   rcenter = c(0, 0, 0),
-  geom = c("sdimx", "sdimy", "sdimz")
+  geom = c("x_index", "y_index", "z_index")
 )
 }
 \arguments{
@@ -22,7 +22,7 @@ treated as xy rotation.}
 coordinates (defaults to coordinate center)}
 
 \item{geom}{character. Named vector of colames of x, y, z coordinate columns.
-Default is \code{c("sdimx", "sdimy", "sdimz")}}
+Default is \code{c("x_index", "y_index", "z_index")}}
 }
 \value{
 spatial locations

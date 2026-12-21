@@ -149,7 +149,7 @@ test_that("subsetGiottoLocs works on one spat_unit", {
             output = "data.table"
         )
         # expect no values to be outside of crop bound
-        expect_true(nrow(sl[sdimx <= 6600]) == 0L)
+        expect_true(nrow(sl[x_index <= 6600]) == 0L)
     }
 
     subset_ids <- sl$cell_ID

@@ -2192,7 +2192,7 @@ overlapImagesToMatrix <- function(gobject,
         centroidsDT <- gobject@spatial_info[[poly_info]]@spatVectorCentroids
         centroidsDT <- .spatvector_to_dt(centroidsDT)
         centroidsDT_loc <- centroidsDT[, .(poly_ID, x, y)]
-        colnames(centroidsDT_loc) <- c("cell_ID", "sdimx", "sdimy")
+        colnames(centroidsDT_loc) <- c("cell_ID", "x_index", "y_index")
 
         S4_spat_locs <- createSpatLocsObj(
             name = name,
@@ -2431,20 +2431,20 @@ aggregateStacksExpression <- function(gobject,
 .combine_spatlocs <- function(spatlocs_list,
     summarize = "mean") {
     # data.table vars
-    sdimx <- sdimy <- sdimz <- NULL
+    x_index <- y_index <- z_index <- NULL
 
     newlocs <- data.table::rbindlist(spatlocs_list)
 
     if (summarize == "mean") {
-        if ("sdimz" %in% colnames(newlocs)) {
-            newlocs <- unique(newlocs[, c("sdimx", "sdimy", "sdimz") := list(
-                mean(sdimx), mean(sdimy), mean(sdimz)
+        if ("z_index" %in% colnames(newlocs)) {
+            newlocs <- unique(newlocs[, c("x_index", "y_index", "z_index") := list(
+                mean(x_index), mean(y_index), mean(z_index)
             ),
             by = "cell_ID"
             ])
         } else {
-            newlocs <- unique(newlocs[, c("sdimx", "sdimy") := list(
-                mean(sdimx), mean(sdimy)
+            newlocs <- unique(newlocs[, c("x_index", "y_index") := list(
+                mean(x_index), mean(y_index)
             ), by = "cell_ID"])
         }
     }

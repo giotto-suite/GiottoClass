@@ -127,8 +127,8 @@ test_that("relate() works on a spatLocsObj x", {
     # spatLocsObj is a data.table, so this errored with
     # 'x = "data.table", y = "SpatVector"'.
     sl <- createSpatLocsObj(
-        data.frame(cell_ID = c("a", "b"), sdimx = c(5, 5e6),
-            sdimy = c(5, 5e6)),
+        data.frame(cell_ID = c("a", "b"), x_index = c(5, 5e6),
+            y_index = c(5, 5e6)),
         verbose = FALSE)
     sv <- terra::vect(
         rbind(c(0, 0), c(10, 0), c(10, 10), c(0, 10), c(0, 0)),

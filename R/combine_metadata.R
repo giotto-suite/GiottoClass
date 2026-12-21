@@ -184,8 +184,8 @@ combineMetadata <- function(gobject,
 #' @details
 #' The returned data.table has the following columns: \cr
 #' \itemize{
-#'   \item{sdimx: spatial feature location on the x-axis}
-#'   \item{sdimy: spatial feature location on the y-axis}
+#'   \item{x_index: spatial feature location on the x-axis}
+#'   \item{y_index: spatial feature location on the y-axis}
 #'   \item{cell_ID: unique cell ID}
 #'   \item{feat: selected feature(s)}
 #'   \item{other columns that are part of the cell metadata}

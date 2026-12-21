@@ -1310,8 +1310,8 @@ test_that("locations read through the multi are written back with sample =", {
     # the child holds its own IDs; the multi reads the shifted coordinates
     expect_identical(mg@objects$b@spatial_locs$cell$raw[]$cell_ID,
         paste0("c", 1:3))
-    expect_identical(getSpatialLocations(mg, samples = "b")[]$sdimx,
-        sl[]$sdimx)
+    expect_identical(getSpatialLocations(mg, samples = "b")[]$x_index,
+        sl[]$x_index)
     # the write is in the multi's history, with its sample
     step <- attr(utils::tail(mg@parameters, 1L)[[1L]], "step")
     expect_identical(step$fn, "setSpatialLocations")
@@ -1916,7 +1916,7 @@ test_that("setGiotto sets a list of subobjects onto the multi", {
 test_that("setGiotto refuses a per-sample spatial subobject on the multi", {
     mg <- createGiottoMulti(list(a = .mk_minimal(3, 4), b = .mk_minimal(3, 4)))
     sl <- createSpatLocsObj(data.table::data.table(
-        sdimx = 1:3, sdimy = 1:3, cell_ID = paste0("c", 1:3)))
+        x_index = 1:3, y_index = 1:3, cell_ID = paste0("c", 1:3)))
     expect_error(setGiotto(mg, sl, verbose = FALSE), "belong to one sample each")
 })
 

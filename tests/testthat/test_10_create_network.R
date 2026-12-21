@@ -447,11 +447,11 @@ describe("Network Creation Functions", {
     describe("Wrapper-rewrite lockdown", {
 
         it("3D Delaunay works with delaunayn_geometry, errors otherwise", {
-            # Synthesize a 3D spat_unit by adding sdimz to the existing one
+            # Synthesize a 3D spat_unit by adding z_index to the existing one
             sl3d <- getSpatialLocations(g, output = "spatLocsObj")
             dt3d <- data.table::copy(sl3d[])
             set.seed(1)
-            dt3d[, sdimz := stats::runif(.N, 0, 50)]
+            dt3d[, z_index := stats::runif(.N, 0, 50)]
             sl3d@coordinates <- dt3d
             g3d <- setSpatialLocations(g, sl3d, verbose = FALSE)
 
@@ -715,7 +715,7 @@ describe("Network Creation Functions", {
             n <- 200L
             locs <- data.table::data.table(
                 cell_ID = sprintf("c%03d", seq_len(n)),
-                sdimx = runif(n, 0, 1000), sdimy = runif(n, 0, 1000)
+                x_index = runif(n, 0, 1000), y_index = runif(n, 0, 1000)
             )
             m <- matrix(rpois(6 * n, 5), nrow = 6L,
                         dimnames = list(paste0("g", 1:6), locs$cell_ID))
@@ -731,7 +731,7 @@ describe("Network Creation Functions", {
                 output = "data.table")
             # every edge is within eps of the *spatial* coordinates
             expect_lte(max(spatial$distance), 60)
-            ref <- as.matrix(stats::dist(as.matrix(locs[, .(sdimx, sdimy)])))
+            ref <- as.matrix(stats::dist(as.matrix(locs[, .(x_index, y_index)])))
             expect_equal(nrow(spatial), sum(ref > 0 & ref <= 60) / 2L)
 
             # the PCA-space behaviour is still reachable, but only on request
@@ -756,7 +756,7 @@ describe("Network Creation Functions", {
             n <- 200L
             locs <- data.table::data.table(
                 cell_ID = sprintf("c%03d", seq_len(n)),
-                sdimx = runif(n, 0, 1000), sdimy = runif(n, 0, 1000)
+                x_index = runif(n, 0, 1000), y_index = runif(n, 0, 1000)
             )
             m <- matrix(rpois(6 * n, 5), nrow = 6L,
                         dimnames = list(paste0("g", 1:6), locs$cell_ID))

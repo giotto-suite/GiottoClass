@@ -270,7 +270,7 @@ setMethod("plot", signature(x = "spatLocsObj", y = "missing"),
         return(invisible(NULL))
     }
 
-    if ("sdimz" %in% colnames(x)) {
+    if ("z_index" %in% colnames(x)) {
         .plot_spatlocs_3d(x, ...)
     } else {
         # 2d plotting
@@ -400,7 +400,7 @@ setMethod("plot", signature(x = "affine2d", y = "missing"), function(x, ...) {
         if (is.null(l$pch)) l$pch <- "."
     }
 
-    do.call("plot", append(l, list(x = x[]$sdimx, y = x[]$sdimy)))
+    do.call("plot", append(l, list(x = x[]$x_index, y = x[]$y_index)))
 }
 
 .plot_spatlocs_3d <- function(x, ...) {
@@ -417,9 +417,9 @@ setMethod("plot", signature(x = "affine2d", y = "missing"), function(x, ...) {
 
     l <- list(...)
     # params changes
-    l$x <- x$sdimx
-    l$y <- x$sdimy
-    l$z <- x$sdimz
+    l$x <- x$x_index
+    l$y <- x$y_index
+    l$z <- x$z_index
     if (is.null(l$xlab)) l$xlab <- "x coordinates"
     if (is.null(l$ylab)) l$ylab <- "y coordinates"
     if (is.null(l$zlab)) l$zlab <- "z coordinates"
@@ -437,9 +437,9 @@ setMethod("plot", signature(x = "affine2d", y = "missing"), function(x, ...) {
     l <- list(...)
 
     l$data <- x[]
-    l$x <- ~sdimx
-    l$y <- ~sdimy
-    l$z <- ~sdimz
+    l$x <- ~x_index
+    l$y <- ~y_index
+    l$z <- ~z_index
     l$type <- "scatter3d"
     l$mode <- "markers"
     if (!is.null(l$cex)) {

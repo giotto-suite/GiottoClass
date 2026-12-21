@@ -382,7 +382,7 @@ setMethod("show", signature("spatLocsObj"), function(object) {
     # print ranges if possible
     cat("\nranges:\n")
     col_names <- colnames(slot(object, "coordinates"))
-    coord_cols <- col_names[col_names %in% c("sdimx", "sdimy", "sdimz")]
+    coord_cols <- col_names[col_names %in% c("x_index", "y_index", "z_index")]
 
     try(
         expr = print(vapply(

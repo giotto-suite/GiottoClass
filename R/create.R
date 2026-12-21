@@ -428,8 +428,8 @@ createGiottoObject <- function(expression,
 
             spatial_locs <- data.table::data.table(
                 cell_ID = gobject@cell_ID[[spat_unit]],
-                sdimx = first_col,
-                sdimy = second_col
+                x_index = first_col,
+                y_index = second_col
             )
 
             dummySpatLocObj <- createSpatLocsObj(
@@ -821,7 +821,7 @@ createGiottoObjectSubcellular <- function(
 
             centroidsDT <- .spatvector_to_dt(centroidsDT)
             centroidsDT_loc <- centroidsDT[, .(poly_ID, x, y)]
-            colnames(centroidsDT_loc) <- c("cell_ID", "sdimx", "sdimy")
+            colnames(centroidsDT_loc) <- c("cell_ID", "x_index", "y_index")
 
             locsObj <- createSpatLocsObj(
                 name = "raw",
@@ -1676,8 +1676,8 @@ create_nn_net_obj <- function(name = "test",
 #' # from data.frame
 #' x <- data.frame(
 #'     cell_ID = c("cell_1", "cell_2", "cell_3"),
-#'     sdimx = c(6637.881, 6471.978, 6801.610),
-#'     sdimy = c(-5140.465, -4883.541, -4968.685)
+#'     x_index = c(6637.881, 6471.978, 6801.610),
+#'     y_index = c(-5140.465, -4883.541, -4968.685)
 #' )
 #' s1 <- createSpatLocsObj(coordinates = x, name = "raw")
 #' plot(s1)
@@ -1732,8 +1732,8 @@ create_spat_locs_obj <- function(name = "test",
 
     if (is.null(coordinates)) {
         coordinates <- data.table::data.table(
-            sdimx = NA_real_,
-            sdimy = NA_real_,
+            x_index = NA_real_,
+            y_index = NA_real_,
             cell_ID = NA_character_
         )
     }
@@ -3109,10 +3109,10 @@ createGiottoImage <- function(gobject = NULL,
 
 
         # Find g_image minmax (spatial) from spatial_locs in gobject
-        my_xmin <- min(spatlocs$sdimx)
-        my_xmax <- max(spatlocs$sdimx)
-        my_ymin <- min(spatlocs$sdimy)
-        my_ymax <- max(spatlocs$sdimy)
+        my_xmin <- min(spatlocs$x_index)
+        my_xmax <- max(spatlocs$x_index)
+        my_ymin <- min(spatlocs$y_index)
+        my_ymax <- max(spatlocs$y_index)
 
         if (do_manual_adj == FALSE) {
             # find automatic adjustment values
@@ -3133,15 +3133,15 @@ createGiottoImage <- function(gobject = NULL,
         }
     } else if (!is.null(spatial_locs)) {
         spatlocs <- spatial_locs
-        if (!all(c("sdimx", "sdimy") %in% colnames(spatlocs))) {
+        if (!all(c("x_index", "y_index") %in% colnames(spatlocs))) {
             stop("spatial_locs needs to be data.frame-like object with a
-                sdimx and sdimy column")
+                x_index and y_index column")
         }
         # Find g_image minmax (spatial) from spatial_locs argument
-        my_xmin <- min(spatlocs$sdimx)
-        my_xmax <- max(spatlocs$sdimx)
-        my_ymin <- min(spatlocs$sdimy)
-        my_ymax <- max(spatlocs$sdimy)
+        my_xmin <- min(spatlocs$x_index)
+        my_xmax <- max(spatlocs$x_index)
+        my_ymin <- min(spatlocs$y_index)
+        my_ymax <- max(spatlocs$y_index)
 
         if (do_manual_adj == FALSE) {
             # find auto adjustment values

@@ -133,7 +133,7 @@ plot_samples <- function(mg, highlight = NULL, ...) {
     on.exit(par(op))
     for (nm in names(locs)) {
         d <- locs[[nm]][]
-        plot(d$sdimx, d$sdimy, pch = 16, cex = 0.6, asp = 1,
+        plot(d$x_index, d$y_index, pch = 16, cex = 0.6, asp = 1,
             col = if (is.null(highlight)) "grey40" else
                 ifelse(d$cell_ID %in% highlight, "firebrick", "grey85"),
             main = nm, xlab = "", ylab = "")
@@ -206,7 +206,7 @@ locs_b <- getSpatialLocations(mg, samples = "tissue_b")
 locs_b <- spatShift(locs_b, dx = 500)
 mg <- setSpatialLocations(mg, locs_b, sample = "tissue_b")
 
-range(getSpatialLocations(mg, samples = "tissue_b")[]$sdimx)
+range(getSpatialLocations(mg, samples = "tissue_b")[]$x_index)
 ```
 
 A write may add to a sample, such as another set of locations, polygons, points
@@ -283,8 +283,8 @@ through it are still one sample at a time:
 ```{r}
 mg <- spatShift(mg, dx = 4000, space = "moved", samples = "tissue_b")
 
-range(getSpatialLocations(mg, samples = "tissue_b", space = "moved")[]$sdimx)
-range(getSpatialLocations(mg, samples = "tissue_b")[]$sdimx)   # native
+range(getSpatialLocations(mg, samples = "tissue_b", space = "moved")[]$x_index)
+range(getSpatialLocations(mg, samples = "tissue_b")[]$x_index)   # native
 ```
 
 To lay samples out together, so that their coordinates can be compared and
@@ -301,7 +301,7 @@ atlas
 
 xy <- atlas[]
 in_a <- startsWith(xy$cell_ID, "tissue_a::")
-plot(xy$sdimx, xy$sdimy, pch = 16, cex = 0.5, asp = 1,
+plot(xy$x_index, xy$y_index, pch = 16, cex = 0.5, asp = 1,
     col = ifelse(in_a, "steelblue", "darkorange"),
     xlab = "", ylab = "")
 legend("topright", legend = c("tissue_a", "tissue_b"), pch = 16,
@@ -312,7 +312,7 @@ Views and spaces combine: the view picks the cells, the space places them.
 
 ```{r}
 placed <- getSpatialLocations(mg, view = "cluster1", space = "atlas")[]
-placed[, .(cells = .N, x_min = min(sdimx), x_max = max(sdimx)),
+placed[, .(cells = .N, x_min = min(x_index), x_max = max(x_index)),
     by = .(sample = sub("::.*", "", cell_ID))]
 ```
 

@@ -9,7 +9,7 @@
   dx = 0,
   dy = 0,
   dz = 0,
-  geom = c("sdimx", "sdimy", "sdimz"),
+  geom = c("x_index", "y_index", "z_index"),
   copy_obj = TRUE
 )
 }

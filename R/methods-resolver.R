@@ -450,10 +450,10 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
     if (length(steps) == 0L) return(NULL)
     probe <- createSpatLocsObj(
         data.table::data.table(cell_ID = c("o", "x", "y"),
-            sdimx = c(0, 1, 0), sdimy = c(0, 0, 1)),
+            x_index = c(0, 1, 0), y_index = c(0, 0, 1)),
         name = "probe", verbose = FALSE)
     probe <- .apply_space_to_subobj(probe, space)
-    p <- as.matrix(probe@coordinates[, c("sdimx", "sdimy")])
+    p <- as.matrix(probe@coordinates[, c("x_index", "y_index")])
     m <- diag(3L)
     m[1:2, 1L] <- p[2L, ] - p[1L, ]
     m[1:2, 2L] <- p[3L, ] - p[1L, ]

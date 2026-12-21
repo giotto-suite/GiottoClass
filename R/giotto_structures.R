@@ -200,8 +200,8 @@
         name = "mg_ctrl_coords",
         coordinates = data.table::data.table(
             cell_ID = letters[seq_len(3)],
-            sdimx = c(0.5, 0.5, im_info$width - 0.5),
-            sdimy = c(0.5, im_info$height - 0.5, 0.5)
+            x_index = c(0.5, 0.5, im_info$width - 0.5),
+            y_index = c(0.5, im_info$height - 0.5, 0.5)
         )
     )
 }
@@ -1002,7 +1002,7 @@ addSpatialCentroidLocationsLayer <- function(gobject,
 
     # this could be 3D
     spatial_locs <- centroid_spatvector[, .(x, y, poly_ID)]
-    colnames(spatial_locs) <- c("sdimx", "sdimy", "cell_ID")
+    colnames(spatial_locs) <- c("x_index", "y_index", "cell_ID")
 
     spatial_locs <- create_spat_locs_obj(
         name = spat_loc_name,

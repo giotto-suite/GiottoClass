@@ -52,7 +52,7 @@
   xy_angle = NULL,
   zy_angle = NULL,
   xz_angle = NULL,
-  geom = c("sdimx", "sdimy", "sdimz")
+  geom = c("x_index", "y_index", "z_index")
 )
 
 \S4method{spin}{giottoLargeImage}(x, angle = NULL, x0 = NULL, y0 = NULL, ...)
@@ -91,7 +91,7 @@ Overrides angle param}
 \item{xz_angle}{spatLocsObj specific. xz plane rotation}
 
 \item{geom}{character. Named vector of colnames of x, y, (z) coordinate
-columns. Default is \code{c("sdimx", "sdimy", "sdimz")}}
+columns. Default is \code{c("x_index", "y_index", "z_index")}}
 }
 \value{
 spun object

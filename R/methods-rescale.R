@@ -146,17 +146,17 @@ setMethod(
 
 #' @rdname rescale
 #' @param geom character. Named vector of colnames of x, y, (z) coordinate
-#' columns. Default is `c("sdimx", "sdimy", "sdimz")`
+#' columns. Default is `c("x_index", "y_index", "z_index")`
 setMethod(
     "rescale", signature("data.frame"),
     function(x, fx = 1, fy = fx, fz = fx, x0, y0, z0,
-    geom = c("sdimx", "sdimy", "sdimz")) {
+    geom = c("x_index", "y_index", "z_index")) {
         x <- data.table::as.data.table(x)
 
         # find center
         if (missing(x0)) x0 <- x[, mean(range(get(geom[1L])))]
         if (missing(y0)) y0 <- x[, mean(range(get(geom[2L])))]
-        if ("sdimz" %in% names(x) & missing(z0)) {
+        if ("z_index" %in% names(x) & missing(z0)) {
             z0 <- x[, mean(range(get(geom[3L])))]
         } else {
             z0 <- 0
@@ -166,7 +166,7 @@ setMethod(
             spatlocs = x,
             scale_factor = c(x = fx, y = fy, z = fz),
             scenter = c(x = x0, y = y0, z = z0),
-            geom = c("sdimx", "sdimy", "sdimz")
+            geom = c("x_index", "y_index", "z_index")
         )
         x
     }
@@ -294,7 +294,7 @@ setMethod("rescale", signature("affine2d"), function(x, fx = 1, fy = fx, x0, y0)
 #' @param scenter center from which to scale spatial coordinates. Given as
 #' vector of xy(z) coordinates. Default is `c(0, 0, 0)`
 #' @param geom character. Named vector of colnames of x, y, (z) coordinate
-#' columns. Default is `c("sdimx", "sdimy", "sdimz")`
+#' columns. Default is `c("x_index", "y_index", "z_index")`
 #' @returns spatial locations
 #' @details \code{scale_factor} either given as a single value where it will
 #' be applied to x, y, and z (if available) dimensions or as a vector of named
@@ -303,7 +303,7 @@ setMethod("rescale", signature("affine2d"), function(x, fx = 1, fy = fx, x0, y0)
 .scale_spatial_locations <- function(spatlocs,
     scale_factor = c(1, 1, 1),
     scenter = c(0, 0, 0),
-    geom = c("sdimx", "sdimy", "sdimz")) {
+    geom = c("x_index", "y_index", "z_index")) {
     checkmate::assert_data_table(spatlocs)
 
     xyz <- c("x", "y", "z")

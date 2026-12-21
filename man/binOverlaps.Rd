@@ -28,7 +28,7 @@ ids <- paste0("bin", seq_len(nrow(xy)))
 m <- Matrix::sparseMatrix(i = rep(1L, nrow(xy)), j = seq_len(nrow(xy)),
     x = 1, dimnames = list("g1", ids))
 bp <- createGiottoBinPoints(createExprObj(m), createSpatLocsObj(
-    data.frame(sdimx = xy$x, sdimy = xy$y, cell_ID = ids)))
+    data.frame(x_index = xy$x, y_index = xy$y, cell_ID = ids)))
 gp <- createGiottoPolygon(data.frame(poly_ID = "a",
     x = c(0, 2, 2, 0), y = c(0, 0, 2, 2)))
 binOverlaps(calculateOverlap(gp, bp), bp)

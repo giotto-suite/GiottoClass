@@ -135,7 +135,7 @@ setMethod("shear", signature("affine2d"), function(x, fx = 0, fy = 0, x0, y0, ..
         x,
         fx = 0, fy = 0,
         x0, y0,
-        geom = c("sdimx", "sdimy", "sdimz"),
+        geom = c("x_index", "y_index", "z_index"),
         ...) {
     x <- data.table::copy(x)
     xyz <- c("x", "y", "z")

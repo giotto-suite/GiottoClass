@@ -15,7 +15,7 @@
     m <- Matrix::sparseMatrix(i = rep(1:2, length.out = nrow(xy)),
         j = seq_len(nrow(xy)), x = 1, dims = c(2L, nrow(xy)),
         dimnames = list(c("g1", "g2"), ids))
-    sl <- data.table::data.table(sdimx = xy$x, sdimy = xy$y, cell_ID = ids)
+    sl <- data.table::data.table(x_index = xy$x, y_index = xy$y, cell_ID = ids)
     createGiottoBinPoints(createExprObj(m), createSpatLocsObj(sl), ...)
 }
 

@@ -1,3 +1,8 @@
+# GiottoClass 0.9.1
+
+## breaking changes
+- Spatial location columns are renamed `sdimx` / `sdimy` / `sdimz` → `x_index` / `y_index` / `z_index`, the names GiottoDisk's stores already use. Saved objects are renamed on load, as is a `spatLocsObj` passed to `setSpatialLocations()` or `initialize()`; `dimensions = c("sdimx", "sdimy")` still selects them. Network edge tables keep `sdimx_begin` etc.
+
 # GiottoClass 0.9.0
 
 ## changes

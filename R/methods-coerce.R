@@ -178,7 +178,7 @@ as.data.frame.overlapIntensityDT <- function(x, ...) {
 #' @export
 setMethod("as.matrix", signature("spatLocsObj"), function(x, id_rownames = TRUE, ...) {
     x <- x[] # drop to DT
-    spat_cols <- c("sdimx", "sdimy", "sdimz")
+    spat_cols <- c("x_index", "y_index", "z_index")
     spat_cols <- spat_cols %in% colnames(x)
 
     m <- x[, spat_cols, with = FALSE] %>%
@@ -345,7 +345,7 @@ setMethod(
 #' @rdname as.points
 #' @export
 setMethod("as.points", signature("spatLocsObj"), function(x) {
-    vect(x[], geom = c("sdimx", "sdimy"))
+    vect(x[], geom = c("x_index", "y_index"))
 })
 
 

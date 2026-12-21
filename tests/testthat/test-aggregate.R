@@ -302,8 +302,8 @@ test_that("giottoBinPoints overlaps sum their counts by default", {
                               dims = c(2L, 4L),
                               dimnames = list(c("g1", "g2"), paste0("b", 1:4)))
     sl <- createSpatLocsObj(data.table::data.table(
-        cell_ID = paste0("b", 1:4), sdimx = c(0.5, 1.5, 1, 3),
-        sdimy = c(1, 1, 0.5, 1)), verbose = FALSE)
+        cell_ID = paste0("b", 1:4), x_index = c(0.5, 1.5, 1, 3),
+        y_index = c(1, 1, 0.5, 1)), verbose = FALSE)
     gbp <- createGiottoBinPoints(createExprObj(m), sl, feat_type = "rna")
     sv <- terra::vect(c("POLYGON ((0 0, 2 0, 2 2, 0 2, 0 0))",
                         "POLYGON ((2 0, 4 0, 4 2, 2 2, 2 0))"))
@@ -319,8 +319,8 @@ test_that("a bin inside two overlapping polygons counts in both", {
                               dims = c(2L, 3L),
                               dimnames = list(c("g1", "g2"), paste0("b", 1:3)))
     sl <- createSpatLocsObj(data.table::data.table(
-        cell_ID = paste0("b", 1:3), sdimx = c(0.5, 1.5, 2.5),
-        sdimy = c(1, 1, 1)), verbose = FALSE)
+        cell_ID = paste0("b", 1:3), x_index = c(0.5, 1.5, 2.5),
+        y_index = c(1, 1, 1)), verbose = FALSE)
     gbp <- createGiottoBinPoints(createExprObj(m), sl, feat_type = "rna")
     # A covers b1 and b2, B covers b2 and b3: b2 is in both
     sv <- terra::vect(c("POLYGON ((0 0, 2 0, 2 2, 0 2, 0 0))",

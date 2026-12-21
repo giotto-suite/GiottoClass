@@ -44,8 +44,8 @@ Create an S4 spatLocsObj
 # from data.frame
 x <- data.frame(
     cell_ID = c("cell_1", "cell_2", "cell_3"),
-    sdimx = c(6637.881, 6471.978, 6801.610),
-    sdimy = c(-5140.465, -4883.541, -4968.685)
+    x_index = c(6637.881, 6471.978, 6801.610),
+    y_index = c(-5140.465, -4883.541, -4968.685)
 )
 s1 <- createSpatLocsObj(coordinates = x, name = "raw")
 plot(s1)

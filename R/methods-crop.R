@@ -102,7 +102,7 @@ setMethod("crop", signature("giottoAffineImage"), function(x, y,
 #' @export
 setMethod("crop", signature("spatLocsObj"), function(x, y, ...) {
     # NSE vars
-    sdimx <- sdimy <- NULL
+    x_index <- y_index <- NULL
     e <- ext(y)
 
     do_crop <- .crop_check(x, y)
@@ -111,7 +111,7 @@ setMethod("crop", signature("spatLocsObj"), function(x, y, ...) {
     }
 
     b <- .ext_to_num_vec(e) # bounds as a numerical vector
-    x[] <- x[][sdimx >= b[1] & sdimx <= b[2] & sdimy >= b[3] & sdimy <= b[4]]
+    x[] <- x[][x_index >= b[1] & x_index <= b[2] & y_index >= b[3] & y_index <= b[4]]
     return(x)
 })
 

@@ -37,7 +37,7 @@
   x0,
   y0,
   z0,
-  geom = c("sdimx", "sdimy", "sdimz")
+  geom = c("x_index", "y_index", "z_index")
 )
 
 \S4method{rescale}{giottoPolygon}(x, fx = 1, fy = fx, x0, y0)
@@ -81,7 +81,7 @@ the center of the extent of x is used}
 the center of the extent of x is used (only for supported objects)}
 
 \item{geom}{character. Named vector of colnames of x, y, (z) coordinate
-columns. Default is \code{c("sdimx", "sdimy", "sdimz")}}
+columns. Default is \code{c("x_index", "y_index", "z_index")}}
 }
 \value{
 re-scaled object

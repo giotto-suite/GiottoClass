@@ -1,6 +1,6 @@
 describe("spatLocsObj as a cellGeom", {
     dt <- data.table::data.table(
-        cell_ID = c("a", "b", "c"), sdimx = c(0, 1, 2), sdimy = c(0, 1, 2)
+        cell_ID = c("a", "b", "c"), x_index = c(0, 1, 2), y_index = c(0, 1, 2)
     )
 
     it("is a cellGeom", {
@@ -26,8 +26,65 @@ describe("spatLocsObj as a cellGeom", {
     })
 
     it("loads from objects saved before it was one", {
-        sl <- GiottoData::loadSubObjectMini("spatLocsObj")
+        sl <- methods::initialize(GiottoData::loadSubObjectMini("spatLocsObj"))
         expect_true(validObject(sl))
         expect_true(methods::is(sl, "cellGeom"))
+    })
+})
+
+describe("spatial location columns before 0.9.1", {
+    old_dt <- function() data.table::data.table(
+        cell_ID = c("a", "b", "c"), sdimx = c(0, 1, 2), sdimy = c(0, 2, 1)
+    )
+    # a spatLocsObj as saved before the rename: validity is not run on load
+    legacy <- function() {
+        sl <- createSpatLocsObj(old_dt(), verbose = FALSE)
+        sl@coordinates <- old_dt()
+        sl
+    }
+
+    it("are renamed by initialize()", {
+        sl <- methods::initialize(legacy())
+        expect_named(sl[], c("cell_ID", "x_index", "y_index"))
+        expect_true(validObject(sl))
+    })
+
+    it("are renamed by updateGiottoObject()", {
+        g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+        su <- names(g@spatial_locs)[[1]]
+        dt <- data.table::copy(g@spatial_locs[[su]][[1]][])
+        data.table::setnames(dt, c("x_index", "y_index"), c("sdimx", "sdimy"))
+        g@spatial_locs[[su]][[1]]@coordinates <- dt
+        .gversion(g) <- numeric_version("0.9.0")
+
+        g <- updateGiottoObject(g)
+        expect_true(all(c("x_index", "y_index") %in%
+            names(g@spatial_locs[[su]][[1]][])))
+    })
+
+    it("are renamed when set", {
+        g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+        sl <- getSpatialLocations(g)
+        dt <- data.table::copy(sl[])
+        data.table::setnames(dt, c("x_index", "y_index"), c("sdimx", "sdimy"))
+        sl@coordinates <- dt
+        g <- setSpatialLocations(g, sl, verbose = FALSE)
+        expect_true(all(c("x_index", "y_index") %in%
+            names(getSpatialLocations(g)[])))
+    })
+
+    it("still select dimensions by their old names", {
+        expect_identical(
+            .net_dims(c("x_index", "y_index"), c("sdimx", "sdimy"), "all"),
+            c("x_index", "y_index")
+        )
+    })
+
+    it("leave the network edge table's column names alone", {
+        sl <- methods::initialize(legacy())
+        edges <- data.table::data.table(from = "a", to = "b")
+        out <- .attach_edge_coords(edges, sl[])
+        expect_true(all(c("sdimx_begin", "sdimy_begin", "sdimx_end",
+            "sdimy_end") %in% names(out)))
     })
 })
