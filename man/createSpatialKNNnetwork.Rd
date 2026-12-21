@@ -78,7 +78,7 @@ giotto object with updated spatial network slot
 
 \strong{dimensions: } default = 'all' which takes all possible dimensions.
 Alternatively you can provide a character vector that specififies the
-spatial dimensions to use, e.g. c("sdimx', "sdimy")
+spatial dimensions to use, e.g. c("x_index', "y_index")
 or a numerical vector, e.g. 2:3
 
 \strong{maximum_distance: } this is a post-filter on the k neighbours the

@@ -150,14 +150,14 @@ setMethod(
 # TODO can this one be made internal?
 #' @rdname spin
 #' @param geom character. Named vector of colnames of x, y, (z) coordinate
-#' columns. Default is `c("sdimx", "sdimy", "sdimz")`
+#' columns. Default is `c("x_index", "y_index", "z_index")`
 #' @export
 setMethod(
     "spin",
     signature(x = "data.frame"),
     function(x, angle = NULL, x0 = NULL, y0 = NULL, z0 = NULL,
     xy_angle = NULL, zy_angle = NULL, xz_angle = NULL,
-    geom = c("sdimx", "sdimy", "sdimz")) {
+    geom = c("x_index", "y_index", "z_index")) {
         x <- data.table::as.data.table(x)
 
         if (!is.null(angle)) xy_angle <- angle
@@ -290,7 +290,7 @@ setMethod("spin", signature("affine2d"), function(x, angle = NULL, x0 = NULL, y0
 #' @param rcenter center of rotation given as vector xy(z)
 #' coordinates (defaults to coordinate center)
 #' @param geom character. Named vector of colames of x, y, z coordinate columns.
-#' Default is `c("sdimx", "sdimy", "sdimz")`
+#' Default is `c("x_index", "y_index", "z_index")`
 #' @returns spatial locations
 #' @details Radians are provided through \code{rotateradians} param as a named
 #' vector with values for \code{xy} (yaw), \code{zy} (pitch), \code{xz} (roll)
@@ -298,7 +298,7 @@ setMethod("spin", signature("affine2d"), function(x, angle = NULL, x0 = NULL, y0
 .rotate_spatial_locations <- function(spatlocs,
     rotateradians = c(xy = 0, zy = 0, xz = 0),
     rcenter = c(0, 0, 0),
-    geom = c("sdimx", "sdimy", "sdimz")) {
+    geom = c("x_index", "y_index", "z_index")) {
     checkmate::assert_data_table(spatlocs)
 
     xyz <- c("x", "y", "z")
@@ -328,7 +328,7 @@ setMethod("spin", signature("affine2d"), function(x, angle = NULL, x0 = NULL, y0
     if (rotateradians[["xy"]] != 0) {
         spatlocs <- .rotate_2d(
             spatlocs,
-            xy = c("sdimx", "sdimy"),
+            xy = c("x_index", "y_index"),
             rotate_rad = rotateradians[["xy"]]
         )
     }
@@ -338,7 +338,7 @@ setMethod("spin", signature("affine2d"), function(x, angle = NULL, x0 = NULL, y0
         # z center of rotation adjustment
         spatlocs[, (geom[["z"]]) := get(geom[["z"]]) - rcenter[["z"]]]
 
-        zvals <- spatlocs$sdimz
+        zvals <- spatlocs$z_index
 
         # Perform rotations
         if (rotateradians[["zy"]] != 0) {

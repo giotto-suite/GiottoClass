@@ -77,8 +77,8 @@ createExprObj() createCellMetaObj() createFeatMetaObj() createDimObj() createNea
 
 ```{r}
 coords <- data.table::data.table(
-    sdimx = c(1, 2, 3),
-    sdimy = c(1, 2, 3),
+    x_index = c(1, 2, 3),
+    y_index = c(1, 2, 3),
     cell_ID = c("A", "B", "C")
 )
 

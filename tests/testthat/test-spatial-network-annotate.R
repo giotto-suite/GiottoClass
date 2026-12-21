@@ -65,7 +65,7 @@ test_that("an edge with an endpoint absent from the locations is dropped", {
         from = c("a", "b", "c"), to = c("b", "c", "a"),
         distance = 1, weight = 1)
     locs <- data.table::data.table(
-        cell_ID = c("a", "b"), sdimx = c(0, 1), sdimy = c(0, 1))
+        cell_ID = c("a", "b"), x_index = c(0, 1), y_index = c(0, 1))
 
     out <- GiottoClass:::.attach_edge_coords(edges, locs)
     expect_identical(nrow(out), 1L)          # only a--b has both ends
@@ -78,7 +78,7 @@ test_that("a cell that keeps no edge simply has no row", {
     edges <- data.table::data.table(from = "a", to = "b", distance = 1,
         weight = 1)
     locs <- data.table::data.table(cell_ID = c("a", "b", "lonely"),
-        sdimx = c(0, 1, 2), sdimy = c(0, 1, 2))
+        x_index = c(0, 1, 2), y_index = c(0, 1, 2))
 
     out <- GiottoClass:::.attach_edge_coords(edges, locs)
     expect_identical(nrow(out), 1L)
@@ -88,8 +88,8 @@ test_that("a cell that keeps no edge simply has no row", {
 test_that("a third dimension is carried through when present", {
     edges <- data.table::data.table(from = "a", to = "b", distance = 1,
         weight = 1)
-    locs <- data.table::data.table(cell_ID = c("a", "b"), sdimx = c(0, 1),
-        sdimy = c(0, 1), sdimz = c(0, 2))
+    locs <- data.table::data.table(cell_ID = c("a", "b"), x_index = c(0, 1),
+        y_index = c(0, 1), z_index = c(0, 2))
 
     out <- GiottoClass:::.attach_edge_coords(edges, locs)
     expect_true(all(c("sdimz_begin", "sdimz_end") %in% names(out)))

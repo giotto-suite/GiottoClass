@@ -230,8 +230,9 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
         .Object@objects <- objects
     }
 
-    # children saved before 0.8.0 are updated as their own initialize() would
-    old <- vapply(.Object@objects, function(g) .gversion(g) < "0.8.0",
+    # children saved before 0.9.1 (the latest gate in updateGiottoObject())
+    # are updated as their own initialize() would
+    old <- vapply(.Object@objects, function(g) .gversion(g) < "0.9.1",
         logical(1L))
     .Object@objects[old] <- lapply(.Object@objects[old], updateGiottoObject)
 

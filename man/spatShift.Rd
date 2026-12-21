@@ -40,7 +40,7 @@
   dy = 0,
   dz = 0,
   copy_obj = TRUE,
-  geom = c("sdimx", "sdimy", "sdimz"),
+  geom = c("x_index", "y_index", "z_index"),
   ...
 )
 
@@ -76,7 +76,7 @@
 \item{copy_obj}{Default = TRUE}
 
 \item{geom}{character. Named vector of colnames of x, y, (z) coordinate
-columns. Default is \code{c("sdimx", "sdimy", "sdimz")}}
+columns. Default is \code{c("x_index", "y_index", "z_index")}}
 }
 \value{
 object with shifted spatial locations

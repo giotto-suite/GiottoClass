@@ -27,9 +27,9 @@ Generate a spatial grid of spatial locations
 \examples{
 e <- ext(0, 100, 0, 100)
 x <- triGrid(extent = e, ccd = 10)
-plot(x$sdimx, x$sdimy, asp = 1L)
+plot(x$x_index, x$y_index, asp = 1L)
 
 x <- orthoGrid(extent = e, ccd = 10)
-plot(x$sdimx, x$sdimy, asp = 1L)
+plot(x$x_index, x$y_index, asp = 1L)
 }
 \concept{spatial location}

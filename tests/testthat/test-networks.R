@@ -101,7 +101,7 @@ test_that("setSpatialNetwork auto-writes igraph to parquetEdgeStore on backed go
                                   paste0("c_", 1:20)))
     sl_dt <- data.table::data.table(
         cell_ID = paste0("c_", 1:20),
-        sdimx = runif(20), sdimy = runif(20)
+        x_index = runif(20), y_index = runif(20)
     )
     sl <- createSpatLocsObj(coordinates = sl_dt, spat_unit = "cell",
                             provenance = "cell")
@@ -130,8 +130,8 @@ test_that("network setters plumb @type + @directed correctly to parquetEdgeStore
     mat <- matrix(rpois(10 * 20, 2), nrow = 20, ncol = 10,
                   dimnames = list(paste0("g", 1:20), cells))
     sl_dt <- data.table::data.table(cell_ID = cells,
-                                    sdimx = runif(10),
-                                    sdimy = runif(10))
+                                    x_index = runif(10),
+                                    y_index = runif(10))
     sl <- createSpatLocsObj(coordinates = sl_dt, spat_unit = "cell",
                             provenance = "cell")
     g <- createGiottoObject(expression = mat, backend = gdir)
@@ -263,7 +263,7 @@ test_that("spatIDs(spatialNetworkObj) delegates to parquetEdgeStore when @networ
     set.seed(seed)
     locs <- data.table::data.table(
         cell_ID = sprintf("c%03d", seq_len(n)),
-        sdimx = runif(n, 0, 500), sdimy = runif(n, 0, 500)
+        x_index = runif(n, 0, 500), y_index = runif(n, 0, 500)
     )
     m <- matrix(rpois(6L * n, 5), nrow = 6L,
                 dimnames = list(paste0("g", 1:6), locs$cell_ID))
@@ -561,7 +561,7 @@ test_that("getSpatialNetwork serves a disk-backed network in every output", {
     n <- 150L
     locs <- data.table::data.table(
         cell_ID = sprintf("c%03d", seq_len(n)),
-        sdimx = runif(n, 0, 100), sdimy = runif(n, 0, 100)
+        x_index = runif(n, 0, 100), y_index = runif(n, 0, 100)
     )
     m <- matrix(1, nrow = 2L, ncol = n,
                 dimnames = list(c("g1", "g2"), locs$cell_ID))
@@ -595,7 +595,7 @@ test_that("annotateSpatialNetwork works on a disk-backed network", {
     n <- 150L
     locs <- data.table::data.table(
         cell_ID = sprintf("c%03d", seq_len(n)),
-        sdimx = runif(n, 0, 100), sdimy = runif(n, 0, 100)
+        x_index = runif(n, 0, 100), y_index = runif(n, 0, 100)
     )
     m <- matrix(1, nrow = 2L, ncol = n,
                 dimnames = list(c("g1", "g2"), locs$cell_ID))
@@ -627,7 +627,7 @@ test_that("getNearestNetwork serves a disk-backed NN network", {
     n <- 150L
     locs <- data.table::data.table(
         cell_ID = sprintf("c%03d", seq_len(n)),
-        sdimx = runif(n, 0, 100), sdimy = runif(n, 0, 100)
+        x_index = runif(n, 0, 100), y_index = runif(n, 0, 100)
     )
     m <- matrix(rpois(6 * n, 5), nrow = 6L,
                 dimnames = list(paste0("g", 1:6), locs$cell_ID))

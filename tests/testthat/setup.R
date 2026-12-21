@@ -12,7 +12,8 @@ setup_test_data <- function() {
 
     # load example data
     ex <- GiottoData::loadSubObjectMini("exprObj")
-    sl <- GiottoData::loadSubObjectMini("spatLocsObj")
+    # initialize(): the mini predates the 0.9.1 column names
+    sl <- methods::initialize(GiottoData::loadSubObjectMini("spatLocsObj"))
     cm <- GiottoData::loadSubObjectMini("cellMetaObj")
     fm <- GiottoData::loadSubObjectMini("featMetaObj")
     sn <- GiottoData::loadSubObjectMini("spatialNetworkObj")

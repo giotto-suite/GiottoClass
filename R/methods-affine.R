@@ -223,7 +223,7 @@ setMethod(
     function(x, y, inv = FALSE, pre_multiply = TRUE, ...) {
         x[] <- .affine_dt(
             x = x[], m = y,
-            xcol = "sdimx", ycol = "sdimy",
+            xcol = "x_index", ycol = "y_index",
             inv = inv,
             pre_multiply = pre_multiply,
             ...
@@ -323,7 +323,7 @@ setMethod(
     return(res)
 }
 
-.affine_dt <- function(x, m, xcol = "sdimx", ycol = "sdimy", ...) {
+.affine_dt <- function(x, m, xcol = "x_index", ycol = "y_index", ...) {
     x <- data.table::as.data.table(x)
     m <- as.matrix(m)
     xm <- as.matrix(x[, c(xcol, ycol), with = FALSE])
@@ -432,7 +432,7 @@ setMethod(
     # However, flips ARE desired, so we make sure the use the abs() values.
 
     .sl_to_mat <- function(x) {
-        x[][, c("sdimx", "sdimy")] %>% t()
+        x[][, c("x_index", "y_index")] %>% t()
     }
 
     # convert spatlocs of dummy points to matrix

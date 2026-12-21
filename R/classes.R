@@ -175,6 +175,18 @@ updateGiottoObject <- function(gobject) {
         gobject <- .update_affine_layout(gobject)
     }
 
+    # GiottoClass 0.9.1 renames spatial location columns sdimx / sdimy /
+    # sdimz to x_index / y_index / z_index
+    if (.gversion(gobject) < "0.9.1") {
+        sl <- attr(gobject, "spatial_locs")
+        if (is.list(sl)) {
+            attr(gobject, "spatial_locs") <- lapply(sl, lapply, function(x) {
+                if (methods::is(x, "spatLocsObj")) .update_spatlocs_cols(x)
+                else x
+            })
+        }
+    }
+
     # -------------------------------------------------------------------------#
 
     # subobject updates
@@ -1048,13 +1060,13 @@ nnNetObj <- setClass("nnNetObj",
     }
     errors <- character()
 
-    if (!"sdimx" %in% colnames(coords)) {
-        msg <- 'Column "sdimx" for x spatial location was not found'
+    if (!"x_index" %in% colnames(coords)) {
+        msg <- 'Column "x_index" for x spatial location was not found'
         errors <- c(errors, msg)
     }
 
-    if (!"sdimy" %in% colnames(coords)) {
-        msg <- 'Column "sdimy" for y spatial location was not found'
+    if (!"y_index" %in% colnames(coords)) {
+        msg <- 'Column "y_index" for y spatial location was not found'
         errors <- c(errors, msg)
     }
 
@@ -1065,6 +1077,27 @@ nnNetObj <- setClass("nnNetObj",
     }
 
     if (length(errors) == 0) TRUE else errors
+}
+
+
+# Spatial location columns were sdimx / sdimy / sdimz before GiottoClass
+# 0.9.1; dimension names given in the old spelling still select them.
+.spatlocs_dim_names <- function(x) {
+    old <- c(sdimx = "x_index", sdimy = "y_index", sdimz = "z_index")
+    hit <- x %in% names(old)
+    x[hit] <- old[x[hit]]
+    x
+}
+
+# Rename a spatLocsObj's pre-0.9.1 columns, by reference
+.update_spatlocs_cols <- function(x) {
+    dt <- x@coordinates
+    if (!data.table::is.data.table(dt)) return(x)
+    old <- intersect(c("sdimx", "sdimy", "sdimz"), names(dt))
+    if (length(old) == 0L) return(x)
+    data.table::setnames(dt, old, .spatlocs_dim_names(old))
+    x@coordinates <- dt
+    x
 }
 
 
@@ -1090,7 +1123,7 @@ setClass("cellGeom",
 #' @description Spatial locations: a cell ID and an x, y point per cell. The
 #' points-only [cellGeom][cellGeom-class].
 #' @slot name name of spatLocsObj
-#' @slot coordinates `data.table` (`cell_ID`, `sdimx`, `sdimy`) in memory, or
+#' @slot coordinates `data.table` (`cell_ID`, `x_index`, `y_index`) in memory, or
 #' a store with the same columns on disk-backed objects
 #' @slot spat_unit spatial unit tag
 #' @slot provenance origin of aggregated information (if applicable)

@@ -154,8 +154,8 @@ test_that("resolve with polygon crop narrows by region", {
     ), type = "polygons")
     # expected: cells whose centroid is within the polygon's AABB
     sl <- getSpatialLocations(g, output = "data.table")
-    expected <- sum(sl$sdimx >= 4000 & sl$sdimx <= 5500 &
-                    sl$sdimy >= -5000 & sl$sdimy <= -3500)
+    expected <- sum(sl$x_index >= 4000 & sl$x_index <= 5500 &
+                    sl$y_index >= -5000 & sl$y_index <= -3500)
 
     g <- crop(g, poly, view = "poly_crop")
     g2 <- resolveRecipe(g, view = "poly_crop")
@@ -167,8 +167,8 @@ test_that("resolve with a crop clips giottoBinPoints", {
                               dims = c(2L, 4L),
                               dimnames = list(c("g1", "g2"), paste0("b", 1:4)))
     sl <- createSpatLocsObj(data.table::data.table(
-        cell_ID = paste0("b", 1:4), sdimx = c(0.5, 1.5, 1, 3),
-        sdimy = c(1, 1, 0.5, 1)), verbose = FALSE)
+        cell_ID = paste0("b", 1:4), x_index = c(0.5, 1.5, 1, 3),
+        y_index = c(1, 1, 0.5, 1)), verbose = FALSE)
     gbp <- createGiottoBinPoints(createExprObj(m), sl, feat_type = "rna")
     g <- setGiotto(giotto(), gbp, verbose = FALSE)
 
@@ -540,8 +540,8 @@ test_that("resolveRecipe() with crop narrows via spatLocs extent", {
     g <- .fixture_giotto()
     sl <- getSpatialLocations(g, output = "data.table")
     ext <- c(4000, 5500, -5000, -3500)
-    expected <- sum(sl$sdimx >= ext[1L] & sl$sdimx <= ext[2L] &
-                    sl$sdimy >= ext[3L] & sl$sdimy <= ext[4L])
+    expected <- sum(sl$x_index >= ext[1L] & sl$x_index <= ext[2L] &
+                    sl$y_index >= ext[3L] & sl$y_index <= ext[4L])
 
     g <- crop(g, ext, view = "ext_crop")
     g2 <- resolveRecipe(g, view = "ext_crop")
@@ -560,7 +560,7 @@ test_that("resolveRecipe() with space transforms spatial coords only", {
     sl_tilted <- getSpatialLocations(g2, output = "data.table")
 
     expect_equal(nrow(sl_tilted), nrow(sl_native))
-    expect_false(isTRUE(all.equal(sl_tilted$sdimx, sl_native$sdimx)))
+    expect_false(isTRUE(all.equal(sl_tilted$x_index, sl_native$x_index)))
     # tabular slots unchanged in row count
     expect_equal(nrow(pDataDT(g2)), nrow(pDataDT(g)))
 })
@@ -576,7 +576,7 @@ test_that("resolveRecipe() with filter + space combines both", {
     sl_tilted <- getSpatialLocations(g2, output = "data.table")
     sl_native <- getSpatialLocations(g, output = "data.table")
     expect_equal(nrow(sl_tilted), expected)
-    expect_false(isTRUE(all.equal(sl_tilted$sdimx, sl_native$sdimx[1:expected])))
+    expect_false(isTRUE(all.equal(sl_tilted$x_index, sl_native$x_index[1:expected])))
 })
 
 
@@ -763,10 +763,10 @@ test_that("getSpatialLocations view + space combined", {
         output = "data.table")
 
     expect_equal(nrow(sl_v), sum(pDataDT(g)$leiden_clus == "1"))
-    expect_false(isTRUE(all.equal(sl_s$sdimx, sl_base$sdimx)))
+    expect_false(isTRUE(all.equal(sl_s$x_index, sl_base$x_index)))
     expect_equal(nrow(sl_vs), nrow(sl_v))
     # rotated x for the view+space combo differs from the unrotated view
-    expect_false(isTRUE(all.equal(sl_vs$sdimx, sl_v$sdimx)))
+    expect_false(isTRUE(all.equal(sl_vs$x_index, sl_v$x_index)))
 })
 
 test_that("getPolygonInfo view narrows; both output forms agree", {
@@ -923,15 +923,15 @@ test_that("spatValues space = reads spatial locations in that frame", {
     g <- .fixture_giotto()
     g <- rescale(g, fx = 2, fy = 2, x0 = 0, y0 = 0, space = "scaled2x")
     sl <- getSpatialLocations(g, space = "scaled2x", output = "data.table")
-    native <- spatValues(g, feats = c("sdimx", "sdimy"))
-    direct <- spatValues(g, feats = c("sdimx", "sdimy"), space = "scaled2x")
-    expect_equal(direct$sdimx, sl$sdimx)
-    expect_equal(direct$sdimx, 2 * native$sdimx)
-    key <- svkey(feats = c("sdimx", "sdimy"), slot = "spatial_locs")
+    native <- spatValues(g, feats = c("x_index", "y_index"))
+    direct <- spatValues(g, feats = c("x_index", "y_index"), space = "scaled2x")
+    expect_equal(direct$x_index, sl$x_index)
+    expect_equal(direct$x_index, 2 * native$x_index)
+    key <- svkey(feats = c("x_index", "y_index"), slot = "spatial_locs")
     expect_equal(spatValues(g, svkey = key, space = "scaled2x"), direct)
     listed <- spatValues(g, svkey = list(key,
         svkey(feats = "leiden_clus")), space = "scaled2x")
-    expect_equal(listed$sdimy, sl$sdimy)
+    expect_equal(listed$y_index, sl$y_index)
     # a label is not a coordinate
     expect_identical(spatValues(g, feats = "leiden_clus", space = "scaled2x"),
         spatValues(g, feats = "leiden_clus"))
@@ -943,8 +943,8 @@ test_that("spatValues space = on a giottoMulti applies each sample's frame", {
     mg <- spin(mg, 45, space = "atlas", samples = "b")
     sl <- rbind(getSpatialLocations(mg, space = "atlas", samples = "a"),
         getSpatialLocations(mg, space = "atlas", samples = "b"))[]
-    sv <- spatValues(mg, feats = c("sdimx", "sdimy"), space = "atlas")
-    expect_equal(sv$sdimx[match(sl$cell_ID, sv$cell_ID)], sl$sdimx)
+    sv <- spatValues(mg, feats = c("x_index", "y_index"), space = "atlas")
+    expect_equal(sv$x_index[match(sl$cell_ID, sv$cell_ID)], sl$x_index)
 })
 
 test_that("spatValues view and space together narrow and transform", {
@@ -953,9 +953,9 @@ test_that("spatValues view and space together narrow and transform", {
     g <- rescale(g, fx = 2, fy = 2, x0 = 0, y0 = 0, space = "scaled2x")
     sl <- getSpatialLocations(g, view = "c1", space = "scaled2x",
         output = "data.table")
-    sv <- spatValues(g, feats = "sdimx", view = "c1", space = "scaled2x")
+    sv <- spatValues(g, feats = "x_index", view = "c1", space = "scaled2x")
     expect_equal(sv$cell_ID, sl$cell_ID)
-    expect_equal(sv$sdimx, sl$sdimx)
+    expect_equal(sv$x_index, sl$x_index)
 })
 
 test_that("a read of several items resolves its view once per scope", {
@@ -1363,14 +1363,14 @@ test_that("resolve on giottoMulti scopes space per-child", {
     sl_b_post <- getSpatialLocations(out@objects$b, output = "data.table")
 
     # both children transformed — but by different angles
-    expect_false(isTRUE(all.equal(sl_a_post$sdimx, sl_a_native$sdimx)))
-    expect_false(isTRUE(all.equal(sl_b_post$sdimx, sl_b_native$sdimx)))
+    expect_false(isTRUE(all.equal(sl_a_post$x_index, sl_a_native$x_index)))
+    expect_false(isTRUE(all.equal(sl_b_post$x_index, sl_b_native$x_index)))
     # different angles → ratios of transformed-to-native should differ
     # (we don't compute the exact rotation expectation here, just that
     # the two children's transforms are not identical)
     expect_false(isTRUE(all.equal(
-        sl_a_post$sdimx - sl_a_native$sdimx,
-        sl_b_post$sdimx - sl_b_native$sdimx)))
+        sl_a_post$x_index - sl_a_native$x_index,
+        sl_b_post$x_index - sl_b_native$x_index)))
 })
 
 test_that("spatValues on giottoMulti finds features in joint cell_metadata", {
@@ -1557,7 +1557,7 @@ test_that("a space recipe round-trips through saveRDS and still resolves", {
     giottoSpace(g, "s2") <- s2
     sl <- getSpatialLocations(g, output = "data.table")
     sl_shift <- getSpatialLocations(g, space = "s2", output = "data.table")
-    expect_equal(sl_shift$sdimx, sl$sdimx + 100)
+    expect_equal(sl_shift$x_index, sl$x_index + 100)
 })
 
 test_that("a recorded crop region is WKT, and terra objects do not leak in", {
@@ -1661,7 +1661,7 @@ test_that("an unknown step type is rejected at record and validate time", {
 .relate_pts <- function() {
     as.points(createSpatLocsObj(data.table::data.table(
         cell_ID = c("a", "b", "c", "d"),
-        sdimx = c(1, 9, 5, 50), sdimy = c(1, 9, 1, 50))))
+        x_index = c(1, 9, 5, 50), y_index = c(1, 9, 1, 50))))
 }
 
 test_that("a rectangular region takes the AABB path; a polygon does not", {
@@ -1718,8 +1718,8 @@ test_that("other predicates agree with terra on both region shapes", {
 
 .box_at_centre <- function(g, half = 1500) {
     sl <- getSpatialLocations(g, output = "data.table")
-    c(mean(range(sl$sdimx)) - half, mean(range(sl$sdimx)) + half,
-      mean(range(sl$sdimy)) - half, mean(range(sl$sdimy)) + half)
+    c(mean(range(sl$x_index)) - half, mean(range(sl$x_index)) + half,
+      mean(range(sl$y_index)) - half, mean(range(sl$y_index)) + half)
 }
 
 test_that("geom defaults to centroid and is recorded on the step", {
@@ -1812,7 +1812,7 @@ test_that("geom = poly with no polygon source errors, naming the remedy", {
         dimnames = list(c("f1", "f2"), c("c1", "c2", "c3")))
     g <- createGiottoObject(expression = m, verbose = FALSE,
         spatial_locs = data.frame(cell_ID = c("c1", "c2", "c3"),
-            sdimx = 1:3, sdimy = 1:3))
+            x_index = 1:3, y_index = 1:3))
     expect_null(g@spatial_info)
 
     g <- crop(g, c(0, 10, 0, 10), geom = "poly", view = "p")
@@ -2187,8 +2187,8 @@ test_that("crop steps in different frames resolve in their own frames", {
     # then in the native one. Under a view-level field this was an error.
     g <- .fixture_giotto()
     sl <- getSpatialLocations(g, output = "data.table")
-    box <- c(mean(range(sl$sdimx)) - 1500, mean(range(sl$sdimx)) + 1500,
-             mean(range(sl$sdimy)) - 1500, mean(range(sl$sdimy)) + 1500)
+    box <- c(mean(range(sl$x_index)) - 1500, mean(range(sl$x_index)) + 1500,
+             mean(range(sl$y_index)) - 1500, mean(range(sl$y_index)) + 1500)
     dx <- 3000
     g <- spatShift(g, dx = dx, space = "shifted")
 
@@ -2224,9 +2224,9 @@ test_that("space= on a gmulti getter resolves against the multi, not children", 
     # Forwarding the NAME made each child resolve it against its own slot
     # and fail with "'atlas' is not a registered space".
     read <- function(s, ...) getSpatialLocations(mg, samples = s, ...)[]
-    expect_identical(read("b", space = "atlas")$sdimx, read("b")$sdimx + 100)
+    expect_identical(read("b", space = "atlas")$x_index, read("b")$x_index + 100)
     # the step was scoped to `b`, so `a` is untouched
-    expect_identical(read("a", space = "atlas")$sdimx, read("a")$sdimx)
+    expect_identical(read("a", space = "atlas")$x_index, read("a")$x_index)
 })
 
 test_that("a combinedSpace folds its members into one object", {
@@ -2238,7 +2238,7 @@ test_that("a combinedSpace folds its members into one object", {
     expect_setequal(out[]$cell_ID, spatIDs(mg))
     native_b <- getSpatialLocations(mg, samples = "b")[]
     in_b <- match(native_b$cell_ID, out[]$cell_ID)
-    expect_equal(out[]$sdimx[in_b], native_b$sdimx + 100)
+    expect_equal(out[]$x_index[in_b], native_b$x_index + 100)
     expect_s3_class(getSpatialLocations(mg, space = "shared",
         output = "data.table"), "data.table")
     # samples = narrows the members
@@ -2271,10 +2271,10 @@ test_that("polygons fold in a combinedSpace; images are read one at a time", {
 
 test_that("spatValues reads every sample's locations into one table", {
     mg <- .fixture_gmulti()
-    sv <- spatValues(mg, feats = c("sdimx", "sdimy"))
+    sv <- spatValues(mg, feats = c("x_index", "y_index"))
     expect_setequal(sv$cell_ID, spatIDs(mg))
-    expect_identical(sv[startsWith(cell_ID, "b::")]$sdimx,
-        getSpatialLocations(mg, samples = "b")[]$sdimx)
+    expect_identical(sv[startsWith(cell_ID, "b::")]$x_index,
+        getSpatialLocations(mg, samples = "b")[]$x_index)
 })
 
 test_that("a combinedSpace reads only its members and rejects others", {
@@ -2442,7 +2442,7 @@ test_that("space applies with no view supplied", {
         combineMetadata(g, space = "scaled", verbose = FALSE))
 
     expect_identical(nrow(framed), nrow(plain))
-    expect_false(isTRUE(all.equal(framed$sdimx, plain$sdimx)))
+    expect_false(isTRUE(all.equal(framed$x_index, plain$x_index)))
 })
 
 test_that("combineCellData(space=) reaches every sample of a gmulti", {
@@ -2461,7 +2461,7 @@ test_that("combineCellData(space=) reaches every sample of a gmulti", {
         y <- plain[[nm]][[1L]]
         expect_identical(nrow(x), nrow(y))
         # centroids and polygon vertices both moved
-        expect_false(isTRUE(all.equal(x$sdimx, y$sdimx)))
+        expect_false(isTRUE(all.equal(x$x_index, y$x_index)))
         expect_false(isTRUE(all.equal(x$x, y$x)))
     }
 })
@@ -2512,7 +2512,7 @@ test_that("combineMetadata(space=) reaches every sample of a gmulti", {
     for (nm in c("a", "b")) {
         expect_identical(nrow(framed[[nm]]), nrow(plain[[nm]]))
         expect_false(isTRUE(
-            all.equal(framed[[nm]]$sdimx, plain[[nm]]$sdimx)))
+            all.equal(framed[[nm]]$x_index, plain[[nm]]$x_index)))
     }
 })
 

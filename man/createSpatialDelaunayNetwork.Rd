@@ -45,7 +45,7 @@ normally set it.}
 \item{method}{package to use to create a Delaunay network}
 
 \item{dimensions}{which spatial dimensions to use. Use
-"sdimx" (spatial dimension x), "sdimy", "sdimz" respectively to refer to
+"x_index" (spatial dimension x), "y_index", "z_index" respectively to refer to
 X (or the 1st), Y (or the 2nd) and Z(or the 3rd) dimension, see
 details. (default = all)}
 

@@ -17,7 +17,7 @@ points-only \link[=cellGeom-class]{cellGeom}.
 \describe{
 \item{\code{name}}{name of spatLocsObj}
 
-\item{\code{coordinates}}{\code{data.table} (\code{cell_ID}, \code{sdimx}, \code{sdimy}) in memory, or
+\item{\code{coordinates}}{\code{data.table} (\code{cell_ID}, \code{x_index}, \code{y_index}) in memory, or
 a store with the same columns on disk-backed objects}
 
 \item{\code{spat_unit}}{spatial unit tag}

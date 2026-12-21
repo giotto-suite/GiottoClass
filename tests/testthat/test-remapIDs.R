@@ -3,7 +3,7 @@
 .mk_remap_giotto <- function() {
     m <- matrix(1, nrow = 2, ncol = 3,
         dimnames = list(c("f1", "f2"), c("c1", "c2", "c3")))
-    sl <- data.frame(sdimx = 1:3, sdimy = 1:3, cell_ID = c("c1", "c2", "c3"))
+    sl <- data.frame(x_index = 1:3, y_index = 1:3, cell_ID = c("c1", "c2", "c3"))
     createGiottoObject(expression = m, spatial_locs = sl, verbose = FALSE)
 }
 
@@ -37,7 +37,7 @@ test_that("data.tables are rewritten without touching the child", {
     out <- remapIDs(sl, namespace = "a")
     expect_s4_class(out, "spatLocsObj")
     expect_identical(out[]$cell_ID, c("a::c1", "a::c2", "a::c3"))
-    expect_identical(out[]$sdimx, before$sdimx)
+    expect_identical(out[]$x_index, before$x_index)
     # the table is shared with the object it came from, so it must be copied
     expect_identical(sl[]$cell_ID, before$cell_ID)
     expect_identical(spatIDs(g), c("c1", "c2", "c3"))

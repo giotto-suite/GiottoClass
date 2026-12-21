@@ -139,7 +139,7 @@ compatible_spatial_network <- function(spatial_network,
 #' @param method package to use to create a Delaunay network
 #' @param spat_loc_name name of spatial locations
 #' @param dimensions which spatial dimensions to use. Use
-#' "sdimx" (spatial dimension x), "sdimy", "sdimz" respectively to refer to
+#' "x_index" (spatial dimension x), "y_index", "z_index" respectively to refer to
 #' X (or the 1st), Y (or the 2nd) and Z(or the 3rd) dimension, see
 #' details. (default = all)
 #' @param maximum_distance distance cuttof for Delaunay neighbors to consider.
@@ -264,7 +264,7 @@ createSpatialDelaunayNetwork <- function(gobject,
 #'
 #' \strong{dimensions: } default = 'all' which takes all possible dimensions.
 #' Alternatively you can provide a character vector that specififies the
-#' spatial dimensions to use, e.g. c("sdimx', "sdimy")
+#' spatial dimensions to use, e.g. c("x_index', "y_index")
 #' or a numerical vector, e.g. 2:3
 #'
 #' \strong{maximum_distance: } this is a post-filter on the k neighbours the
@@ -400,7 +400,7 @@ createSpatialKNNnetwork <- function(gobject,
 #'
 #' **dimensions: ** default = 'all' which takes all possible dimensions.
 #' Alternatively you can provide a character vector that specifies the spatial
-#' dimensions to use, e.g. c("sdimx', "sdimy") or a numerical vector, e.g. 2:3
+#' dimensions to use, e.g. c("x_index', "y_index") or a numerical vector, e.g. 2:3
 #'
 #' @md
 #' @examples
@@ -562,19 +562,21 @@ createSpatialNetwork <- function(gobject,
 #' @keywords internal
 #' @noRd
 .attach_edge_coords <- function(edges, locs) {
-    coord_cols <- intersect(c("sdimx", "sdimy", "sdimz"), names(locs))
+    coord_cols <- intersect(c("x_index", "y_index", "z_index"), names(locs))
     if (length(coord_cols) == 0L) {
         stop("[spatial network] no coordinate columns to attach",
             call. = FALSE)
     }
     keys <- locs[, c("cell_ID", coord_cols), with = FALSE]
+    # the edge table keeps its own column names: x_index -> sdimx_begin
+    edge_cols <- paste0("sdim", substr(coord_cols, 1L, 1L))
 
     attach_one <- function(net, side, suffix) {
         merge(net,
             data.table::setnames(
                 data.table::copy(keys),
                 c("cell_ID", coord_cols),
-                c(side, paste0(coord_cols, "_", suffix))
+                c(side, paste0(edge_cols, "_", suffix))
             ),
             by = side
         )
@@ -944,7 +946,7 @@ createSpatialWeightMatrix <- function(gobject,
 
     ## calculate sequences for desired stepsize
     # x-axis
-    x_range <- range(spatlocs$sdimx)
+    x_range <- range(spatlocs$x_index)
     x_start <- x_range[[1]] - minimum_padding
     x_end <- x_range[[2]] + minimum_padding
     dimx_steps <- ceiling((x_end - x_start) / sdimx_stepsize)
@@ -953,7 +955,7 @@ createSpatialWeightMatrix <- function(gobject,
     my_x_seq <- seq(from = dimx_start, to = dimx_end, by = sdimx_stepsize)
 
     # y-axis
-    y_range <- range(spatlocs$sdimy)
+    y_range <- range(spatlocs$y_index)
     y_start <- y_range[[1]] - minimum_padding
     y_end <- y_range[[2]] + minimum_padding
     dimy_steps <- ceiling((y_end - y_start) / sdimy_stepsize)
@@ -1037,7 +1039,7 @@ createSpatialWeightMatrix <- function(gobject,
 
     ## calculate sequences for desired stepsize
     # x-axis
-    x_range <- range(spatlocs$sdimx)
+    x_range <- range(spatlocs$x_index)
     x_start <- x_range[[1]] - minimum_padding
     x_end <- x_range[[2]] + minimum_padding
     dimx_steps <- ceiling((x_end - x_start) / sdimx_stepsize)
@@ -1046,7 +1048,7 @@ createSpatialWeightMatrix <- function(gobject,
     my_x_seq <- seq(from = dimx_start, to = dimx_end, by = sdimx_stepsize)
 
     # y-axis
-    y_range <- range(spatlocs$sdimy)
+    y_range <- range(spatlocs$y_index)
     y_start <- y_range[[1]] - minimum_padding
     y_end <- y_range[[2]] + minimum_padding
     dimy_steps <- ceiling((y_end - y_start) / sdimy_stepsize)
@@ -1055,7 +1057,7 @@ createSpatialWeightMatrix <- function(gobject,
     my_y_seq <- seq(from = dimy_start, to = dimy_end, by = sdimy_stepsize)
 
     # z-axis
-    z_range <- range(spatlocs$sdimz)
+    z_range <- range(spatlocs$z_index)
     z_start <- z_range[[1]] - minimum_padding
     z_end <- z_range[[2]] + minimum_padding
     dimz_steps <- ceiling((z_end - z_start) / sdimz_stepsize)
@@ -1183,9 +1185,9 @@ createSpatialDefaultGrid <- function(gobject,
             minimum_padding = minimum_padding
         )
     } else {
-        stop("\n the stepsize for the x-axis (sdimx) and y-axis (sdimy) is
+        stop("\n the stepsize for the x-axis (x_index) and y-axis (y_index) is
             the minimal requirement \n\n Additionally for a 3D spatial grid
-            the z-axis (sdimz) is also required \n")
+            the z-axis (z_index) is also required \n")
     }
 
 
@@ -1331,7 +1333,7 @@ annotate_spatlocs_with_spatgrid_2D <- function(spatloc,
     # data.table variables
     gr_x_loc <- gr_y_loc <- gr_loc <- NULL
 
-    x_vector <- spatlocs$sdimx
+    x_vector <- spatlocs$x_index
     x_breaks <- sort(unique(spatgrid$x_end))
     x_breaks_labels <- paste0("gr_x_", seq_len(length(x_breaks)))
     minimum_x <- min(spatgrid$x_start)
@@ -1341,7 +1343,7 @@ annotate_spatlocs_with_spatgrid_2D <- function(spatloc,
     )
     spatlocs[, gr_x_loc := as.character(my_x_gr)]
 
-    y_vector <- spatlocs$sdimy
+    y_vector <- spatlocs$y_index
     y_breaks <- sort(unique(spatgrid$y_end))
     y_breaks_labels <- paste0("gr_y_", seq_len(length(y_breaks)))
     minimum_y <- min(spatgrid$y_start)
@@ -1388,7 +1390,7 @@ annotate_spatlocs_with_spatgrid_3D <- function(spatloc,
     # data.table variables
     gr_x_loc <- gr_y_loc <- gr_z_loc <- gr_loc <- NULL
 
-    x_vector <- spatlocs$sdimx
+    x_vector <- spatlocs$x_index
     x_breaks <- sort(unique(spatgrid$x_end))
     x_breaks_labels <- paste0("gr_x_", seq_len(length(x_breaks)))
     minimum_x <- min(spatgrid$x_start)
@@ -1398,7 +1400,7 @@ annotate_spatlocs_with_spatgrid_3D <- function(spatloc,
     )
     spatlocs[, gr_x_loc := as.character(my_x_gr)]
 
-    y_vector <- spatlocs$sdimy
+    y_vector <- spatlocs$y_index
     y_breaks <- sort(unique(spatgrid$y_end))
     y_breaks_labels <- paste0("gr_y_", seq_len(length(y_breaks)))
     minimum_y <- min(spatgrid$y_start)
@@ -1408,7 +1410,7 @@ annotate_spatlocs_with_spatgrid_3D <- function(spatloc,
     )
     spatlocs[, gr_y_loc := as.character(my_y_gr)]
 
-    z_vector <- spatlocs$sdimz
+    z_vector <- spatlocs$z_index
     z_breaks <- sort(unique(spatgrid$z_end))
     z_breaks_labels <- paste0("gr_z_", seq_len(length(z_breaks)))
     minimum_z <- min(spatgrid$z_start)
@@ -1477,11 +1479,11 @@ annotateSpatialGrid <- function(gobject,
     ) # copy happens anyways in step 1
 
     # 1. annotate spatial grid with spatial locations
-    if (all(c("sdimx", "sdimy", "sdimz") %in% colnames(spatial_locs))) {
+    if (all(c("x_index", "y_index", "z_index") %in% colnames(spatial_locs))) {
         annotgrid_locs <- annotate_spatlocs_with_spatgrid_3D(
             spatloc = spatial_locs, spatgrid = spatial_grid
         )
-    } else if (all(c("sdimx", "sdimy") %in% colnames(spatial_locs))) {
+    } else if (all(c("x_index", "y_index") %in% colnames(spatial_locs))) {
         annotgrid_locs <- annotate_spatlocs_with_spatgrid_2D(
             spatloc = spatial_locs, spatgrid = spatial_grid
         )

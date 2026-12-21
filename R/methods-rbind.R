@@ -176,12 +176,12 @@ setMethod("rbind", "overlapPointDT", function(..., deparse.level = 1) {
 }
 
 .is_3d_spatlocs <- function(x) {
-    "sdimz" %in% colnames(x)
+    "z_index" %in% colnames(x)
 }
 
 .make_spatlocs_3d <- function(x, z_val = 0) {
-    x[][["sdimz"]] <- z_val
-    data.table::setcolorder(x[], c("sdimx", "sdimy", "sdimz"))
+    x[][["z_index"]] <- z_val
+    data.table::setcolorder(x[], c("x_index", "y_index", "z_index"))
     return(x)
 }
 

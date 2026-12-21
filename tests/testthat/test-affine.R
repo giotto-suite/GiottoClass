@@ -1,10 +1,10 @@
 xy <- data.table::data.table(
     cell_ID = c("a", "b", "c"),
-    sdimx = c(0, 3, -2), sdimy = c(0, 1, 5)
+    x_index = c(0, 3, -2), y_index = c(0, 1, 5)
 )
 sl <- createSpatLocsObj(xy, name = "raw", verbose = FALSE)
-crd <- function(x) unname(as.matrix(x[][, c("sdimx", "sdimy")]))
-pts <- unname(as.matrix(xy[, c("sdimx", "sdimy")]))
+crd <- function(x) unname(as.matrix(x[][, c("x_index", "y_index")]))
+pts <- unname(as.matrix(xy[, c("x_index", "y_index")]))
 
 # a non-symmetric linear block, so a transposed reading is visible
 m <- matrix(c(

@@ -1,6 +1,7 @@
 gpoints <- GiottoData::loadSubObjectMini("giottoPoints")
 gpoly <- GiottoData::loadSubObjectMini("giottoPolygon")
-sl <- GiottoData::loadSubObjectMini("spatLocsObj")
+# initialize(): the mini predates the 0.9.1 column names
+sl <- methods::initialize(GiottoData::loadSubObjectMini("spatLocsObj"))
 svpoints <- gpoints[]
 svpolys <- gpoly[]
 

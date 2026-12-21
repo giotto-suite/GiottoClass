@@ -8,7 +8,7 @@
   spatlocs,
   scale_factor = c(1, 1, 1),
   scenter = c(0, 0, 0),
-  geom = c("sdimx", "sdimy", "sdimz")
+  geom = c("x_index", "y_index", "z_index")
 )
 }
 \arguments{
@@ -21,7 +21,7 @@
 vector of xy(z) coordinates. Default is \code{c(0, 0, 0)}}
 
 \item{geom}{character. Named vector of colnames of x, y, (z) coordinate
-columns. Default is \code{c("sdimx", "sdimy", "sdimz")}}
+columns. Default is \code{c("x_index", "y_index", "z_index")}}
 }
 \value{
 spatial locations

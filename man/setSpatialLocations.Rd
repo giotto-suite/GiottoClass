@@ -67,7 +67,7 @@ also be specified through the respective params in this function.
 \examples{
 g <- GiottoData::loadGiottoMini("visium")
 x <- getSpatialLocations(g, output = "data.table")
-sl <- data.frame(cell_ID = x$cell_ID, sdimx = rnorm(624), sdimy = rnorm(624))
+sl <- data.frame(cell_ID = x$cell_ID, x_index = rnorm(624), y_index = rnorm(624))
 
 setSpatialLocations(gobject = g, x = createSpatLocsObj(sl, name = "raw"))
 }

@@ -400,7 +400,7 @@ setMethod("flip", signature("affine2d"), function(x, direction = "vertical", x0 
     x0 = 0,
     y0 = 0,
     copy_obj = TRUE) {
-    sdimy <- sdimx <- NULL
+    y_index <- x_index <- NULL
 
     checkmate::assert_class(sl, "spatLocsObj")
     checkmate::assert_character(direction)
@@ -414,14 +414,14 @@ setMethod("flip", signature("affine2d"), function(x, direction = "vertical", x0 
     if (isTRUE(copy_obj)) sl <- copy(sl)
 
     if (grepl(direction, "vertical")) {
-        y_min <- sl[][, min(sdimy)]
+        y_min <- sl[][, min(y_index)]
         if (is.null(y0)) y0 <- y_min
-        sl[][, sdimy := -sdimy + (2 * y0)]
+        sl[][, y_index := -y_index + (2 * y0)]
     }
     if (grepl(direction, "horizontal")) {
-        x_min <- sl[][, min(sdimx)]
+        x_min <- sl[][, min(x_index)]
         if (is.null(x0)) x0 <- x_min
-        sl[][, sdimx := -sdimx + (2 * x0)]
+        sl[][, x_index := -x_index + (2 * x0)]
     }
 
     return(sl)

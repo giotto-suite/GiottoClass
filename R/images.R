@@ -251,10 +251,10 @@ get_adj_rescale_img <- function(img_minmax,
     }
 
     # Spatial minmax
-    my_xmin <- min(spatial_locs$sdimx)
-    my_xmax <- max(spatial_locs$sdimx)
-    my_ymin <- min(spatial_locs$sdimy)
-    my_ymax <- max(spatial_locs$sdimy)
+    my_xmin <- min(spatial_locs$x_index)
+    my_xmax <- max(spatial_locs$x_index)
+    my_ymin <- min(spatial_locs$y_index)
+    my_ymax <- max(spatial_locs$y_index)
 
     # Find scaled image adjustments based on scaled spatlocs
     xmin_adj_scaled <- (my_xmin * scale_factor[["x"]]) - (img_minmax$img_xmin)
@@ -395,10 +395,10 @@ addGiottoImageMG <- function(gobject,
                     )
 
                     # Find spatial minmax values
-                    xmin_sloc <- min(spatlocs$sdimx)
-                    xmax_sloc <- max(spatlocs$sdimx)
-                    ymin_sloc <- min(spatlocs$sdimy)
-                    ymax_sloc <- max(spatlocs$sdimy)
+                    xmin_sloc <- min(spatlocs$x_index)
+                    xmax_sloc <- max(spatlocs$x_index)
+                    ymin_sloc <- min(spatlocs$y_index)
+                    ymax_sloc <- max(spatlocs$y_index)
 
                     # Find adjustment values
                     img_minmax <- get_img_minmax(
@@ -1357,8 +1357,8 @@ convertGiottoLargeImageToMG <- function(gobject = NULL,
             spat_unit = spat_unit,
             name = spat_loc_name
         )
-        x_range <- range(spatial_locs$sdimx)
-        y_range <- range(spatial_locs$sdimy)
+        x_range <- range(spatial_locs$x_index)
+        y_range <- range(spatial_locs$y_index)
         g_image@minmax <- c(
             x_range[2],
             x_range[1],

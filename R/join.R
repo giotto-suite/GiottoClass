@@ -205,7 +205,7 @@ joinGiottoObjects <- function(gobject_list,
     dry_run = FALSE,
     verbose = FALSE) {
     # NSE vars
-    sdimz <- cell_ID <- sdimx <- sdimy <- name <- NULL
+    z_index <- cell_ID <- x_index <- y_index <- name <- NULL
 
     n_gobjects <- length(gobject_list)
     gobj_idx <- seq_len(n_gobjects)

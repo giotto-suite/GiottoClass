@@ -3,15 +3,15 @@ describe("spatLocsObj", {
     # Test data setup ----
     test_df_2d <- data.frame(
         cell_ID = c("cell_1", "cell_2", "cell_3", "cell_4"),
-        sdimx = c(100.5, 200.0, 300.7, 400.2),
-        sdimy = c(50.3, 150.8, 250.1, 350.9)
+        x_index = c(100.5, 200.0, 300.7, 400.2),
+        y_index = c(50.3, 150.8, 250.1, 350.9)
     )
 
     test_df_3d <- data.frame(
         cell_ID = c("cell_1", "cell_2", "cell_3"),
-        sdimx = c(100.5, 200.0, 300.7),
-        sdimy = c(50.3, 150.8, 250.1),
-        sdimz = c(10.0, 20.5, 30.2)
+        x_index = c(100.5, 200.0, 300.7),
+        y_index = c(50.3, 150.8, 250.1),
+        z_index = c(10.0, 20.5, 30.2)
     )
 
     test_df_alt_names <- data.frame(
@@ -53,8 +53,8 @@ describe("spatLocsObj", {
 
             # Check that coordinates are properly converted
             coords_dt <- spatlocs[]
-            expect_true("sdimx" %in% names(coords_dt))
-            expect_true("sdimy" %in% names(coords_dt))
+            expect_true("x_index" %in% names(coords_dt))
+            expect_true("y_index" %in% names(coords_dt))
             expect_true("cell_ID" %in% names(coords_dt))
         })
 
@@ -65,16 +65,16 @@ describe("spatLocsObj", {
             expect_equal(nrow(spatlocs), 3)
 
             coords_dt <- spatlocs[]
-            expect_true("sdimz" %in% names(coords_dt))
-            expect_equal(coords_dt$sdimz, test_df_3d$sdimz)
+            expect_true("z_index" %in% names(coords_dt))
+            expect_equal(coords_dt$z_index, test_df_3d$z_index)
         })
 
         it("preserves coordinate values correctly", {
             spatlocs <- createSpatLocsObj(test_df_2d, verbose = FALSE)
             coords_dt <- spatlocs[]
 
-            expect_equal(coords_dt$sdimx, test_df_2d$sdimx)
-            expect_equal(coords_dt$sdimy, test_df_2d$sdimy)
+            expect_equal(coords_dt$x_index, test_df_2d$x_index)
+            expect_equal(coords_dt$y_index, test_df_2d$y_index)
             expect_equal(coords_dt$cell_ID, test_df_2d$cell_ID)
         })
 
@@ -97,8 +97,8 @@ describe("spatLocsObj", {
             expect_equal(nrow(spatlocs), 3)
 
             coords_dt <- spatlocs[]
-            expect_equal(coords_dt$sdimx, unname(test_matrix_2d[, 1]))
-            expect_equal(coords_dt$sdimy, unname(test_matrix_2d[, 2]))
+            expect_equal(coords_dt$x_index, unname(test_matrix_2d[, 1]))
+            expect_equal(coords_dt$y_index, unname(test_matrix_2d[, 2]))
             expect_equal(coords_dt$cell_ID, rownames(test_matrix_2d))
         })
 
@@ -109,8 +109,8 @@ describe("spatLocsObj", {
             expect_equal(nrow(spatlocs), 3)
 
             coords_dt <- spatlocs[]
-            expect_true("sdimz" %in% names(coords_dt))
-            expect_equal(coords_dt$sdimz, unname(test_matrix_3d[, 3]))
+            expect_true("z_index" %in% names(coords_dt))
+            expect_equal(coords_dt$z_index, unname(test_matrix_3d[, 3]))
         })
 
         it("handles matrix without rownames", {
@@ -138,8 +138,8 @@ describe("spatLocsObj", {
             expect_equal(nrow(spatlocs), 3)
 
             coords_dt <- spatlocs[]
-            expect_equal(coords_dt$sdimx, c(100, 200, 300))
-            expect_equal(coords_dt$sdimy, c(50, 150, 250))
+            expect_equal(coords_dt$x_index, c(100, 200, 300))
+            expect_equal(coords_dt$y_index, c(50, 150, 250))
         })
 
         it("can be created from numeric vector as triplets", {
@@ -151,10 +151,10 @@ describe("spatLocsObj", {
             expect_equal(nrow(spatlocs), 2)
 
             coords_dt <- spatlocs[]
-            expect_true("sdimz" %in% names(coords_dt))
-            expect_equal(coords_dt$sdimx, c(100, 200))
-            expect_equal(coords_dt$sdimy, c(50, 150))
-            expect_equal(coords_dt$sdimz, c(10, 20))
+            expect_true("z_index" %in% names(coords_dt))
+            expect_equal(coords_dt$x_index, c(100, 200))
+            expect_equal(coords_dt$y_index, c(50, 150))
+            expect_equal(coords_dt$z_index, c(10, 20))
         })
 
         it("validates numeric_format parameter", {
@@ -213,8 +213,8 @@ describe("spatLocsObj", {
             spatlocs <- createSpatLocsObj(test_df_2d, verbose = FALSE)
             coord_cols <- names(spatlocs@coordinates)
 
-            expect_true("sdimx" %in% coord_cols)
-            expect_true("sdimy" %in% coord_cols)
+            expect_true("x_index" %in% coord_cols)
+            expect_true("y_index" %in% coord_cols)
             expect_true("cell_ID" %in% coord_cols)
         })
 
@@ -245,8 +245,8 @@ describe("spatLocsObj", {
             expect_true(is.matrix(xy_matrix))
             expect_equal(ncol(xy_matrix), 2)
             expect_equal(colnames(xy_matrix), c("x", "y"))
-            expect_equal(xy_matrix[, "x"], test_df_2d$sdimx)
-            expect_equal(xy_matrix[, "y"], test_df_2d$sdimy)
+            expect_equal(xy_matrix[, "x"], test_df_2d$x_index)
+            expect_equal(xy_matrix[, "y"], test_df_2d$y_index)
         })
 
         it("supports XY coordinate replacement", {
@@ -278,10 +278,10 @@ describe("spatLocsObj", {
             # Test via ext() method
             e <- ext(spatlocs)
             e <- unname(e[])
-            expect_equal(e[1], min(test_df_2d$sdimx))  # xmin
-            expect_equal(e[2], max(test_df_2d$sdimx))  # xmax
-            expect_equal(e[3], min(test_df_2d$sdimy))  # ymin
-            expect_equal(e[4], max(test_df_2d$sdimy))  # ymax
+            expect_equal(e[1], min(test_df_2d$x_index))  # xmin
+            expect_equal(e[2], max(test_df_2d$x_index))  # xmax
+            expect_equal(e[3], min(test_df_2d$y_index))  # ymin
+            expect_equal(e[4], max(test_df_2d$y_index))  # ymax
         })
     })
 
@@ -313,8 +313,8 @@ describe("spatLocsObj", {
         it("handles empty data.frame", {
             empty_df <- data.frame(
                 cell_ID = character(0),
-                sdimx = numeric(0),
-                sdimy = numeric(0)
+                x_index = numeric(0),
+                y_index = numeric(0)
             )
             spatlocs <- createSpatLocsObj(empty_df, verbose = FALSE)
             expect_equal(nrow(spatlocs), 0)
@@ -333,34 +333,34 @@ describe("spatLocsObj", {
         it("handles large coordinate values", {
             large_df <- data.frame(
                 cell_ID = c("cell_1", "cell_2"),
-                sdimx = c(1e6, 2e6),
-                sdimy = c(1e6, 2e6)
+                x_index = c(1e6, 2e6),
+                y_index = c(1e6, 2e6)
             )
             spatlocs <- createSpatLocsObj(large_df, verbose = FALSE)
 
             expect_equal(nrow(spatlocs), 2)
             coords_dt <- spatlocs[]
-            expect_equal(coords_dt$sdimx, large_df$sdimx)
+            expect_equal(coords_dt$x_index, large_df$x_index)
         })
 
         it("handles negative coordinates", {
             neg_df <- data.frame(
                 cell_ID = c("cell_1", "cell_2"),
-                sdimx = c(-100.5, -200.0),
-                sdimy = c(-50.3, -150.8)
+                x_index = c(-100.5, -200.0),
+                y_index = c(-50.3, -150.8)
             )
             spatlocs <- createSpatLocsObj(neg_df, verbose = FALSE)
 
             expect_equal(nrow(spatlocs), 2)
             coords_dt <- spatlocs[]
-            expect_equal(coords_dt$sdimx, neg_df$sdimx)
+            expect_equal(coords_dt$x_index, neg_df$x_index)
         })
 
         it("handles special characters in cell_ID", {
             special_df <- data.frame(
                 cell_ID = c("cell-1", "cell.2", "cell_3"),
-                sdimx = c(100, 200, 300),
-                sdimy = c(50, 150, 250)
+                x_index = c(100, 200, 300),
+                y_index = c(50, 150, 250)
             )
             spatlocs <- createSpatLocsObj(special_df, verbose = FALSE)
 
@@ -372,14 +372,14 @@ describe("spatLocsObj", {
         it("handles decimal coordinates", {
             decimal_df <- data.frame(
                 cell_ID = c("cell_1", "cell_2"),
-                sdimx = c(100.123456, 200.987654),
-                sdimy = c(50.555555, 150.111111)
+                x_index = c(100.123456, 200.987654),
+                y_index = c(50.555555, 150.111111)
             )
             spatlocs <- createSpatLocsObj(decimal_df, verbose = FALSE)
 
             coords_dt <- spatlocs[]
-            expect_equal(coords_dt$sdimx, decimal_df$sdimx)
-            expect_equal(coords_dt$sdimy, decimal_df$sdimy)
+            expect_equal(coords_dt$x_index, decimal_df$x_index)
+            expect_equal(coords_dt$y_index, decimal_df$y_index)
         })
     })
 
@@ -417,8 +417,8 @@ describe("spatLocsObj", {
 
             # Should be able to perform data.table operations on extracted data
             coords_dt <- spatlocs[]
-            sdimx <- NULL # NSE
-            subset_dt <- coords_dt[sdimx > 150]
+            x_index <- NULL # NSE
+            subset_dt <- coords_dt[x_index > 150]
 
             expect_s3_class(subset_dt, "data.table")
             expect_true(nrow(subset_dt) < nrow(coords_dt))

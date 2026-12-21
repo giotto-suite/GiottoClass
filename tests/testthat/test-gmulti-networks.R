@@ -631,7 +631,7 @@ test_that("per-sample networks of several samples merge into one", {
     set.seed(nchar(prefix))
     n <- 60L
     locs <- data.table::data.table(cell_ID = paste0(prefix, seq_len(n)),
-        sdimx = runif(n, 0, 100), sdimy = runif(n, 0, 100))
+        x_index = runif(n, 0, 100), y_index = runif(n, 0, 100))
     m <- matrix(1, nrow = 2L, ncol = n,
         dimnames = list(c("g1", "g2"), locs$cell_ID))
     g <- createGiottoObject(expression = m, spatial_locs = locs, backend = dir)

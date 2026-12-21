@@ -1163,7 +1163,7 @@ showGiottoImageNames <- function(gobject) {
 #' @returns abbreviated spatLocsObj
 .abbrev_spatlocs <- function(spatLocsObj, nrows) {
     # data.table vars
-    sdimx <- sdimy <- NULL
+    x_index <- y_index <- NULL
 
     DT_rows <- nrow(spatLocsObj[])
     spatlocs <- spatLocsObj[][seq_len(if (nrows <= DT_rows) nrows else DT_rows), ]
@@ -1176,7 +1176,7 @@ showGiottoImageNames <- function(gobject) {
     cat("\nranges:\n")
     try(
         expr = print(vapply(
-            slot(spatLocsObj, "coordinates")[, .(sdimx, sdimy)],
+            slot(spatLocsObj, "coordinates")[, .(x_index, y_index)],
             range,
             FUN.VALUE = numeric(2L)
         )),

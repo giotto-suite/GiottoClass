@@ -498,7 +498,7 @@ createGiottoBinPoints <- function(expr_values, spatial_locs,
     checkmate::assert_number(bin_width, lower = 0, na.ok = TRUE)
     checkmate::assert_numeric(bin_offset, len = 2L, any.missing = FALSE)
     ids_p <- spatial_locs$cell_ID
-    spatial_locs[] <- spatial_locs[][, c("sdimx", "sdimy")] # drop point IDs col
+    spatial_locs[] <- spatial_locs[][, c("x_index", "y_index")] # drop point IDs col
     sl_points <- as.points(spatial_locs)
 
     # get counts information as `d`
@@ -849,7 +849,7 @@ extract_bin_overlap <- function(polys, bins,
 #' m <- Matrix::sparseMatrix(i = rep(1L, nrow(xy)), j = seq_len(nrow(xy)),
 #'     x = 1, dimnames = list("g1", ids))
 #' bp <- createGiottoBinPoints(createExprObj(m), createSpatLocsObj(
-#'     data.frame(sdimx = xy$x, sdimy = xy$y, cell_ID = ids)))
+#'     data.frame(x_index = xy$x, y_index = xy$y, cell_ID = ids)))
 #' gp <- createGiottoPolygon(data.frame(poly_ID = "a",
 #'     x = c(0, 2, 2, 0), y = c(0, 0, 2, 2)))
 #' binOverlaps(calculateOverlap(gp, bp), bp)

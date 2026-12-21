@@ -61,8 +61,8 @@ NULL
 #' @rdname ext
 #' @export
 setMethod("ext", signature("spatLocsObj"), function(x, ...) {
-    sdimx <- sdimy <- NULL # dt vars
-    terra::ext(c(range(x[][, sdimx]), range(x[][, sdimy])))
+    x_index <- y_index <- NULL # dt vars
+    terra::ext(c(range(x[][, x_index]), range(x[][, y_index])))
 })
 
 #' @rdname ext

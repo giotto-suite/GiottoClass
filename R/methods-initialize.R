@@ -123,6 +123,16 @@ setMethod(
     }
 )
 
+## spatLocsObj ####
+# initialize() on a spatLocsObj saved before 0.9.1 renames its columns
+setMethod(
+    "initialize", "spatLocsObj",
+    function(.Object, ...) {
+        .Object <- methods::callNextMethod()
+        .update_spatlocs_cols(.Object)
+    }
+)
+
 
 
 

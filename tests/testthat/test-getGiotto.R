@@ -212,7 +212,7 @@ test_that("a key may leave its slot out; a list of keys reads one each", {
     expect_identical(spatUnit(getGiotto(gv, key = keys,
         spat_unit = "z1")$z0), "z1")
     # an svkey's several units are spatValues()'s, not a subobject's
-    expect_error(getGiotto(gv, key = svkey(feats = "sdimx",
+    expect_error(getGiotto(gv, key = svkey(feats = "x_index",
         slot = "spatial_locs", spat_unit = c("z0", "z1"))), "list of keys")
 })
 
@@ -234,13 +234,13 @@ test_that("spatValues() reads what the key lookup finds", {
     expect_identical(spatValues(gv, feats = "agg_n", poly_info = "aggregate",
         verbose = FALSE)$agg_n, agg$agg_n)
     # several spat_units are searched one by one and stacked
-    both <- spatValues(gv, feats = "sdimx", spat_unit = c("z0", "z1"),
+    both <- spatValues(gv, feats = "x_index", spat_unit = c("z0", "z1"),
         verbose = FALSE)
     expect_identical(unique(both$spat_unit), c("z0", "z1"))
-    expect_identical(spatValues(gv, svkey = svkey("sdimx",
+    expect_identical(spatValues(gv, svkey = svkey("x_index",
         spat_unit = c("z0", "z1")), verbose = FALSE), both)
-    expect_identical(both[spat_unit == "z1", sdimx],
-        spatValues(gv, feats = "sdimx", spat_unit = "z1", verbose = FALSE)$sdimx)
+    expect_identical(both[spat_unit == "z1", x_index],
+        spatValues(gv, feats = "x_index", spat_unit = "z1", verbose = FALSE)$x_index)
     # a slotless key searches in spatValues()'s order
     expect_identical(spatValues(g, svkey = svkey(feats = "Gfap"),
         verbose = FALSE), spatValues(g, feats = "Gfap", verbose = FALSE))
@@ -255,7 +255,7 @@ test_that("a verb lays a slotless key over its default input", {
 
 test_that("spatValues() narrows a multi's spatial values by samples", {
     mg <- createGiottoMulti(list(a = g, b = g))
-    got <- spatValues(mg, feats = "sdimx", samples = "a", verbose = FALSE)
+    got <- spatValues(mg, feats = "x_index", samples = "a", verbose = FALSE)
     expect_identical(unique(sub("::.*", "", got$cell_ID)), "a")
 })
 

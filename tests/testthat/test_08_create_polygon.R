@@ -7,8 +7,8 @@ describe("giottoPolygon", {
     mask_single <- system.file("extdata/toy_mask_single.tif", package = "GiottoClass")
 
     b <- data.table::data.table( # source coords for toy data
-        sdimx = c(5, 10, 20, 10, 25, 22, 6),
-        sdimy = c(5, 3, 8, 10, 3, 10, 8),
+        x_index = c(5, 10, 20, 10, 25, 22, 6),
+        y_index = c(5, 3, 8, 10, 3, 10, 8),
         cell_ID = letters[seq(7)]
     )
 
@@ -151,8 +151,8 @@ describe("giottoPolygon", {
                 expect_identical(centroids_dt$poly_ID, sprintf("id_test_%03d", 4:10))
                 # compare against reversed values from spatlocs DT since values were applied
                 # in reverse (from idx col)
-                expect_identical(round(centroids_dt$x), rev(b$sdimx))
-                expect_identical(round(centroids_dt$y), rev(b$sdimy))
+                expect_identical(round(centroids_dt$x), rev(b$x_index))
+                expect_identical(round(centroids_dt$y), rev(b$y_index))
             })
 
             it("can be created with specific function - single value", {
@@ -173,9 +173,9 @@ describe("giottoPolygon", {
                 centroids_dt <- data.table::as.data.table(centroids(p), geom = "XY")
                 expect_identical(centroids_dt$poly_ID, sprintf("id_test_%03d", seq(1:5)))
                 # ordering from readin for "single" is ordered first by row then col
-                data.table::setkeyv(b, c("sdimy", "sdimx")) # note that y ordering is still inverted
-                singles_x <- c(b$sdimx[6], mean(b$sdimx[c(7, 5)]), mean(b$sdimx[c(3, 4)]), b$sdimx[c(1, 2)])
-                singles_y <- c(b$sdimy[6], mean(b$sdimy[c(7, 5)]), mean(b$sdimy[c(3, 4)]), b$sdimy[c(1, 2)])
+                data.table::setkeyv(b, c("y_index", "x_index")) # note that y ordering is still inverted
+                singles_x <- c(b$x_index[6], mean(b$x_index[c(7, 5)]), mean(b$x_index[c(3, 4)]), b$x_index[c(1, 2)])
+                singles_y <- c(b$y_index[6], mean(b$y_index[c(7, 5)]), mean(b$y_index[c(3, 4)]), b$y_index[c(1, 2)])
 
                 expect_identical(round(centroids_dt$x, digits = 1), singles_x)
                 expect_identical(round(centroids_dt$y, digits = 1), singles_y)
@@ -202,8 +202,8 @@ describe("giottoPolygon", {
                 expect_identical(p$poly_ID, letters[1:7])
                 centroids_dt <- data.table::as.data.table(centroids(p), geom = "XY")
                 data.table::setkey(b, cell_ID)
-                expect_identical(round(centroids_dt$x), rev(b$sdimx))
-                expect_identical(round(centroids_dt$y), rev(b$sdimy))
+                expect_identical(round(centroids_dt$x), rev(b$x_index))
+                expect_identical(round(centroids_dt$y), rev(b$y_index))
             })
 
             it("can be created with specific function - single value", {
@@ -224,9 +224,9 @@ describe("giottoPolygon", {
                 expect_equal(terra::geomtype(p[]), "polygons")
                 expect_identical(p$poly_ID, LETTERS[1:5])
                 centroids_dt <- data.table::as.data.table(centroids(p), geom = "XY")
-                data.table::setkeyv(b, c("sdimy", "sdimx")) # note that y ordering is still inverted
-                singles_x <- c(b$sdimx[6], mean(b$sdimx[c(7, 5)]), mean(b$sdimx[c(3, 4)]), b$sdimx[c(1, 2)])
-                singles_y <- c(b$sdimy[6], mean(b$sdimy[c(7, 5)]), mean(b$sdimy[c(3, 4)]), b$sdimy[c(1, 2)])
+                data.table::setkeyv(b, c("y_index", "x_index")) # note that y ordering is still inverted
+                singles_x <- c(b$x_index[6], mean(b$x_index[c(7, 5)]), mean(b$x_index[c(3, 4)]), b$x_index[c(1, 2)])
+                singles_y <- c(b$y_index[6], mean(b$y_index[c(7, 5)]), mean(b$y_index[c(3, 4)]), b$y_index[c(1, 2)])
 
                 expect_identical(round(centroids_dt$x, digits = 1), singles_x)
                 expect_identical(round(centroids_dt$y, digits = 1), singles_y)

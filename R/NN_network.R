@@ -658,7 +658,7 @@ setMethod("createNetwork", signature("matrix", "missing"),
 setMethod("createNetwork", signature("spatLocsObj", "networkParam"),
     function(x, param, node_ids = NULL, ...) {
         sl_dt <- x[]
-        coord_cols <- intersect(c("sdimx", "sdimy", "sdimz"), names(sl_dt))
+        coord_cols <- intersect(c("x_index", "y_index", "z_index"), names(sl_dt))
         coords <- as.matrix(sl_dt[, coord_cols, with = FALSE])
         if (is.null(node_ids) && "cell_ID" %in% names(sl_dt)) {
             node_ids <- sl_dt$cell_ID
@@ -808,7 +808,7 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
 .net_dims <- function(cols, dims, default) {
     dims <- dims %||% default
     if (identical(dims, "all")) return(cols)
-    if (is.character(dims)) return(intersect(cols, dims))
+    if (is.character(dims)) return(intersect(cols, .spatlocs_dim_names(dims)))
     cols[dims[dims %in% seq_along(cols)]]
 }
 
@@ -867,7 +867,7 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
 .net_spatial_obj <- function(sl, param, name, parameters, dimensions_to_use,
     spat_unit, verbose, ...) {
     dt <- sl[]
-    cols <- .net_dims(intersect(c("sdimx", "sdimy", "sdimz"), names(dt)),
+    cols <- .net_dims(intersect(c("x_index", "y_index", "z_index"), names(dt)),
         dimensions_to_use, default = "all")
     g <- createNetwork(as.matrix(dt[, cols, with = FALSE]), param,
         node_ids = dt$cell_ID, verbose = verbose, ...)

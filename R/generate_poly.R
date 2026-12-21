@@ -8,10 +8,10 @@
 #' @param stamp_dt data.table with x and y vertices for a polygon to be stamped.
 #' Column names are expected to be 'x' and 'y' respectively
 #' @param spatlocs spatial locations with x and y coordinates where polygons
-#' should be stamped. Column names are 'cell_ID', 'sdimx' and 'sdimy' by default
+#' should be stamped. Column names are 'cell_ID', 'x_index' and 'y_index' by default
 #' @param id_col column in spatlocs to use as IDs (default is 'cell_ID')
-#' @param x_col column in spatlocs to use as x locations (default is 'sdimx')
-#' @param y_col column in spatlocs to use as y locations (default is 'sdimy')
+#' @param x_col column in spatlocs to use as x locations (default is 'x_index')
+#' @param y_col column in spatlocs to use as y locations (default is 'y_index')
 #' @param verbose be verbose
 #' @returns a data.table of polygon vertices
 #' @family polygon stamping
@@ -20,8 +20,8 @@
 #' # stamp shapes
 #' hex <- hexVertices(radius = 1)
 #' spatlocs <- data.table::data.table(
-#'     sdimx = rnorm(10, mean = 5, sd = 20),
-#'     sdimy = rnorm(10, mean = 5, sd = 20),
+#'     x_index = rnorm(10, mean = 5, sd = 20),
+#'     y_index = rnorm(10, mean = 5, sd = 20),
 #'     cell_ID = paste0("spot_", seq_len(10))
 #' )
 #' random_hex <- polyStamp(hex, spatlocs)
@@ -43,8 +43,8 @@
 polyStamp <- function(stamp_dt,
     spatlocs,
     id_col = "cell_ID",
-    x_col = "sdimx",
-    y_col = "sdimy",
+    x_col = "x_index",
+    y_col = "y_index",
     verbose = TRUE) {
     # data.table vars
     spatlocs_idx <- rel_vertices_idx <- poly_ID <- NULL
@@ -328,10 +328,10 @@ tessellate <- function(extent,
 #' @examples
 #' e <- ext(0, 100, 0, 100)
 #' x <- triGrid(extent = e, ccd = 10)
-#' plot(x$sdimx, x$sdimy, asp = 1L)
+#' plot(x$x_index, x$y_index, asp = 1L)
 #'
 #' x <- orthoGrid(extent = e, ccd = 10)
-#' plot(x$sdimx, x$sdimy, asp = 1L)
+#' plot(x$x_index, x$y_index, asp = 1L)
 #' @concept spatial location
 NULL
 
@@ -351,7 +351,7 @@ triGrid <- function(extent, ccd, id_prefix = "ID_") {
             e[["xmin"]] + ccd
         }
         x_seq <- seq(x_start, e[["xmax"]] - (0.5 * ccd), by = ccd)
-        data.table::data.table(sdimx = x_seq, sdimy = y_seq[i])
+        data.table::data.table(x_index = x_seq, y_index = y_seq[i])
     }))
 
     centers$cell_ID <- paste0(id_prefix, seq(nrow(centers)))
@@ -366,7 +366,7 @@ orthoGrid <- function(extent, ccd, id_prefix = "ID_") {
     # Create a tessellation grid of points where the squares will be centered
     x_seq <- seq(e[["xmin"]] + (0.5 * ccd), e[["xmax"]] - (0.5 * ccd), by = ccd)
     y_seq <- seq(e[["ymin"]] + (0.5 * ccd), e[["ymax"]] - (0.5 * ccd), by = ccd)
-    centers <- expand.grid(sdimx = x_seq, sdimy = y_seq)
+    centers <- expand.grid(x_index = x_seq, y_index = y_seq)
     centers$cell_ID <- paste0(id_prefix, seq(nrow(centers)))
     setDT(centers)
     return(centers)
@@ -456,7 +456,7 @@ makePseudoVisium <- function(extent = NULL,
             e[["xmin"]] + radius
         }
         x_seq <- seq(x_start, e[["xmax"]] - radius, by = 2 * radius + gap)
-        data.table::data.table(sdimx = x_seq, sdimy = y_seq[i])
+        data.table::data.table(x_index = x_seq, y_index = y_seq[i])
     })
     centers <- data.table::rbindlist(dt_list)
     centers$cell_ID <- paste0("spot_", seq_len(nrow(centers)))

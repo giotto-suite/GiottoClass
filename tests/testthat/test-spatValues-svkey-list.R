@@ -179,9 +179,9 @@ test_that("keys that read one subobject share one read", {
 
 test_that("unscoped keys landing in one slot share its read", {
     reads <- .count_reads()
-    got <- spatValues(g, svkey = list(svkey("sdimx"), svkey("sdimy")))
+    got <- spatValues(g, svkey = list(svkey("x_index"), svkey("y_index")))
     expect_identical(reads(), 1L)
-    expect_identical(got, spatValues(g, feats = c("sdimx", "sdimy")))
+    expect_identical(got, spatValues(g, feats = c("x_index", "y_index")))
 })
 
 test_that("a grouped key keeps its own match rule", {

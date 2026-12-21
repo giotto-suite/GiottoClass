@@ -125,7 +125,7 @@ setMethod(
     function(x, dx = 0, dy = 0, dz = 0, copy_obj = TRUE, ...) {
         argslist <- get_args_list()
         argslist$x <- x[]
-        argslist$geom <- c("sdimx", "sdimy", "sdimz")
+        argslist$geom <- c("x_index", "y_index", "z_index")
 
         # pass to data.frame method
         x[] <- do.call(spatShift, argslist)
@@ -136,13 +136,13 @@ setMethod(
 
 #' @rdname spatShift
 #' @param geom character. Named vector of colnames of x, y, (z) coordinate
-#' columns. Default is `c("sdimx", "sdimy", "sdimz")`
+#' columns. Default is `c("x_index", "y_index", "z_index")`
 #' @export
 setMethod(
     "spatShift", signature("data.frame"),
     function(
         x, dx = 0, dy = 0, dz = 0, copy_obj = TRUE,
-        geom = c("sdimx", "sdimy", "sdimz"), ...) {
+        geom = c("x_index", "y_index", "z_index"), ...) {
         x <- data.table::as.data.table(x)
         x <- .shift_spatial_locations(
             spatlocs = x,
@@ -238,7 +238,7 @@ setMethod(
     dx = 0,
     dy = 0,
     dz = 0,
-    geom = c("sdimx", "sdimy", "sdimz"),
+    geom = c("x_index", "y_index", "z_index"),
     copy_obj = TRUE) {
     # catch NULL inputs
     dx <- dx %null% 0
