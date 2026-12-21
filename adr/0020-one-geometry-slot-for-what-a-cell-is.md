@@ -50,7 +50,9 @@ memory too.
 
 One slot per object, keyed by spat_unit only, holding a cell geometry: what
 the unit's cells are and where. Every class holds its data in one slot, a
-`data.table` in memory or a store on disk, with the same columns either way.
+`data.table` in memory or a store on disk, with the same columns either way:
+`cell_ID`, `x_index`, `y_index` (the stores' names, used end to end), and
+`geom` (WKB) for polygons.
 
 ```
 cellGeom (VIRTUAL)            cell_ID + x, y: every geometry has a point
@@ -60,7 +62,7 @@ cellGeom (VIRTUAL)            cell_ID + x, y: every geometry has a point
    └─ stampPolygon            + one template shape, placed at each x, y
 ```
 
-- **`cellGeom`** promises `cell_ID`, `x`, `y` and nothing else: enough for
+- **`cellGeom`** promises `cell_ID`, `x_index`, `y_index` and nothing else: enough for
   crops, networks, kNN, plots of points, and spatValues' locations. Absent
   geometry is no slot entry, as today.
 - **`giottoPolygon` becomes the virtual area class**, so the many
@@ -78,7 +80,15 @@ cellGeom (VIRTUAL)            cell_ID + x, y: every geometry has a point
   "radius" or "sides + slopes" into one form.
 - **Alternate coordinate sets go to spaces.** The slot holds one geometry
   per unit. A registered copy becomes a space when the registration is an
-  affine; otherwise a second unit.
+  affine; otherwise a second unit, which is what a named set amounts to
+  today. Alternate outlines of the same cells can still be drawn from a
+  second unit through `spatValues()` (geometry from one unit, values from
+  another).
+- **Adding geometry to a unit** is by name, as setting any subobject is: a
+  new name is a new unit; the unit's own name replaces its geometry (for
+  example polygons from a later segmentation over a points-only unit). A
+  replacement is checked on set (`initialize()` / validity): cell IDs that
+  do not match the unit's, or a different count, are an error.
 - `giottoPoints` (feature points, keyed by feat_ID) can sit on the same
   `x, y` base later; it is not a cell geometry and is out of this plan's
   first phases.
@@ -107,16 +117,21 @@ the `giottoPolygon`. Most consumers are untouched.
 
 Terra stays the engine throughout; ADR 0021 replaces it.
 
+## Decided (2026-12-21)
+
+- Columns are `x_index` / `y_index` end to end, the stores' names. Consumers
+  that read `sdimx` / `sdimy` move with phase 2; the locations accessor
+  can return the old names for one release.
+- The stored centroid is authoritative; derived only when absent.
+- A unit's geometry is replaced by setting under its name, a new unit by a
+  new name; replacement validates IDs and count.
+- Non-affine registered coordinates are a second unit; no named sets.
+
 ## Open questions
 
-- Column names: `sdimx`/`sdimy` (every consumer today) or `x_index`/`y_index`
-  (the stores)? Accessors could rename, but one name end to end is simpler.
-- Can a unit's geometry change kind (points → polygons when segmentation is
-  added later), or is that a new unit?
-- Registered coordinate sets that are not affine: second unit, or keep named
-  sets for that case only?
-- `spatial_locs`' nesting allowed several sets per unit; does any user code
-  outside the suite rely on reading them by name?
+- Does any user code outside the suite read several location sets of one
+  unit by name (the nesting allowed it)? The migration has to say where
+  they go.
 - Does `giottoBinPoints` fold into `stampPolygon`?
 
 ## References

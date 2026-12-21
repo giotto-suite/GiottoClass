@@ -45,16 +45,17 @@ imported calls):
 
 ## Proposal
 
-Vector geometry is data, not a pointer: points as `x, y` columns, everything
-else as `x, y` plus a WKB column (ADR 0020's classes), the same columns in
-memory and on disk. Operations run through an engine chosen per operation,
-as stores already do: in memory `geos` (works on WKB directly, has an
-STRtree index and the full predicate / set-operation set) with `wk` for
-parsing, transforms and coordinate access; on disk DuckDB / sedona as now.
+Vector geometry is stored as data, not a pointer: points as `x_index,
+y_index` columns, everything else with a WKB `geom` column too (ADR 0020's
+classes), the same columns in memory and on disk.
 
-Terra stays for rasters and images, and at the vector-raster boundary
-(`rasterize`, `extract` against an image, `mask`), where a `SpatVector` is
-built from WKB on the spot.
+Terra stays a dependency: for rasters and images, for ingestion (readers
+parse, validate and repair geometry with terra as now, then store WKB), and
+at the vector-raster boundary (`rasterize`, `extract` against an image,
+`mask`), where a `SpatVector` is built from WKB on the spot. What changes is
+storage, and operations on stored geometry: in memory `geos` (works on WKB
+directly, STRtree index, the full predicate / set-operation set) with `wk`
+for coordinate access and transforms; on disk DuckDB / sedona as now.
 
 Attributes stop living inside the geometry: they are the `data.table`'s
 other columns.
@@ -80,15 +81,17 @@ Each phase lands with parity tests against the terra result it replaces.
    coordinates as tables), GiottoLens `push_polygons`; GiottoDisk drops its
    terra decode of WKB where `wk` suffices.
 
+## Decided (2026-12-21)
+
+- Terra stays for ingestion and rasters; only storage, and operations on
+  stored geometry, leave it. Validity repair stays terra's, at ingestion.
+
 ## Open questions
 
 - `geos` as an Import of GiottoClass (it needs the GEOS system library, as
   terra and sf already do) or a Suggest behind an engine option?
 - `sf` or `geos` as the one in-memory engine? `sf` is already a Suggest, but
   converts through its own classes; `geos` works on WKB.
-- Validity repair (`makeValid`) and degenerate polygons: `geos` has
-  `geos_make_valid`; does its output match terra's closely enough for the
-  readers' drop rules?
 - Which `SpatVector`-signature methods stay as conveniences (accepting a
   `SpatVector` input) after terra is no longer the storage?
 
