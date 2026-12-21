@@ -2,13 +2,13 @@
 % Please edit documentation in R/methods-copy.R
 \name{copy}
 \alias{copy}
-\alias{copy,coordDataDT-method}
+\alias{copy,coordData-method}
 \alias{copy,giottoPoints-method}
 \alias{copy,giottoPolygon-method}
 \alias{copy,giottoLargeImage-method}
 \title{Copy an entire object}
 \usage{
-\S4method{copy}{coordDataDT}(x)
+\S4method{copy}{coordData}(x)
 
 \S4method{copy}{giottoPoints}(x)
 

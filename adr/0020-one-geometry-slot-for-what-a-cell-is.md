@@ -56,7 +56,7 @@ the unit's cells are and where. Every class holds its data in one slot, a
 
 ```
 cellGeom (VIRTUAL)            cell_ID + x, y: every geometry has a point
-├─ pointGeom                  centroids only (today's spatLocsObj)
+├─ spatLocsObj                centroids only (moves under cellGeom)
 └─ giottoPolygon (VIRTUAL)    an area per cell; holds @overlaps
    ├─ wkbPolygon              + geom (WKB), one shape per cell
    └─ stampPolygon            + one template shape, placed at each x, y
@@ -94,26 +94,30 @@ cellGeom (VIRTUAL)            cell_ID + x, y: every geometry has a point
   first phases.
 
 The accessors stay: `getSpatialLocations()` returns the geometry's points
-(as a `pointGeom`, which replaces `spatLocsObj`), `getPolygonInfo()` returns
+(a `spatLocsObj`), `getPolygonInfo()` returns
 the `giottoPolygon`. Most consumers are untouched.
 
 ## Phases
 
-1. **Classes and slot.** The hierarchy, with `pointGeom` holding a store as
-   well as a `data.table` (unblocks locations on disk). Accessors read and
-   write the new slot; `spatLocsObj` and the current `giottoPolygon` are
-   converted on `updateGiottoObject()` / `loadGiotto()`.
-2. **Direct slot access.** Replace the 71 direct `@spatial_info` /
-   `@spatial_locs` uses (aggregate, create, join, subset, extract, wrap,
-   save_load, transforms) with the accessors or the new slot.
-3. **One geometry per unit.** Readers write one geometry instead of
-   polygons + derived locations; `centroids_to_spatlocs` and
-   `addSpatialCentroidLocations` become no-ops kept for one release. Crop,
-   spatValues and plots read the same x, y.
-4. **Stamps.** Visium (and bins) write `stampPolygon`; `polyStamp()` and
-   GiottoLens' fitted marks read the template.
-5. **Disk.** GiottoDisk stores slot into `wkbPolygon` / `pointGeom`
-   directly; locations become storeable.
+Staged so each lands and passes on its own: about 170 direct slot reads in
+GiottoClass, 69 `spatLocsObj` method signatures and about 840 `sdimx` /
+`sdimy` uses across the suite rule out one switch.
+
+1. **`cellGeom`, with `spatLocsObj` under it** (GiottoClass 0.9.0).
+   `spatLocsObj` keeps its name, slots and methods, so nothing downstream
+   changes and saved objects load as they are; its `@coordinates` holds a
+   `data.table` or a store, so locations become storeable. Columns stay
+   `sdimx` / `sdimy`.
+2. **Columns** `sdimx` / `sdimy` → `x_index` / `y_index` across the suite.
+3. **Polygons.** `giottoPolygon` becomes the virtual area class with
+   `wkbPolygon` and `stampPolygon` under it, still in `spatial_info`; lands
+   with ADR 0021's format phase (WKB storage). Visium and bins write stamps.
+4. **One slot.** The two slots merge, keyed by spat_unit; the remaining
+   direct slot access goes through accessors. Readers write one geometry
+   instead of polygons + derived locations (`centroids_to_spatlocs`,
+   `addSpatialCentroidLocations` become no-ops kept for one release).
+5. **Disk.** GiottoDisk stores slot into `wkbPolygon` / `spatLocsObj`
+   directly.
 
 Terra stays the engine throughout; ADR 0021 replaces it.
 
@@ -128,6 +132,9 @@ Terra stays the engine throughout; ADR 0021 replaces it.
 - Non-affine registered coordinates are a second unit; no named sets. No
   known code reads several location sets of one unit by name; the migration
   keeps `"raw"` (or the only set) and moves any other set to its own unit.
+- `spatLocsObj` keeps its name as the points-only cell geometry: users know
+  it as the spatial locations, and a new name (`pointGeom` was drafted) read
+  as generic points, close to `giottoPoints`.
 - `giottoBinPoints` stays separate: cell geometry and feature points are
   different concepts, kept apart for now.
 

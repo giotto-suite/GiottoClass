@@ -1,3 +1,8 @@
+# GiottoClass 0.9.0
+
+## changes
+- `spatLocsObj` is now a `cellGeom`, the class family that will hold everything describing what a spatial unit's cells are and where (adr/0020). Its `@coordinates` accepts a store as well as a `data.table`: the groundwork for keeping a disk-backed object's spatial locations on disk.
+
 # GiottoClass 0.8.21
 
 ## bug fixes

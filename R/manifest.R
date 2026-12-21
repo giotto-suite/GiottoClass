@@ -1041,7 +1041,7 @@ setMethod(".manifest_contents", signature("featMetaObj"), function(x, ...) {
     .manifest_dt_contents(x@metaDT, "feat_ID", "feat_ids")
 })
 
-setMethod(".manifest_contents", signature("coordDataDT"), function(x, ...) {
+setMethod(".manifest_contents", signature("coordData"), function(x, ...) {
     .manifest_dt_contents(x@coordinates, "cell_ID", "cell_ids")
 })
 
@@ -1203,7 +1203,7 @@ setMethod(".manifest_leaf", signature("metaData"), function(
     out
 })
 
-setMethod(".manifest_leaf", signature("coordDataDT"), function(
+setMethod(".manifest_leaf", signature("coordData"), function(
         x, wenv, path, ...) {
     g <- function(nm, f) .mfield(wenv, paste(path, nm, sep = "."), f)
     dt <- g("coordinates", function() slot(x, "coordinates"))

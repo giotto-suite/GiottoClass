@@ -4,8 +4,8 @@
 \name{replace_bracket}
 \alias{replace_bracket}
 \alias{`[<-`}
-\alias{[<-,coordDataDT,missing,missing,ANY-method}
-\alias{[<-,coordDataDT,missing,missing-method}
+\alias{[<-,coordData,missing,missing,ANY-method}
+\alias{[<-,coordData,missing,missing-method}
 \alias{[<-,metaData,missing,missing,ANY-method}
 \alias{[<-,metaData,missing,missing-method}
 \alias{[<-,dimObj,missing,missing,ANY-method}
@@ -31,7 +31,7 @@
 \alias{[<-,processParam,missing,missing,list-method}
 \title{Replace part of an object with \verb{[<-}}
 \usage{
-\S4method{[}{coordDataDT,missing,missing,ANY}(x, i, j) <- value
+\S4method{[}{coordData,missing,missing,ANY}(x, i, j) <- value
 
 \S4method{[}{metaData,missing,missing,ANY}(x, i, j) <- value
 

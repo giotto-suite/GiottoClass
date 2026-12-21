@@ -101,16 +101,15 @@ setClass("exprData",
 #' Basic class for classes with coordinate information
 #'
 #' @description
-#' coordDataDT is the specific flavor that deals with objects where the
-#' coordinate information is stored within data.table objects and should work
-#' similarly to data.table when interacting with some basic generic operators
-#' for data retreival and setting.
+#' The coordinates are a `data.table` in memory or a store (for example a
+#' {GiottoDisk} parquet store) on disk-backed objects. Basic generic operators
+#' for retrieval and setting work as they do on a `data.table`.
 #'
 #' @keywords internal
 #' @noRd
-setClass("coordDataDT",
+setClass("coordData",
     contains = c("VIRTUAL", "gdtData"),
-    slots = list(coordinates = "data.table"),
+    slots = list(coordinates = "ANY"),
     prototype = prototype(coordinates = data.table::data.table())
 )
 

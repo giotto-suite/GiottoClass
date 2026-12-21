@@ -203,13 +203,13 @@ setMethod(
 }
 
 
-## * coordDataDT ####
+## * coordData ####
 #' @rdname subset_dollar
 #' @section \code{`$`} methods:
 #'   Select by colname from giotto S4 data.table coordinates slot.
 #' @export
 setMethod(
-    "$", signature(x = "coordDataDT"),
+    "$", signature(x = "coordData"),
     function(x, name) x@coordinates[[name]]
 )
 
@@ -220,7 +220,7 @@ setMethod(
 #'   Works via data.table methods
 #' @export
 setMethod(
-    "$<-", signature(x = "coordDataDT"),
+    "$<-", signature(x = "coordData"),
     function(x, name, value) {
         if (x@coordinates[, .N] == 0) x@coordinates <- data.table::data.table()
         x@coordinates[, (name) := value]
@@ -657,12 +657,12 @@ setMethod(
 
 
 
-## * coordDataDT ####
+## * coordData ####
 
 #' @rdname subset_bracket
 #' @export
 setMethod(
-    "[", signature(x = "coordDataDT", i = "ANY", j = "ANY", drop = "missing"),
+    "[", signature(x = "coordData", i = "ANY", j = "ANY", drop = "missing"),
     function(x, i, j) {
         x@coordinates <- x@coordinates[i = i, j = j, with = FALSE]
         x
@@ -673,7 +673,7 @@ setMethod(
 #' @export
 setMethod(
     "[", signature(
-        x = "coordDataDT", i = "missing", j = "ANY",
+        x = "coordData", i = "missing", j = "ANY",
         drop = "missing"
     ),
     function(x, i, j) {
@@ -686,7 +686,7 @@ setMethod(
 #' @export
 setMethod(
     "[", signature(
-        x = "coordDataDT", i = "missing", j = "character",
+        x = "coordData", i = "missing", j = "character",
         drop = "missing"
     ),
     function(x, i, j) {
@@ -747,7 +747,7 @@ setMethod(
 #' @export
 setMethod(
     "[",
-    signature(x = "coordDataDT", i = "ANY", j = "missing", drop = "missing"),
+    signature(x = "coordData", i = "ANY", j = "missing", drop = "missing"),
     function(x, i, j) {
         x@coordinates <- x@coordinates[i = i]
         x
@@ -755,14 +755,14 @@ setMethod(
 )
 
 #' @rdname subset_bracket
-#' @aliases [,coordDataDT,missing,missing,missing-method
+#' @aliases [,coordData,missing,missing,missing-method
 #' @section \code{`[`} methods:
 #'   Return \code{coordinates} slot data.table from giotto S4
 #' @export
 setMethod(
     "[",
     signature(
-        x = "coordDataDT", i = "missing", j = "missing",
+        x = "coordData", i = "missing", j = "missing",
         drop = "missing"
     ),
     function(x, i, j) {
@@ -771,13 +771,13 @@ setMethod(
 )
 
 #' @rdname replace_bracket
-#' @aliases [<-,coordDataDT,missing,missing-method
+#' @aliases [<-,coordData,missing,missing-method
 #' @docType methods
 #' @section \code{`[<-`} methods:
 #'   Assign to \code{coordinates} slot in giotto S4
 setReplaceMethod(
     "[",
-    signature(x = "coordDataDT", i = "missing", j = "missing", value = "ANY"),
+    signature(x = "coordData", i = "missing", j = "missing", value = "ANY"),
     function(x, i, j, value) {
         x@coordinates <- value
         x

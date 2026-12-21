@@ -1040,20 +1040,26 @@ nnNetObj <- setClass("nnNetObj",
 #' @keywords internal
 #' @returns character or TRUE
 .check_spat_locs_obj <- function(object) {
+    coords <- slot(object, "coordinates")
+    # a store's columns are checked when it is written
+    if (!is.data.frame(coords)) {
+        if (inherits(coords, "dataStore")) return(TRUE)
+        return("coordinates must be a data.table or a store")
+    }
     errors <- character()
 
-    if (!"sdimx" %in% colnames(slot(object, "coordinates"))) {
+    if (!"sdimx" %in% colnames(coords)) {
         msg <- 'Column "sdimx" for x spatial location was not found'
         errors <- c(errors, msg)
     }
 
-    if (!"sdimy" %in% colnames(slot(object, "coordinates"))) {
+    if (!"sdimy" %in% colnames(coords)) {
         msg <- 'Column "sdimy" for y spatial location was not found'
         errors <- c(errors, msg)
     }
 
     # Allow .check_spatial_location_data() to compensate for missing cell_ID
-    if (!"cell_ID" %in% colnames(slot(object, "coordinates"))) {
+    if (!"cell_ID" %in% colnames(coords)) {
         msg <- 'Column "cell_ID" for cell ID was not found'
         errors <- c(errors, msg)
     }
@@ -1063,12 +1069,29 @@ nnNetObj <- setClass("nnNetObj",
 
 
 ## * definition ####
+
+#' @title Cell geometry
+#' @name cellGeom-class
+#' @aliases cellGeom
+#' @description
+#' Virtual class for what a spatial unit's cells are and where: every cell
+#' geometry has a cell ID and a point per cell. `spatLocsObj` holds the points
+#' only; polygon geometries join this hierarchy later (adr/0020).
+#' @returns cellGeom
+#' @keywords internal
+#' @exportClass cellGeom
+setClass("cellGeom",
+    contains = c("VIRTUAL", "nameData", "spatData", "giottoSubobject")
+)
+
 # spatLocsObj Class
 
 #' @title S4 spatLocsObj Class
-#' @description Framework to store spatial location information
+#' @description Spatial locations: a cell ID and an x, y point per cell. The
+#' points-only [cellGeom][cellGeom-class].
 #' @slot name name of spatLocsObj
-#' @slot coordinates data.table of spatial coordinates/locations
+#' @slot coordinates `data.table` (`cell_ID`, `sdimx`, `sdimy`) in memory, or
+#' a store with the same columns on disk-backed objects
 #' @slot spat_unit spatial unit tag
 #' @slot provenance origin of aggregated information (if applicable)
 #' @returns spatLocsObj
@@ -1076,10 +1099,7 @@ nnNetObj <- setClass("nnNetObj",
 #' GiottoData::loadSubObjectMini("spatLocsObj")
 #' @exportClass spatLocsObj
 spatLocsObj <- setClass("spatLocsObj",
-    contains = c(
-        "nameData", "coordDataDT", "spatData", "miscData",
-        "giottoSubobject"
-    ),
+    contains = c("cellGeom", "coordData", "miscData"),
     validity = .check_spat_locs_obj
 )
 
