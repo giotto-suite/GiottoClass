@@ -86,12 +86,30 @@ Each phase lands with parity tests against the terra result it replaces.
 - Terra stays for ingestion and rasters; only storage, and operations on
   stored geometry, leave it. Validity repair stays terra's, at ingestion.
 
+## Engine measurements
+
+500k cell-like polygons (24 vertices, 197 MB of WKB), 2M points; terra
+1.9.27, sf 1.0.24 (both GEOS 3.13), geos 0.2.5 (bundled GEOS 3.11.1 via
+libgeos); seconds, one run, every engine returned the same hits:
+
+| from WKB | terra | sf | geos |
+|---|---|---|---|
+| parse | 0.70 | 1.80 | **0.29** |
+| centroids | 1.08 | 1.76 | **0.19** |
+| area | 0.05 | 0.98 | **0.02** |
+| back to WKB | 0.98 | 0.78 | **0.16** |
+| intersects a box (crop) | 0.56 | 2.20 | **0.07** |
+| points in polygons (incl. building the index) | 3.37 | 9.94 | **2.44** |
+
+geos was fastest on every operation; sf slowest on most. Installed: geos
+1.4 MB plus libgeos 43 MB (GEOS bundled, no system library), terra 141 MB,
+sf 94 MB. `geos_geometry` is itself an external pointer, so it is the
+engine, never the storage: WKB is parsed per operation (0.29 s / 500k).
+
 ## Open questions
 
-- `geos` as an Import of GiottoClass (it needs the GEOS system library, as
-  terra and sf already do) or a Suggest behind an engine option?
-- `sf` or `geos` as the one in-memory engine? `sf` is already a Suggest, but
-  converts through its own classes; `geos` works on WKB.
+- `geos` as an Import of GiottoClass, or a Suggest behind an engine option
+  with terra as the fallback?
 - Which `SpatVector`-signature methods stay as conveniences (accepting a
   `SpatVector` input) after terra is no longer the storage?
 

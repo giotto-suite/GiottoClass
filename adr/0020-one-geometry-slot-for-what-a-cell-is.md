@@ -125,14 +125,11 @@ Terra stays the engine throughout; ADR 0021 replaces it.
 - The stored centroid is authoritative; derived only when absent.
 - A unit's geometry is replaced by setting under its name, a new unit by a
   new name; replacement validates IDs and count.
-- Non-affine registered coordinates are a second unit; no named sets.
-
-## Open questions
-
-- Does any user code outside the suite read several location sets of one
-  unit by name (the nesting allowed it)? The migration has to say where
-  they go.
-- Does `giottoBinPoints` fold into `stampPolygon`?
+- Non-affine registered coordinates are a second unit; no named sets. No
+  known code reads several location sets of one unit by name; the migration
+  keeps `"raw"` (or the only set) and moves any other set to its own unit.
+- `giottoBinPoints` stays separate: cell geometry and feature points are
+  different concepts, kept apart for now.
 
 ## References
 
