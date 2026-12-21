@@ -91,7 +91,10 @@ Each phase lands with parity tests against the terra result it replaces.
 - `geos` is an Import of GiottoClass: the in-memory engine for stored
   geometry, not an option.
 - `SpatVector` leaves the API where possible: methods take and return the
-  suite's own geometry classes (ADR 0020). A `SpatVector` is accepted where
+  suite's own geometry classes (ADR 0020), because those are
+  storage-agnostic: the same handle holds an in-memory `data.table` or a
+  store, so one method serves both and dispatch picks the engine. A
+  `SpatVector` is always in memory and always terra. It is accepted where
   geometry enters (constructors, setters, readers) and produced only on
   request (`as.terra()`, the vector-raster boundary).
 
