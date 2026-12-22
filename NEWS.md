@@ -7,7 +7,7 @@
 
 ## changes
 - Shifting, flipping, spinning, rescaling, shearing and affine transforms of in-memory polygons run on the WKB (wk) rather than through terra, and `expanse()` reads areas with geos. Polygons and their points now share one centre in `rescale()` and `shear()`; before, the points were scaled about their own extent's centre.
-- `smoothGiottoPolygons()` gives each smoothed outline its own centroid as the cell's point.
+- `smoothGiottoPolygons()` keeps each cell's stored point: smoothing is for display and does not move cells.
 - `settleGeom()` on a giottoPolygon returns the polygon instead of a `SpatVector`. `erase()`, `symdif()`, `union()`, `intersect()` and `snap()` accept spatial locations.
 
 # GiottoClass 0.9.1
