@@ -520,7 +520,7 @@ setMethod(
     ...) {
         vmsg(.is_debug = TRUE, "[calc_overlap][gpolygon][gpoints]...")
 
-        is_db_x <- inherits(x@spatVector, "dbSpatial")
+        is_db_x <- inherits(x@geometry, "dbSpatial")
         is_db_y <- inherits(y@spatVector, "dbSpatial")
 
         if (xor(is_db_x, is_db_y)) {
@@ -574,7 +574,7 @@ setMethod(
 
             # The <dbSpatial,dbSpatial> method is defined in GiottoDB
             res <- calculateOverlap(
-                x = x@spatVector,
+                x = x@geometry,
                 y = y@spatVector,
                 poly_subset_ids = poly_subset_ids,
                 feat_subset_column = feat_subset_column,
@@ -594,7 +594,7 @@ setMethod(
 
         # return an overlap info object
         res <- calculateOverlap(
-            x = x[],
+            x = .gpoly_sv(x),
             y = y[],
             poly_subset_ids = poly_subset_ids,
             feat_subset_column = feat_subset_column,
@@ -704,7 +704,7 @@ setMethod(
 
         # return overlaps information
         res <- calculateOverlap(
-            x = x[],
+            x = .gpoly_sv(x),
             y = y,
             poly_subset_ids = poly_subset_ids,
             verbose = verbose,
@@ -1155,14 +1155,6 @@ calculateOverlapPolygonImages <- function(gobject,
     )
 
 
-    # calculate centroids for poly_info if not present
-    if (is.null(poly_info@spatVectorCentroids)) {
-        poly_info <- .calculate_centroids_polygons(
-            gpolygon = poly_info,
-            name = "centroids",
-            append_gpolygon = TRUE
-        )
-    }
 
 
     potential_large_image_names <- .list_images_names(gobject,
@@ -1210,7 +1202,7 @@ calculateOverlapPolygonImages <- function(gobject,
 
     # convert spatVector to sf object
     if (!is.null(poly_subset)) {
-        poly_info_spatvector_sf <- as.sf(poly_info@spatVector[poly_subset])
+        poly_info_spatvector_sf <- as.sf(.gpoly_sv(poly_info)[poly_subset])
     } else {
         poly_info_spatvector_sf <- as.sf(poly_info)
     }
@@ -1341,7 +1333,7 @@ calculateOverlapSerial <- function(gobject,
     return_gobject = TRUE,
     verbose = FALSE) {
     # spatial polygon
-    spatvec <- gobject@spatial_info[[spatial_info]]@spatVector
+    spatvec <- .gpoly_sv(gobject@spatial_info[[spatial_info]])
 
     # points polygon
     pointvec <- gobject@feat_info[[feat_info]]@spatVector
@@ -1463,7 +1455,7 @@ calculateOverlapParallel <- function(gobject,
     return_gobject = TRUE,
     verbose = TRUE) {
     # spatial polygon
-    spatvec <- gobject@spatial_info[[spatial_info]]@spatVector
+    spatvec <- .gpoly_sv(gobject@spatial_info[[spatial_info]])
 
     # points polygon
     pointvec <- gobject@feat_info[[feat_info]]@spatVector
@@ -2189,10 +2181,10 @@ overlapImagesToMatrix <- function(gobject,
         gobject@cell_ID[[poly_info]] <- cell_IDs
 
         # add spatial locations
-        centroidsDT <- gobject@spatial_info[[poly_info]]@spatVectorCentroids
-        centroidsDT <- .spatvector_to_dt(centroidsDT)
-        centroidsDT_loc <- centroidsDT[, .(poly_ID, x, y)]
-        colnames(centroidsDT_loc) <- c("cell_ID", "x_index", "y_index")
+        gp <- gobject@spatial_info[[poly_info]]@geometry
+        centroidsDT_loc <- data.table::data.table(
+            cell_ID = gp$poly_ID, x_index = gp$x_index, y_index = gp$y_index
+        )
 
         S4_spat_locs <- createSpatLocsObj(
             name = name,

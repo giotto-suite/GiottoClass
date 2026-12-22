@@ -143,7 +143,7 @@ as.data.table.SpatVector <- function(
 #' @method as.data.table giottoPolygon
 #' @export
 as.data.table.giottoPolygon <- function(x, ...) {
-    as.data.table(x[], geomtype = "polygons", ...)
+    as.data.table(.gpoly_sv(x), geomtype = "polygons", ...)
 }
 
 #' @rdname as.data.table
@@ -388,12 +388,11 @@ setMethod("as.sp", signature("Spatial"), function(x) {
 #' @rdname r_spatial_conversions
 #' @export
 setMethod("as.sp", signature("giottoPolygon"), function(x, drop = TRUE) {
-    if (isTRUE(drop)) {
-        return(as.sp(x[]))
-    } else {
-        x <- .do_gpoly(x = x, what = as.sp, args = list())
-        return(x)
+    if (!isTRUE(drop)) {
+        stop("[as.sp] a giottoPolygon stores WKB; use drop = TRUE",
+            call. = FALSE)
     }
+    return(as.sp(.gpoly_sv(x)))
 })
 
 #' @rdname r_spatial_conversions
@@ -443,12 +442,11 @@ setMethod("as.sf", signature("sf"), function(x) {
 setMethod(
     "as.sf", signature("giottoPolygon"),
     function(x, drop = TRUE) {
-        if (isTRUE(drop)) {
-            return(as.sf(x[]))
-        } else {
-            x <- .do_gpoly(x = x, what = as.sf, args = list())
-            return(x)
+        if (!isTRUE(drop)) {
+            stop("[as.sf] a giottoPolygon stores WKB; use drop = TRUE",
+                call. = FALSE)
         }
+        return(as.sf(.gpoly_sv(x)))
     }
 )
 
@@ -518,12 +516,11 @@ setMethod(
 setMethod(
     "as.stars", signature("giottoPolygon"),
     function(x, drop = TRUE) {
-        if (isTRUE(drop)) {
-            return(as.stars(x[]))
-        } else {
-            x <- .do_gpoly(x = x, what = as.stars, args = list())
-            return(x)
+        if (!isTRUE(drop)) {
+            stop("[as.stars] a giottoPolygon stores WKB; use drop = TRUE",
+                call. = FALSE)
         }
+        return(as.stars(.gpoly_sv(x)))
     }
 )
 
@@ -599,12 +596,11 @@ setMethod("as.terra", signature("Spatial"), function(x) {
 setMethod(
     "as.terra", signature("giottoPolygon"),
     function(x, drop = TRUE) {
-        if (isTRUE(drop)) {
-            return(as.terra(x[]))
-        } else {
-            x <- .do_gpoly(x = x, what = as.terra, args = list())
-            return(x)
+        if (!isTRUE(drop)) {
+            stop("[as.terra] a giottoPolygon stores WKB; use drop = TRUE",
+                call. = FALSE)
         }
+        return(as.terra(.gpoly_sv(x)))
     }
 )
 

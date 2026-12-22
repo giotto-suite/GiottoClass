@@ -584,15 +584,20 @@ setMethod(
 ## giottoPolygon ####
 #' @rdname show
 setMethod("show", signature = "giottoPolygon", function(object) {
-    cat("An object of class giottoPolygon\n")
+    cat("An object of class", class(object)[[1L]], "\n")
     .show_spat(object)
     cat("Spatial Information:\n")
-    print(object@spatVector)
-
-    if (!is.null(object@spatVectorCentroids)) {
-        cat(" centroids   : calculated\n")
+    g <- object@geometry
+    if (data.table::is.data.table(g)) {
+        cat(" polygons    :", nrow(g), "\n")
+        if (nrow(g) > 0L) {
+            cat(" extent      :", paste(signif(.gpoly_bbox(g), 7),
+                collapse = ", "), " (xmin, xmax, ymin, ymax)\n")
+        }
+        cat(" attributes  :", paste(c("poly_ID",
+            setdiff(names(g), .gpoly_core_cols)), collapse = ", "), "\n")
     } else {
-        cat(" centroids   : NULL\n")
+        print(g)
     }
 
     if (!is.null(overlaps(object))) {

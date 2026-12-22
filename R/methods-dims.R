@@ -35,7 +35,10 @@ setMethod(
 #' @export
 setMethod(
     "nrow", signature("giottoPolygon"),
-    function(x) terra::nrow(x@spatVector)
+    function(x) {
+        g <- x@geometry
+        if (is.null(g)) 0L else nrow(g)
+    }
 )
 
 #' @rdname dims-generic

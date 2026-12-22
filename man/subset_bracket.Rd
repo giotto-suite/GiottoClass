@@ -40,6 +40,7 @@
 \alias{[,giottoPolygon,gIndex,missing,missing-method}
 \alias{[,giottoPolygon,character,missing,missing-method}
 \alias{[,giottoPolygon,missing,gIndex,missing-method}
+\alias{[,giottoPolygon,gIndex,gIndex,missing-method}
 \alias{[,terraVectData,gIndex,gIndex,missing-method}
 \alias{[,giottoLargeImage,missing,missing,missing-method}
 \alias{[[,giottoLargeImage,gIndex,missing-method}
@@ -122,6 +123,8 @@
 
 \S4method{[}{giottoPolygon,missing,gIndex,missing}(x, i, j)
 
+\S4method{[}{giottoPolygon,gIndex,gIndex,missing}(x, i, j)
+
 \S4method{[}{terraVectData,gIndex,gIndex,missing}(x, i, j)
 
 \S4method{[}{giottoLargeImage,missing,missing,missing}(x, i, j)
@@ -190,7 +193,8 @@ Return \code{spatGridData} slot data.table object from giotto S4
 Return \code{giottoPoints} spatVector slot
 
 
-Return \code{giottoPolygon} spatVector slot
+Return the \code{giottoPolygon} geometry table (a store on disk-backed
+objects). \code{as.terra()} builds a terra \code{SpatVector}.
 }
 
 \examples{

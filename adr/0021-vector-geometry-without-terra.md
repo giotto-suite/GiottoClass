@@ -98,6 +98,20 @@ Each phase lands with parity tests against the terra result it replaces.
   geometry enters (constructors, setters, readers) and produced only on
   request (`as.terra()`, the vector-raster boundary).
 
+- Storage moves first (2026-12-22): `wkbPolygon` holds the WKB table.
+  `x[]` returns the table, not a `SpatVector`, as `spatLocsObj`'s does;
+  `as.terra()` builds a `SpatVector` where terra is still needed.
+- With storage first, the frequent operations leave terra in the same
+  step: the affine transforms run on the WKB through wk (a transform's
+  matrix is read off three probe points, so each keeps terra's exact
+  conventions), areas and extents through geos. Measured from WKB, parse
+  included, 500k polygons: centroids 1.78 s terra vs 0.38 s geos, area
+  0.73 vs 0.22, extent 0.70 vs 0.25, shift back to WKB 1.82 vs 0.13 (wk),
+  crop to a box 1.22 vs 0.26.
+- A cell's point is computed with terra where a `SpatVector` enters: GEOS
+  refuses centroids of rings it cannot orient (fewer than 4 points), which
+  input may hold before `makeValid()`.
+
 ## Engine measurements
 
 500k cell-like polygons (24 vertices, 197 MB of WKB), 2M points; terra

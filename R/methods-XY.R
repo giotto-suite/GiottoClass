@@ -87,7 +87,7 @@ setMethod(
 #' @rdname XY
 #' @export
 setMethod("XY", signature("giottoPolygon"), function(x, ...) {
-    return(XY(x[], ...))
+    return(XY(.gpoly_sv(x), ...))
 })
 
 #' @rdname XY
@@ -95,7 +95,9 @@ setMethod("XY", signature("giottoPolygon"), function(x, ...) {
 setMethod(
     "XY<-", signature(x = "giottoPolygon", value = "ANY"),
     function(x, ..., value) {
-        XY(x[], geomtype = "polygon") <- value
+        sv <- .gpoly_sv(x)
+        XY(sv, geomtype = "polygon") <- value
+        x[] <- sv
         return(x)
     }
 )

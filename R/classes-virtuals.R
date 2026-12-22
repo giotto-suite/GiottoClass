@@ -330,3 +330,20 @@ terraVectData <- setClass(
     slots = list(spatVector = "ANY"),
     prototype = prototype(spatVector = NULL)
 )
+
+
+
+# ** cellGeom Class ####
+#' @title Cell geometry
+#' @name cellGeom-class
+#' @aliases cellGeom
+#' @description
+#' Virtual class for what a spatial unit's cells are and where: every cell
+#' geometry has a cell ID and a point per cell. `spatLocsObj` holds the points
+#' only; `giottoPolygon` an outline per cell as well (adr/0020).
+#' @returns cellGeom
+#' @keywords internal
+#' @exportClass cellGeom
+setClass("cellGeom",
+    contains = c("VIRTUAL", "nameData", "spatData", "giottoSubobject")
+)

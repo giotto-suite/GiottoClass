@@ -357,10 +357,9 @@ setMethod(
         dy = 0,
         copy_obj = FALSE,
         ...) {
-    if (copy_obj) gpoly@spatVector <- terra::deepcopy(gpoly@spatVector)
-
+    # copy_obj: the table is copied by the transform
     if (!all(dx == 0, dy == 0)) {
-        gpoly <- .do_gpoly(
+        gpoly <- .gpoly_affine(
             gpoly,
             what = terra::shift,
             args = list(

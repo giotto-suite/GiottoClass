@@ -68,7 +68,9 @@ setMethod("ext", signature("spatLocsObj"), function(x, ...) {
 #' @rdname ext
 #' @export
 setMethod("ext", signature("giottoPolygon"), function(x, ...) {
-    terra::ext(x@spatVector, ...)
+    g <- x@geometry
+    if (data.table::is.data.table(g)) return(terra::ext(.gpoly_bbox(g)))
+    terra::ext(g, ...)
 })
 
 #' @rdname ext

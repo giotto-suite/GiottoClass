@@ -178,11 +178,13 @@ setMethod(
 setMethod(
     "rescale", signature("giottoPolygon"),
     function(x, fx = 1, fy = fx, x0, y0) {
-        a <- list(fx = fx, fy = fy)
-        if (!missing(x0)) a$x0 <- x0
-        if (!missing(y0)) a$y0 <- y0
-
-        .do_gpoly(x, what = terra::rescale, args = a)
+        # about the polygons' centre unless given; the cells' points follow
+        ctr <- terra::mean(.gpoly_ext(x))
+        a <- list(fx = fx, fy = fy,
+            x0 = if (missing(x0)) ctr[1] else x0,
+            y0 = if (missing(y0)) ctr[2] else y0
+        )
+        .gpoly_affine(x, what = terra::rescale, args = a)
     }
 )
 
@@ -420,14 +422,8 @@ rescalePolygons <- function(gobject,
         return_giottoPolygon = TRUE
     )
 
-    original_vector <- slot(original, "spatVector")
-    original_centroids <- slot(original, "spatVectorCentroids")
-
-    if (is.null(original_centroids)) {
-        stop("Selected polygons don't have associated centroid,
-        use addSpatialCentroidLocations() ")
-    }
-
+    original_vector <- .gpoly_sv(original)
+    original_centroids <- centroids(original)
 
     # 2. rescale polygon
     rescaled_original <- .rescale_polygons(original_vector,
@@ -435,17 +431,13 @@ rescalePolygons <- function(gobject,
         fx = fx, fy = fy
     )
 
-    # 3. create new Giotto polygon and calculate centroids
+    # 3. create new Giotto polygon; each scales about its own point, which
+    # stays put. calculate_centroids: the points are part of the geometry.
     S4_polygon <- create_giotto_polygon_object(
         name = name,
-        spatVector = rescaled_original
+        spatVector = rescaled_original,
+        spatVectorCentroids = original_centroids
     )
-    if (calculate_centroids) {
-        S4_polygon <- .calculate_centroids_polygons(
-            gpolygon = S4_polygon,
-            append_gpolygon = TRUE
-        )
-    }
 
 
     # 4. return object or S4 polygon

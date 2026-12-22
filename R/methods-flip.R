@@ -197,93 +197,27 @@ setMethod("flip", signature("affine2d"), function(x, direction = "vertical", x0 
     if (!is.null(y0)) {
         checkmate::assert_numeric(y0)
     }
-
-    # 1. perform flip
-    # This initial flip may move the polys and centroids different distances
-    # depending on extent min, so the following shift steps must be processed
-    # indpendently with the respective extents
-    e_p <- terra::ext(gpoly@spatVector) # p = poly
-    if (!is.null(gpoly@spatVectorCentroids)) {
-        e_c <- terra::ext(gpoly@spatVectorCentroids) # c = centroid
+    g <- gpoly@geometry
+    if (!data.table::is.data.table(g)) {
+        return(.do_gpoly(gpoly, what = .flip_spatvect,
+            args = list(direction = direction, x0 = x0, y0 = y0)))
     }
-    gpoly <- .do_gpoly(
-        x = gpoly,
-        what = terra::flip,
-        args = list(direction = direction)
-    )
-
-    # 2. perform shift to match line of symmetry
-    if (grepl(direction, "vertical")) { # ------------------------------- #
-        y_min_p <- as.numeric(e_p$ymin)
-
-        if (is.null(y0)) {
-            # flip about p extent
-            # poly - no change
-            # centroid
-            if (!is.null(gpoly@spatVectorCentroids)) {
-                y_min_c <- as.numeric(e_c$ymin)
-                dy_c <- y_min_p - y_min_c
-                gpoly@spatVectorCentroids <- terra::shift(
-                    gpoly@spatVectorCentroids,
-                    dy = 2 * dy_c
-                )
-            }
-        } else {
-            # flip about y0
-            # poly
-            dy_p <- y0 - y_min_p
-            gpoly@spatVector <- terra::shift(
-                gpoly@spatVector,
-                dy = 2 * dy_p
-            )
-            # centroid
-            if (!is.null(gpoly@spatVectorCentroids)) {
-                y_min_c <- as.numeric(e_c$ymin)
-                dy_c <- y0 - y_min_c
-                gpoly@spatVectorCentroids <- terra::shift(
-                    gpoly@spatVectorCentroids,
-                    dy = 2 * dy_c
-                )
-            }
-        }
+    if (nrow(g) == 0L) return(gpoly)
+    # a reflection; NULL reflects about the polygons' minimum, as terra::flip()
+    # and a shift did before 0.9.2. The cells' points move with the outlines.
+    e <- .gpoly_bbox(g)
+    m <- diag(3)
+    if (grepl(direction, "vertical")) {
+        m[2L, 2L] <- -1
+        m[2L, 3L] <- 2 * (y0 %||% e[["ymin"]])
     }
-    if (grepl(direction, "horizontal")) { # ------------------------------- #
-        x_min_p <- as.numeric(e_p$xmin)
-
-        if (is.null(x0)) {
-            # flip about p extent
-            # poly - no change
-            # centroid
-            if (!is.null(gpoly@spatVectorCentroids)) {
-                x_min_c <- as.numeric(e_c$xmin)
-                dx_c <- x_min_p - x_min_c
-                gpoly@spatVectorCentroids <- terra::shift(
-                    gpoly@spatVectorCentroids,
-                    dx = 2 * dx_c
-                )
-            }
-        } else {
-            # flip about x0
-            # poly
-            dx_p <- x0 - x_min_p
-            gpoly@spatVector <- terra::shift(
-                gpoly@spatVector,
-                dx = 2 * dx_p
-            )
-            # centroid
-            if (!is.null(gpoly@spatVectorCentroids)) {
-                x_min_c <- as.numeric(e_c$xmin)
-                dx_c <- x0 - x_min_c
-                gpoly@spatVectorCentroids <- terra::shift(
-                    gpoly@spatVectorCentroids,
-                    dx = 2 * dx_c
-                )
-            }
-        }
+    if (grepl(direction, "horizontal")) {
+        m[1L, 1L] <- -1
+        m[1L, 3L] <- 2 * (x0 %||% e[["xmin"]])
     }
-
-    # 3. return
-    return(gpoly)
+    gpoly@geometry <- .gpoly_dt_affine(g, m)
+    .do_gpoly_overlaps(gpoly, what = .flip_spatvect,
+        args = list(direction = direction, x0 = x0, y0 = y0))
 }
 
 

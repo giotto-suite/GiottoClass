@@ -211,25 +211,27 @@ setMethod(
                 return(x)
             }
 
-            # 2. convert to DT
-            sv <- x@spatVectorCentroids
-            if (is.null(sv)) {
-                # generate centroids if missing
-                sv <- terra::centroids(x@spatVector)
+            # 2. the cells' points
+            g <- x@geometry
+            if (data.table::is.data.table(g)) {
+                px <- g$x_index
+                py <- g$y_index
+                ids <- g$poly_ID
+            } else {
+                spatDT <- as.data.table(terra::centroids(g), geom = "XY")
+                px <- spatDT$x
+                py <- spatDT$y
+                ids <- spatDT$poly_ID
             }
-            spatDT <- as.data.table(sv, geom = "XY")
 
             # 3. get subset indices
-            sub_idx <- spatDT[
-                ,
-                which(x >= b[[1]] & x <= b[2] & y >= b[3] & y <= b[4])
-            ]
+            sub_idx <- which(px >= b[[1]] & px <= b[2] & py >= b[3] &
+                py <= b[4])
 
             # 4. update x
-            x@spatVector <- x@spatVector[sub_idx]
-            x@spatVectorCentroids <- sv[sub_idx]
-            # update ID cache (use DT for more efficiency)
-            x@unique_ID_cache <- spatDT[sub_idx, get("poly_ID")]
+            x@geometry <- g[sub_idx]
+            # update ID cache
+            x@unique_ID_cache <- ids[sub_idx]
         } else {
             # non-DT method. terra default.
 
@@ -238,10 +240,20 @@ setMethod(
                 return(x)
             }
 
-            args <- list(y = y, ...)
-            x <- .do_gpoly(x, what = terra::crop, args = args)
+            g <- x@geometry
+            if (data.table::is.data.table(g)) {
+                # clipped outlines keep their cells' points
+                sv <- terra::crop(.gpoly_dt_to_sv(g), y, ...)
+                keep <- match(sv$poly_ID, g$poly_ID)
+                x <- .gpoly_set(x, sv,
+                    xy = cbind(g$x_index[keep], g$y_index[keep]))
+                x <- .do_gpoly_overlaps(x, what = terra::crop,
+                    args = list(y = y, ...))
+            } else {
+                x <- .do_gpoly(x, what = terra::crop, args = list(y = y, ...))
+            }
             # update ID cache
-            x@unique_ID_cache <- unique(terra::values(x@spatVector)$poly_ID)
+            x@unique_ID_cache <- spatIDs(x, use_cache = FALSE)
         }
 
         # B. overlaps subsetting

@@ -7,10 +7,9 @@ NULL
 #' @description Access centroids information from polygon objects
 #' @param x object
 #' @aliases centroids
-#' @details For giottoPolygon, if centroids already exist, pulls from
-#' \code{spatVectorCentroids} slot. Otherwise, generates from
-#' \code{spatVector} slot de novo
-#' @returns spatVectorCentroids or spatVector
+#' @details For giottoPolygon, the cells' stored points (`x_index`,
+#' `y_index`) as a terra points `SpatVector` carrying the polygon attributes.
+#' @returns SpatVector
 #' @examples
 #' g <- GiottoData::loadSubObjectMini("giottoPolygon")
 #'
@@ -19,26 +18,15 @@ NULL
 # ---------------------------------------------------------------- #
 
 #' @rdname centroids-generic
-#' @param append_gpolygon whether to append the centroids results to the
-#' `giottoPolygon` instead of returning bare `SpatVector`. Defaults to FALSE
+#' @param append_gpolygon kept for compatibility: the points are part of the
+#' geometry, so `TRUE` returns `x` unchanged
 #' @export
 setMethod(
     "centroids", signature(x = "giottoPolygon"),
     function(x, append_gpolygon = FALSE) {
-        if (!is.null(x@spatVectorCentroids)) { # centroids exist in gpoly
-            if (isTRUE(append_gpolygon)) {
-                return(x)
-            } else {
-                return(x@spatVectorCentroids)
-            }
-        } else { # centroids do not exist in gpoly
-            ctrds <- terra::centroids(x@spatVector)
-            if (isTRUE(append_gpolygon)) {
-                x@spatVectorCentroids <- ctrds
-                return(x)
-            } else {
-                return(ctrds)
-            }
-        }
+        if (isTRUE(append_gpolygon)) return(x)
+        g <- x@geometry
+        if (data.table::is.data.table(g)) return(.gpoly_dt_to_points(g))
+        terra::centroids(g)
     }
 )

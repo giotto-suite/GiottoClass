@@ -211,7 +211,7 @@ setMethod(
             pre_multiply = pre_multiply,
             ...
         )
-        .do_gpoly(x, what = .affine_sv, args = a)
+        .gpoly_affine(x, what = .affine_sv, args = a)
     }
 )
 

@@ -4,32 +4,23 @@
 \name{giottoPolygon-class}
 \alias{giottoPolygon-class}
 \alias{giottoPolygon}
-\title{S4 giotto polygon Class}
+\title{Giotto polygon classes}
 \value{
 giottoPolygon
 }
 \description{
-Giotto class to store and operate on polygon-like data
-}
-\details{
-holds polygon data
+\code{giottoPolygon} is the virtual class for a spatial unit's cells as areas:
+a \link[=cellGeom-class]{cellGeom} with an outline per cell. It holds what needs
+an area, the feature overlaps. \code{wkbPolygon} stores one outline per cell as
+WKB (adr/0020, adr/0021).
 }
 \section{Slots}{
 
 \describe{
 \item{\code{name}}{name of polygon shapes}
 
-\item{\code{spatVector}}{terra spatVector to store polygon shapes}
-
-\item{\code{spatVectorCentroids}}{centroids of polygon shapes}
-
 \item{\code{overlaps}}{information about overlapping points and polygons}
 
-\item{\code{unique_ID_cache}}{cached unique spatial IDs that should match the
-spatVector slot}
+\item{\code{unique_ID_cache}}{cached unique spatial IDs}
 }}
 
-\examples{
-giottoPolygon()
-}
-\concept{giotto polygon class}

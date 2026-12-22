@@ -80,24 +80,22 @@ test_that("an empty slot stays empty", {
 
 test_that("a polygon set prefixes its geometry, centroids, cache and overlaps", {
     gp <- GiottoData::loadSubObjectMini("giottoPolygon")
-    gp <- centroids(gp, append_gpolygon = TRUE)
     ids <- spatIDs(gp)
     out <- remapIDs(gp, namespace = "a")
 
     want <- paste0("a::", ids)
     expect_identical(spatIDs(out), want)
-    expect_setequal(terra::values(out@spatVector)$poly_ID, want)
-    expect_setequal(terra::values(out@spatVectorCentroids)$poly_ID, want)
+    expect_setequal(out[]$poly_ID, want)
     for (o in Filter(function(o) inherits(o, "overlapPointDT"), out@overlaps)) {
         expect_true(all(startsWith(o@spat_ids, "a::")))
     }
     # the polygons read from are untouched
     expect_identical(spatIDs(gp), ids)
-    expect_setequal(terra::values(gp@spatVector)$poly_ID, ids)
+    expect_setequal(gp[]$poly_ID, ids)
 })
 
 test_that("intensity overlaps namespace their poly_ID column", {
-    gp <- giottoPolygon()
+    gp <- new("wkbPolygon")
     o <- GiottoClass:::.create_overlap_intensity_dt(
         data.table::data.table(poly_ID = c("c1", "c2"), img = c(1, 2)))
     out <- remapIDs(gp, o, namespace = "a")
@@ -165,8 +163,8 @@ test_that("a rename reaches disk-backed polygons and points as they are read", {
     }
     local({
         g <- .mk_remap_giotto()
-        gp <- new("giottoPolygon", name = "cell",
-            spatVector = store(data.frame(x = 1:3, y = 1:3,
+        gp <- new("wkbPolygon", name = "cell",
+            geometry = store(data.frame(x = 1:3, y = 1:3,
                 poly_ID = c("c1", "c2", "c3"))))
         pts <- new("giottoPoints", feat_type = "rna",
             spatVector = store(data.frame(x = 1:4, y = 1:4,

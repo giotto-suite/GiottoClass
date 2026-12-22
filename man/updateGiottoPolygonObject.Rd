@@ -10,7 +10,7 @@ updateGiottoPolygonObject(gpoly)
 \item{gpoly}{giotto polygon object}
 }
 \value{
-GiottoPolygonObject
+wkbPolygon
 }
 \description{
 Update giotto polygon object

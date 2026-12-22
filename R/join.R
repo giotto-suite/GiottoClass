@@ -551,22 +551,12 @@ joinGiottoObjects <- function(gobject_list,
 
         spatinfo_vector <- vector()
         for (spat_info in names(gobj@spatial_info)) {
-            # spatVector
-            vmsg(.v = verbose, "-- 5.1. spatVector")
-            poly_ids <- gobj@spatial_info[[spat_info]]@spatVector$poly_ID
-            gobj@spatial_info[[spat_info]]@spatVector$poly_ID <- paste0(
+            # polygons and their points
+            vmsg(.v = verbose, "-- 5.1. geometry")
+            poly_ids <- gobj@spatial_info[[spat_info]]$poly_ID
+            gobj@spatial_info[[spat_info]]$poly_ID <- paste0(
                 gname, "-", poly_ids
             )
-
-            # spatVectorCentroids
-            vmsg(.v = verbose, "-- 5.2. spatVectorCentroids")
-            if (!is.null(gobj@spatial_info[[spat_info]]@spatVectorCentroids)) {
-                poly_ids <- gobj@spatial_info[[
-                    spat_info
-                ]]@spatVectorCentroids$poly_ID
-                gobj@spatial_info[[spat_info]]@spatVectorCentroids$poly_ID <-
-                    paste0(gname, "-", poly_ids)
-            }
 
 
             # overlaps??
@@ -714,34 +704,25 @@ joinGiottoObjects <- function(gobject_list,
     }
 
     for (spat_info in available_spat_info) {
-        savelist_vector <- list()
-        savelist_centroids <- list()
+        savelist_geom <- list()
         for (gobj_i in seq_along(updated_object_list)) {
             gpoly <- getPolygonInfo(
                 updated_object_list[[gobj_i]],
                 name = spat_info,
                 return_giottoPolygon = TRUE
             )
-            spat_information_vector <- gpoly[]
-            spat_information_centroids <- centroids(gpoly)
-
-            savelist_vector[[gobj_i]] <- spat_information_vector
-            savelist_centroids[[gobj_i]] <- spat_information_centroids
+            savelist_geom[[gobj_i]] <- gpoly@geometry
 
             # TODO: add overlaps
         }
 
-
-
-        comb_spatvectors <- do.call("rbind", savelist_vector)
-        comb_spatcentroids <- do.call("rbind", savelist_centroids)
-
-        comb_polygon <- create_giotto_polygon_object(
+        comb_polygon <- new("wkbPolygon",
             name = spat_info,
-            spatVector = comb_spatvectors,
-            spatVectorCentroids = comb_spatcentroids,
+            geometry = Reduce(.gpoly_rbind_geom, savelist_geom),
             overlaps = NULL
         )
+        comb_polygon@unique_ID_cache <- spatIDs(comb_polygon,
+            use_cache = FALSE)
 
 
         comb_gobject@spatial_info[[spat_info]] <- comb_polygon

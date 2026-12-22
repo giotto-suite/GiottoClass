@@ -43,7 +43,7 @@ setMethod("hull", signature("spatLocsObj"), function(x, by = "", param = 1, allo
 #' @export
 setMethod("hull", signature("giottoSpatial"), function(x, by = "", param = 1, allowHoles = TRUE, tight = TRUE, ...) {
     hull(
-        x = x[],
+        x = if (inherits(x, "giottoPolygon")) .gpoly_sv(x) else x[],
         by = by,
         param = param,
         allowHoles = allowHoles,

@@ -51,20 +51,15 @@ setMethod("valuesCarrier", signature(coordinator = "dataTableCoordinator"),
 .sv_dt_carrier <- list(
     read = function(poly, feats) {
         x <- poly[]
-        attrs <- setdiff(feats, "geom")
-        if ("geom" %in% feats && !inherits(x, "SpatVector")) {
+        if (!data.table::is.data.table(x)) {
             stop(sprintf(paste0("[spatValues] polygon '%s' is disk-backed; ",
                 "its geometry is read by GiottoDisk's values carrier, which ",
                 "is not available."), objName(poly)), call. = FALSE)
         }
-        vals <- data.table::as.data.table(x)
+        # the table's geom is the WKB GiottoDisk's stores hold
+        vals <- x[, unique(c("poly_ID", intersect(feats, names(x)))),
+            with = FALSE]
         data.table::setnames(vals, old = "poly_ID", new = "cell_ID")
-        vals <- vals[, unique(c("cell_ID", attrs)), with = FALSE]
-        if ("geom" %in% feats) {
-            # terra writes the WKB GiottoDisk's stores hold
-            data.table::set(vals, j = "geom",
-                value = list(terra::geom(x, wkb = TRUE)))
-        }
         vals[, unique(c("cell_ID", feats)), with = FALSE]
     },
     lift = function(x) x,

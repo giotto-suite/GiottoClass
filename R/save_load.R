@@ -391,28 +391,7 @@ setGeneric(".load_external", function(x, ...) standardGeneric(".load_external"))
 ## * save methods ####
 setMethod(".save_external", signature("ANY"), function(x, ...) return())
 # dir - save directory
-setMethod(".save_external", signature("giottoPolygon"), function(x, dir,
-    verbose = NULL, ...) {
-    dir <- file.path(dir, "SpatialInfo")
-    if (!dir.exists(dir)) dir.create(dir)
-    vmsg(.v = verbose, "For spatial information: ", objName(x))
-    if (!is.null(x@spatVector)) {
-        name_fmt1 <- paste0(objName(x), "_spatInfo_%s")
-        .save_external(x@spatVector,
-            name_fmt = name_fmt1,
-            dir = dir,
-            ...
-        )
-    }
-    if (!is.null(x@spatVectorCentroids)) {
-        name_fmt2 <- paste0(objName(x), "_spatInfo_%sCentroids")
-        .save_external(x@spatVectorCentroids,
-            name_fmt = name_fmt2,
-            dir = dir,
-            ...
-        )
-    }
-})
+# a wkbPolygon's geometry is a table or a store: saved with the object
 setMethod(".save_external", signature("giottoPoints"), function(x, dir,
     verbose = NULL, ...) {
     dir <- file.path(dir, "Features")
@@ -456,34 +435,41 @@ setMethod(".save_external", signature("SpatVector"), function(x, name_fmt, dir,
 ## * load methods ####
 
 setMethod(".load_external", signature("ANY"), function(x, ...) return())
+setMethod(".load_external", signature("wkbPolygon"), function(x, ...) x)
+# A giottoPolygon saved before 0.9.2 wrote its SpatVectors to shapefiles; read
+# them back and convert. Its slots are attributes: the class is now virtual.
 setMethod(".load_external", signature("giottoPolygon"), function(x, dir, version, ...) {
+    if (!.is_legacy_gpoly(x)) return(x)
+    oname <- attr(x, "name")
     dir <- file.path(dir, "SpatialInfo")
-    if (!dir.exists(dir)) return(x)
-    name_fmt1 <- paste0(objName(x), "_spatInfo_%s")
-    x@spatVector <- .load_external(x@spatVector,
-        name_fmt = name_fmt1, dir = dir, read_colnames = TRUE, oname = objName(x), ...
+    if (!dir.exists(dir)) return(.as_wkb_polygon(x))
+    name_fmt1 <- paste0(oname, "_spatInfo_%s")
+    attr(x, "spatVector") <- .load_external(attr(x, "spatVector"),
+        name_fmt = name_fmt1, dir = dir, read_colnames = TRUE, oname = oname, ...
     )
-    name_fmt2 <- paste0(objName(x), "_spatInfo_%sCentroids")
-    x@spatVectorCentroids <- .load_external(x@spatVectorCentroids,
-        name_fmt = name_fmt2, dir = dir, read_colnames = TRUE, oname = objName(x), ...
+    name_fmt2 <- paste0(oname, "_spatInfo_%sCentroids")
+    attr(x, "spatVectorCentroids") <- .load_external(
+        attr(x, "spatVectorCentroids"),
+        name_fmt = name_fmt2, dir = dir, read_colnames = TRUE, oname = oname, ...
     )
-    if (version >= "0.5.0" || is.null(x@overlaps)) return(x)
-
-    # catch legacy overlap outputs
-    name_fmt3 <- paste0(objName(x), "_spatInfo_%sOverlaps")
-    overlap_names <- names(x@overlaps)
-    names(overlap_names) <- overlap_names # ensure lapply outputs are named
-    x@overlaps <- lapply(overlap_names, function(overlap_feat) {
-        .load_external(x@overlaps[[overlap_feat]],
-            name_fmt = name_fmt3,
-            dir = dir,
-            read_colnames = TRUE,
-            oname = objName(x),
-            prefix = overlap_feat,
-            ...
-        )
-    })
-    x
+    ovlp <- attr(x, "overlaps")
+    if (version < "0.5.0" && !is.null(ovlp)) {
+        # catch legacy overlap outputs
+        name_fmt3 <- paste0(oname, "_spatInfo_%sOverlaps")
+        overlap_names <- names(ovlp)
+        names(overlap_names) <- overlap_names # ensure lapply outputs are named
+        attr(x, "overlaps") <- lapply(overlap_names, function(overlap_feat) {
+            .load_external(ovlp[[overlap_feat]],
+                name_fmt = name_fmt3,
+                dir = dir,
+                read_colnames = TRUE,
+                oname = oname,
+                prefix = overlap_feat,
+                ...
+            )
+        })
+    }
+    .as_wkb_polygon(x)
 })
 setMethod(".load_external", signature("giottoPoints"), function(x, dir, ...) {
     dir <- file.path(dir, "Features")

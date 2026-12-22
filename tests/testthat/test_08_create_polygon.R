@@ -37,7 +37,7 @@ describe("giottoPolygon", {
                 calc_centroids = TRUE, verbose = FALSE)
             expect_true(inherits(p, "giottoPolygon"))
             expect_equal(nrow(p), 7)
-            expect_equal(terra::geomtype(p[]), "polygons")
+            expect_equal(terra::geomtype(as.terra(p)), "polygons")
         })
 
         it("can be created with specific function", {
@@ -45,7 +45,7 @@ describe("giottoPolygon", {
                 calc_centroids = TRUE, verbose = FALSE)
             expect_true(inherits(p, "giottoPolygon"))
             expect_equal(nrow(p), 7)
-            expect_equal(terra::geomtype(p[]), "polygons")
+            expect_equal(terra::geomtype(as.terra(p)), "polygons")
         })
 
     })
@@ -61,7 +61,7 @@ describe("giottoPolygon", {
                 calc_centroids = TRUE, verbose = FALSE)
             expect_equal(nrow(p), 3)
             expect_equal(spatIDs(p), c("polygon1", "polygon2", "polygon3"))
-            expect_equal(terra::geomtype(p[]), "polygons")
+            expect_equal(terra::geomtype(as.terra(p)), "polygons")
             expect_no_error(validObject(p))
             expect_s4_class(p, "giottoPolygon")
             expect_setequal(poly_df$name, spatIDs(p))
@@ -75,7 +75,7 @@ describe("giottoPolygon", {
                                      calc_centroids = TRUE, verbose = FALSE)
             expect_equal(nrow(p), 3)
             expect_equal(spatIDs(p), c("polygon1", "polygon2", "polygon3"))
-            expect_equal(terra::geomtype(p[]), "polygons")
+            expect_equal(terra::geomtype(as.terra(p)), "polygons")
             expect_no_error(validObject(p))
             expect_s4_class(p, "giottoPolygon")
             expect_setequal(poly_dt$name, spatIDs(p))
@@ -89,7 +89,7 @@ describe("giottoPolygon", {
                 calc_centroids = TRUE, verbose = FALSE)
             expect_equal(nrow(p), 3)
             expect_equal(spatIDs(p), c("polygon1", "polygon2", "polygon3"))
-            expect_equal(terra::geomtype(p[]), "polygons")
+            expect_equal(terra::geomtype(as.terra(p)), "polygons")
             expect_no_error(validObject(p))
             expect_s4_class(p, "giottoPolygon")
             expect_setequal(poly_dt$name, spatIDs(p))
@@ -99,7 +99,7 @@ describe("giottoPolygon", {
             suppressWarnings(p <- createGiottoPolygon(df, verbose = FALSE))
             expect_equal(nrow(p), 3)
             expect_equal(spatIDs(p), c("polygon1", "polygon2", "polygon3"))
-            expect_equal(terra::geomtype(p[]), "polygons")
+            expect_equal(terra::geomtype(as.terra(p)), "polygons")
         })
 
         it("does not depend on the vertex row order", {
@@ -114,7 +114,7 @@ describe("giottoPolygon", {
                 shuffled, calc_centroids = TRUE, verbose = FALSE)
 
             expect_equal(nrow(p), nrow(grouped_p))
-            expect_identical(names(p[]), "poly_ID")
+            expect_identical(names(as.terra(p)), "poly_ID")
             expect_setequal(spatIDs(p), spatIDs(grouped_p))
             expect_length(p@unique_ID_cache, nrow(p))
         })
@@ -129,7 +129,7 @@ describe("giottoPolygon", {
                                          calc_centroids = TRUE, verbose = FALSE)
                 expect_true(inherits(p, "giottoPolygon"))
                 expect_equal(nrow(p), 7)
-                expect_equal(terra::geomtype(p[]), "polygons")
+                expect_equal(terra::geomtype(as.terra(p)), "polygons")
             })
 
             it("can be created with specific function - multi values", {
@@ -146,7 +146,7 @@ describe("giottoPolygon", {
                 )
                 expect_true(inherits(p, "giottoPolygon"))
                 expect_equal(nrow(p), 7)
-                expect_equal(terra::geomtype(p[]), "polygons")
+                expect_equal(terra::geomtype(as.terra(p)), "polygons")
                 centroids_dt <- data.table::as.data.table(centroids(p), geom = "XY")
                 expect_identical(centroids_dt$poly_ID, sprintf("id_test_%03d", 4:10))
                 # compare against reversed values from spatlocs DT since values were applied
@@ -169,7 +169,7 @@ describe("giottoPolygon", {
                 )
                 expect_true(inherits(p, "giottoPolygon"))
                 expect_equal(nrow(p), 5)
-                expect_equal(terra::geomtype(p[]), "polygons")
+                expect_equal(terra::geomtype(as.terra(p)), "polygons")
                 centroids_dt <- data.table::as.data.table(centroids(p), geom = "XY")
                 expect_identical(centroids_dt$poly_ID, sprintf("id_test_%03d", seq(1:5)))
                 # ordering from readin for "single" is ordered first by row then col
@@ -198,7 +198,7 @@ describe("giottoPolygon", {
                 )
                 expect_true(inherits(p, "giottoPolygon"))
                 expect_equal(nrow(p), 7)
-                expect_equal(terra::geomtype(p[]), "polygons")
+                expect_equal(terra::geomtype(as.terra(p)), "polygons")
                 expect_identical(p$poly_ID, letters[1:7])
                 centroids_dt <- data.table::as.data.table(centroids(p), geom = "XY")
                 data.table::setkey(b, cell_ID)
@@ -221,7 +221,7 @@ describe("giottoPolygon", {
                 )
                 expect_true(inherits(p, "giottoPolygon"))
                 expect_equal(nrow(p), 5)
-                expect_equal(terra::geomtype(p[]), "polygons")
+                expect_equal(terra::geomtype(as.terra(p)), "polygons")
                 expect_identical(p$poly_ID, LETTERS[1:5])
                 centroids_dt <- data.table::as.data.table(centroids(p), geom = "XY")
                 data.table::setkeyv(b, c("y_index", "x_index")) # note that y ordering is still inverted
@@ -276,7 +276,7 @@ describe("giottoPolygon", {
                     createGiottoPolygonsFromMask, c(list(mask_binary), mask_args)
                 )
 
-                expect_identical(names(p[]), "poly_ID")
+                expect_identical(names(as.terra(p)), "poly_ID")
                 expect_length(spatIDs(p), nrow(p))
                 expect_false(anyDuplicated(spatIDs(p)) > 0L)
                 expect_length(p@unique_ID_cache, nrow(p))
@@ -307,7 +307,7 @@ describe("giottoPolygon", {
                         list(mask_tri), mask_args, list(mask_method = method)
                     ))
                     expect_equal(nrow(p), 7)
-                    expect_identical(names(p[]), "poly_ID")
+                    expect_identical(names(as.terra(p)), "poly_ID")
                     expect_false(anyDuplicated(spatIDs(p)) > 0L)
                 }
             })

@@ -1,3 +1,14 @@
+# GiottoClass 0.9.2
+
+## breaking changes
+- Polygons are stored as data, not terra pointers: `giottoPolygon` is now a virtual class and polygons are `wkbPolygon`s, one row per cell with `poly_ID`, the cell's point (`x_index`, `y_index`), its outline as WKB and any attributes, in a `data.table` (or a store on disk-backed objects). Saved objects convert on load. `x[]` returns that table; `as.terra(x)` builds a `SpatVector`, and `getPolygonInfo()` still returns one by default.
+- Every polygon carries its cell's point, so centroids no longer need computing; `centroids()` returns them as points. `as.sf()` / `as.sp()` / `as.stars()` / `as.terra()` with `drop = FALSE` now error for polygons.
+- geos and wk are new dependencies.
+
+## changes
+- Shifting, flipping, spinning, rescaling, shearing and affine transforms of in-memory polygons run on the WKB (wk) rather than through terra, and `expanse()` reads areas with geos. Polygons and their points now share one centre in `rescale()` and `shear()`; before, the points were scaled about their own extent's centre.
+- `settleGeom()` on a giottoPolygon returns the polygon instead of a `SpatVector`. `erase()`, `symdif()`, `union()`, `intersect()` and `snap()` accept spatial locations.
+
 # GiottoClass 0.9.1
 
 ## breaking changes

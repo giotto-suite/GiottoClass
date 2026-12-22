@@ -17,9 +17,9 @@
 giottoPolygon
 }
 \description{
-giottoPolygon objects carry 3 pieces of spatial information.
-The polygons, their centroids, and the polygon overlapped features. All of
-these need to be updated when spatial manipulations are applied. This
-function simplifies performing functions on all SpatVector-based slots.
+A giottoPolygon carries its outlines, its cells' points and
+(in objects saved before 0.4.7) overlapped features as SpatVectors. All of
+these move when a spatial manipulation is applied. \code{what} runs on terra
+SpatVectors built from the table; a store is passed to \code{what} as is.
 }
 \keyword{internal}

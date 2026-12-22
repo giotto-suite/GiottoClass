@@ -8,6 +8,7 @@
 \alias{$<-,spatEnrObj-method}
 \alias{$<-,dimObj-method}
 \alias{$<-,metaData-method}
+\alias{$<-,giottoPolygon-method}
 \alias{$<-,terraVectData-method}
 \alias{$<-,processParam-method}
 \alias{$<-,analyzeParam-method}
@@ -26,6 +27,8 @@
 \S4method{$}{dimObj}(x, name) <- value
 
 \S4method{$}{metaData}(x, name) <- value
+
+\S4method{$}{giottoPolygon}(x, name) <- value
 
 \S4method{$}{terraVectData}(x, name) <- value
 
@@ -76,6 +79,9 @@ Set entries in misc slot from giotto S4 dimObj.
 
 Set values by colname into giotto S4 data.table metaDT slot.
 Works via data.table methods
+
+
+Set a column of a giottoPolygon's geometry table.
 
 
 Set values by colname into giotto S4 spatVector slot.

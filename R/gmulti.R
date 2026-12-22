@@ -3427,7 +3427,7 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
     if (!inherits(x, "giottoPolygon")) return(x)
     ids <- spatIDs(x)
     if (!any(grepl(.gm_id_sep, ids, fixed = TRUE))) return(x)
-    if (!inherits(x@spatVector, "SpatVector")) {
+    if (.gpoly_is_backed(x)) {
         .gm_localize_ids(ids, sample, site)  # refuses a foreign prefix first
         stop(sprintf(paste0("[gmulti %s] these disk-backed polygons carry ",
             "the '%s::' prefix of a read through the multi, which a store ",
@@ -3436,15 +3436,6 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
             call. = FALSE)
     }
     local <- function(v) .gm_localize_ids(as.character(v), sample, site)
-    strip_sv <- function(sv) {
-        if (!inherits(sv, "SpatVector") || !"poly_ID" %in% names(sv)) {
-            return(sv)
-        }
-        attrs <- terra::as.list(sv)
-        attrs$poly_ID <- local(attrs$poly_ID)
-        terra::values(sv) <- as.data.frame(attrs)
-        sv
-    }
     strip_overlap <- function(o) {
         if (inherits(o, "overlapPointDT")) {
             o@spat_ids <- local(o@spat_ids)
@@ -3456,8 +3447,11 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
         }
         o
     }
-    x@spatVector <- strip_sv(x@spatVector)
-    x@spatVectorCentroids <- strip_sv(x@spatVectorCentroids)
+    if (!is.null(x@geometry)) {
+        g <- data.table::copy(x@geometry)
+        data.table::set(g, j = "poly_ID", value = local(g$poly_ID))
+        x@geometry <- g
+    }
     if (!all(is.na(x@unique_ID_cache))) {
         x@unique_ID_cache <- local(x@unique_ID_cache)
     }
@@ -4329,7 +4323,7 @@ setMethod("getPolygonInfo", signature("giottoMulti"),
         }
         return(remapIDs(gp, o, namespace = sample))
     }
-    remapIDs(gp, gp[], namespace = sample)
+    remapIDs(gp, .gpoly_sv(gp), namespace = sample)
 }
 
 #' @rdname setPolygonInfo

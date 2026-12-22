@@ -144,42 +144,40 @@ describe("Giotto Object Save/Load", {
                        recursive = TRUE),
                 add = TRUE)
 
-        it("polygons round trip without attributes", {
+        it("polygons round trip as WKB, without shapefiles", {
             sv <- terra::vect("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))")
-            terra::values(sv) <- NULL
+            sv$poly_ID <- "a"
             g <- giotto()
-            g@spatial_info <- list(cell = new("giottoPolygon",
-                                              name = "cell", spatVector = sv))
+            gp <- new("wkbPolygon", name = "cell")
+            gp[] <- sv
+            g@spatial_info <- list(cell = gp)
 
             saveGiotto(g, dir = test, foldername = "zeroattr_poly",
                        overwrite = TRUE, verbose = FALSE)
+            expect_false(dir.exists(
+                file.path(test, "zeroattr_poly", "SpatialInfo")))
             g2 <- loadGiotto(file.path(test, "zeroattr_poly"), verbose = FALSE)
-            sv2 <- g2@spatial_info$cell@spatVector
 
-            expect_equal(nrow(sv2), nrow(sv))
-            # writing a shapefile with an empty attribute table adds a
-            # placeholder "FID" field that must not be read back in
-            expect_equal(terra::ncol(sv2), 0L)
-            expect_length(names(sv2), 0L)
+            expect_identical(g2@spatial_info$cell[], gp[])
         })
 
         it("reports a names file that does not match the attributes", {
-            gp <- test_data$gpoly
-            g <- setGiotto(giotto(), gp, verbose = FALSE)
+            pts <- test_data$gpoints
+            g <- setGiotto(giotto(), pts, verbose = FALSE)
 
             saveGiotto(g, dir = test, foldername = "badnames",
                        overwrite = TRUE, verbose = FALSE)
             # corrupt the saved column names
-            nfile <- file.path(test, "badnames", "SpatialInfo",
-                               paste0(objName(gp), "_spatInfo_spatVector",
+            nfile <- file.path(test, "badnames", "Features",
+                               paste0(objName(pts), "_feature_spatVector",
                                       "_names.txt"))
-            write.table(c("poly_ID", "extra"), file = nfile,
+            write.table(c("feat_ID", "extra"), file = nfile,
                         col.names = FALSE, row.names = FALSE)
 
             expect_error(
                 loadGiotto(file.path(test, "badnames"), verbose = FALSE),
                 sprintf("2 saved column names for %d attributes",
-                        terra::ncol(gp[]))
+                        terra::ncol(pts[]))
             )
         })
 

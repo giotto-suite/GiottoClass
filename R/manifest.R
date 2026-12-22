@@ -1069,6 +1069,15 @@ setMethod(".manifest_contents", signature("spatNetData"), function(x, ...) {
         cell_ids = names(igraph::V(net)))
 }
 
+setMethod(".manifest_contents", signature("wkbPolygon"), function(x, ...) {
+    g <- x@geometry
+    if (!data.table::is.data.table(g)) {
+        return(list(unread = c("dims", "columns", "cell_ids")))
+    }
+    list(dims = dim(g), columns = names(g),
+        cell_ids = as.character(spatIDs(x)))
+})
+
 setMethod(".manifest_contents", signature("terraVectData"), function(x, ...) {
     sv <- x@spatVector
     if (!inherits(sv, "SpatVector")) {
@@ -1267,20 +1276,23 @@ setMethod(".manifest_leaf", signature("enrData"), function(
     out
 })
 
+setMethod(".manifest_leaf", signature("wkbPolygon"), function(
+        x, wenv, path, ...) {
+    g <- function(nm, f) .mfield(wenv, paste(path, nm, sep = "."), f)
+    out <- .manifest_leaf_base(x, wenv, path)
+    out$overlaps_computed <- g("overlaps_computed", function() {
+        o <- slot(x, "overlaps")
+        if (is.null(o)) NULL else names(o)
+    })
+    out$fingerprint <- .manifest_fp(slot(x, "geometry"), wenv, path)
+    out
+})
+
 setMethod(".manifest_leaf", signature("terraVectData"), function(
         x, wenv, path, ...) {
     g <- function(nm, f) .mfield(wenv, paste(path, nm, sep = "."), f)
     out <- .manifest_leaf_base(x, wenv, path)
 
-    if (inherits(x, "giottoPolygon")) {
-        out$centroids_cached <- !is.null(
-            tryCatch(slot(x, "spatVectorCentroids"), error = function(e) NULL)
-        )
-        out$overlaps_computed <- g("overlaps_computed", function() {
-            o <- slot(x, "overlaps")
-            if (is.null(o)) NULL else names(o)
-        })
-    }
     out$fingerprint <- .manifest_fp(slot(x, "spatVector"), wenv, path)
     out
 })

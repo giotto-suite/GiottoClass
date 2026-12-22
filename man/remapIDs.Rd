@@ -23,6 +23,7 @@
 \alias{remapIDs,nnNetObj,igraph-method}
 \alias{remapIDs,spatialNetworkObj,igraph-method}
 \alias{remapIDs,giottoPolygon,missing-method}
+\alias{remapIDs,giottoPolygon,data.table-method}
 \alias{remapIDs,giottoPolygon,SpatVector-method}
 \alias{remapIDs,giottoPolygon,overlapPointDT-method}
 \alias{remapIDs,giottoPolygon,overlapIntensityDT-method}
@@ -70,6 +71,8 @@
 \S4method{remapIDs}{spatialNetworkObj,igraph}(x, y, ..., namespace = NULL, rename = NULL, ids = "cell")
 
 \S4method{remapIDs}{giottoPolygon,missing}(x, y, ..., namespace = NULL, rename = NULL, ids = "cell")
+
+\S4method{remapIDs}{giottoPolygon,data.table}(x, y, ..., namespace = NULL, rename = NULL, ids = "cell")
 
 \S4method{remapIDs}{giottoPolygon,SpatVector}(x, y, ..., namespace = NULL, rename = NULL, ids = "cell")
 
