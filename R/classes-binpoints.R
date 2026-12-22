@@ -208,7 +208,7 @@ setMethod("calculateOverlap", signature("giottoPolygon", "giottoBinPoints"),
         if (.gbp_is_backed(y)) {
             # store-backed bins: GiottoDisk overlaps the polygons with the
             # bins and keeps their counts for overlapToMatrix()
-            res <- calculateOverlap(x[], y, bin_overlap = bin_overlap,
+            res <- calculateOverlap(.gpoly_sv(x), y, bin_overlap = bin_overlap,
                 bin_width = bin_width, bin_offset = bin_offset, ...)
         } else {
             # On a project-managed giotto the polygons are store-backed, and
@@ -217,15 +217,15 @@ setMethod("calculateOverlap", signature("giottoPolygon", "giottoBinPoints"),
             # counts are modest (~10^4-10^5) next to the bin1 points they are
             # overlapped with (~10^6-10^7), which stay untouched in `y`. `x`
             # itself is left alone so the object handed back keeps its store.
-            px <- x
-            if (!inherits(px[], "SpatVector")) {
+            px <- .gpoly_sv(x)
+            if (!inherits(px, "SpatVector")) {
                 GiottoUtils::package_check(
                     "GiottoDisk",
                     repository = "github:giotto-suite/GiottoDisk"
                 )
-                px[] <- GiottoDisk::storeRead(px[], output = "terra")
+                px <- GiottoDisk::storeRead(px, output = "terra")
             }
-            overlap_data <- extract_bin_overlap(px[], y@spatial,
+            overlap_data <- extract_bin_overlap(px, y@spatial,
                 bin_overlap = bin_overlap, bin_width = bin_width,
                 bin_offset = bin_offset)
             # res <- terra::relate(x[], y@spatial,

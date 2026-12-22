@@ -604,10 +604,10 @@ smoothGiottoPolygons <- function(gpolygon,
 
     new_spatvec <- .dt_to_spatvector_polygon(comb_res)
 
+    # a new outline: its points are its centroids
     new_gpolygon <- create_giotto_polygon_object(
         name = gpolygon@name,
-        spatVector = new_spatvec,
-        spatVectorCentroids = centroids(gpolygon)
+        spatVector = new_spatvec
     )
 
     return(new_gpolygon)
