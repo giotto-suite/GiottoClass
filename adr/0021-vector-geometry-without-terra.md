@@ -112,6 +112,22 @@ Each phase lands with parity tests against the terra result it replaces.
   refuses centroids of rings it cannot orient (fewer than 4 points), which
   input may hold before `makeValid()`.
 
+- Feature points get the table treatment with no WKB (2026-12-22):
+  `giottoPoints` holds `feat_ID`, `x_index`, `y_index` and attributes, the
+  columns GiottoDisk's points stores keep since they dropped WKB; a
+  `spatLocsObj`-like table keyed by `feat_ID`. Geometry is built only when
+  an engine needs it. Measured on 2M points: a box filter on the columns
+  0.019 s; terra `vect()` from x, y 1.32 s vs from WKB 1.89 s; geos points
+  from x, y 0.43 s vs from WKB 0.19 s (per-point R overhead in
+  `geos_make_point()`); 31 MB of columns vs 168 MB of WKB. Point-in-polygon
+  work indexes the polygons and tests the points' coordinates rather than
+  building point geometries.
+- Spatial operations dispatch on an engine (2026-12-22): one
+  `giotto.spatial_engine` option replaces GiottoDisk's
+  `giottodisk.spatial_query_engine`; a call's `engine =` wins. In memory:
+  geos, terra; with GiottoDisk: duckdb and sedona, which read an in-memory
+  WKB table as they read parquet. `auto` picks by where the data lives.
+
 ## Engine measurements
 
 500k cell-like polygons (24 vertices, 197 MB of WKB), 2M points; terra
