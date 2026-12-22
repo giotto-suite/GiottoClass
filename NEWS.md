@@ -1,3 +1,9 @@
+# GiottoClass 0.9.3
+
+## enhancements
+- Views are optimized before they are read: crops drawn in a space are moved into the stored coordinates and stacked centroid crops are intersected into one, so each read tests one region. A box crop is recorded as its numbers and may leave a side open (`crop(g, c(0, Inf, -Inf, 100), view =)`).
+- New instruction `um_per_unit`: microns per unit of the stored spatial coordinates, default 1, for physical lengths such as scalebars. Objects saved without it read the default.
+
 # GiottoClass 0.9.2
 
 ## breaking changes

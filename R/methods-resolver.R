@@ -423,7 +423,7 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
     if (is.null(from_space) && is.null(to_space)) return(y)
     if (!inherits(y, "SpatVector")) {
         if (is.character(y)) y <- terra::vect(y)
-        else if (is.numeric(y)) y <- terra::as.polygons(terra::ext(y))
+        else if (is.numeric(y)) y <- terra::as.polygons(terra::ext(.clamp_box(y)))
         else if (inherits(y, "SpatExtent")) y <- terra::as.polygons(y)
     }
     m_from <- .space_composite_affine(from_space)
@@ -441,18 +441,18 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
 # The 3x3 affine a space applies, measured by pushing three basis points
 # through its steps: the images of the basis vectors are its columns. The
 # probe is a spatLocsObj because `spatShift()` has no SpatVector method. NULL
-# when the space has no steps.
+# when the space has no steps. `sample` picks one sample's steps.
 #' @keywords internal
 #' @noRd
-.space_composite_affine <- function(space) {
+.space_composite_affine <- function(space, sample = NA_character_) {
     if (is.null(space)) return(NULL)
-    steps <- space[[NA_character_]]
+    steps <- space[[sample]]
     if (length(steps) == 0L) return(NULL)
     probe <- createSpatLocsObj(
         data.table::data.table(cell_ID = c("o", "x", "y"),
             x_index = c(0, 1, 0), y_index = c(0, 0, 1)),
         name = "probe", verbose = FALSE)
-    probe <- .apply_space_to_subobj(probe, space)
+    probe <- .apply_space_to_subobj(probe, space, sample = sample)
     p <- as.matrix(probe@coordinates[, c("x_index", "y_index")])
     m <- diag(3L)
     m[1:2, 1L] <- p[2L, ] - p[1L, ]
@@ -629,7 +629,7 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
     if (!is.null(view)) {
         checkmate::assert_string(view, .var.name = "view")
     }
-    v <- if (is.null(view)) NULL else giottoView(gobject, view)
+    v <- if (is.null(view)) NULL else .read_view(gobject, view)
     # `space` here is the OUTPUT frame -- the predicate frame (the view's `space`)
     # is consulted independently by the crop step handlers below.
     s <- .resolve_space(gobject, space)
@@ -650,7 +650,7 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
 #' @keywords internal
 #' @noRd
 .view_keeps <- function(gobject, view, coordinator = NULL) {
-    v <- giottoView(gobject, view)
+    v <- .read_view(gobject, view)
     co <- if (is.null(coordinator)) .default_view_coordinator(gobject)
         else coordinator
     memo <- new.env(parent = emptyenv())

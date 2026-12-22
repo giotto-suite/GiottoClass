@@ -20,6 +20,12 @@
 #' plots
 #' @param fiji_path path to fiji executable
 #' @param no_python_warn not used: no python environment is looked for
+#' @param um_per_unit microns per unit of the spatial coordinates as they are
+#' stored, before any space is applied (default 1). A reader that imports in
+#' microns writes 1; one that keeps a platform's own units (such as image
+#' pixels) writes that unit's size in microns. Spaces never change it. Read
+#' for physical lengths, such as a scalebar or a plot window's margin. On a
+#' `giottoMulti` it is read from each sample's own instructions.
 #' @export
 createGiottoInstructions <- function(python_path = getOption("giotto.py_path"),
     show_plot = NULL,
@@ -34,7 +40,8 @@ createGiottoInstructions <- function(python_path = getOption("giotto.py_path"),
     is_docker = FALSE,
     plot_count = 0,
     fiji_path = NULL,
-    no_python_warn = FALSE) {
+    no_python_warn = FALSE,
+    um_per_unit = NULL) {
     # Python is not looked up or started here: Python tools run in worker
     # R sessions (GiottoUtils::py_run()). A given python_path is only kept.
     if (isTRUE(is_docker) && is.null(python_path)) {
@@ -92,6 +99,12 @@ createGiottoInstructions <- function(python_path = getOption("giotto.py_path"),
     }
     width <- as.numeric(width)
 
+    if (is.null(um_per_unit)) {
+        um_per_unit <- 1
+    }
+    checkmate::assert_number(um_per_unit, lower = 0, finite = TRUE)
+    um_per_unit <- as.numeric(um_per_unit)
+
 
     ## global options ##
     # ---------------- #
@@ -116,7 +129,8 @@ createGiottoInstructions <- function(python_path = getOption("giotto.py_path"),
         units = units,
         height = height,
         width = width,
-        is_docker = is_docker
+        is_docker = is_docker,
+        um_per_unit = um_per_unit
     )
 
     return(instructions_list)
@@ -134,7 +148,8 @@ create_giotto_instructions <- function(python_path = NULL,
     units = NULL,
     height = NULL,
     width = NULL,
-    is_docker = NULL) {
+    is_docker = NULL,
+    um_per_unit = NULL) {
     instructions_list <- list(
         python_path = python_path,
         show_plot = show_plot,
@@ -146,7 +161,8 @@ create_giotto_instructions <- function(python_path = NULL,
         units = units,
         height = height,
         width = width,
-        is_docker = is_docker
+        is_docker = is_docker,
+        um_per_unit = um_per_unit
     )
     class(instructions_list) <- c("giottoInstructions", "list")
     return(instructions_list)
@@ -174,6 +190,10 @@ create_giotto_instructions <- function(python_path = NULL,
 }
 
 
+# Instructions added after objects were already saved without them: read as
+# this default when absent, and not required when instructions are replaced.
+.instr_optional <- list(um_per_unit = 1)
+
 # Mirrors the shape of `instructions()` itself: accepts either a `giotto`
 # object or a `giottoInstructions` list, and returns the whole set of
 # instructions when no `param` is named, one value when one is.
@@ -195,6 +215,9 @@ create_giotto_instructions <- function(python_path = NULL,
     if (!param %in% names(giotto_instructions)) {
         if (!missing(default)) {
             return(default)
+        }
+        if (param %in% names(.instr_optional)) {
+            return(.instr_optional[[param]])
         }
         stop("\t parameter ", param, " is not in Giotto instructions \t")
     }
@@ -224,7 +247,8 @@ create_giotto_instructions <- function(python_path = NULL,
 
     ## make sure that classes remain consistent
     new_instrs <- lapply(seq_len(length(instrs)), function(x) {
-        if (names(instrs[x]) %in% c("dpi", "height", "width")) {
+        if (names(instrs[x]) %in% c("dpi", "height", "width",
+            "um_per_unit")) {
             instrs[[x]] <- as.numeric(instrs[[x]])
         } else if (names(instrs[x]) %in%
             c("show_plot", "return_plot", "save_plot", "is_docker")) {
@@ -262,7 +286,8 @@ create_giotto_instructions <- function(python_path = NULL,
 .instr_replace <- function(gobject,
     instructions = NULL,
     init_gobject = TRUE) {
-    instrs_needed <- names(create_giotto_instructions())
+    instrs_needed <- setdiff(names(create_giotto_instructions()),
+        names(.instr_optional))
 
     # validate new instructions
     if (!all(instrs_needed %in% names(instructions)) | is.null(instructions)) {

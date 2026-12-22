@@ -123,7 +123,7 @@ setMethod(
 setMethod(
     "instructions",
     signature(gobject = "giottoInstructions", param = "character"),
-    function(gobject, param) gobject[[param]]
+    function(gobject, param) .instr_read(gobject, param = param)
 )
 
 

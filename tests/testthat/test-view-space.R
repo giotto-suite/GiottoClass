@@ -114,11 +114,8 @@ test_that("crop() records a crop step", {
     steps <- giottoView(g, "v")@steps
     expect_length(steps, 1L)
     expect_identical(steps[[1L]]$type, "crop")
-    # Q7: numeric extents are normalized to WKT at record time, so the
-    # terra (xmin, xmax, ymin, ymax) convention is applied exactly once
-    expect_type(steps[[1L]]$region, "character")
-    expect_equal(terra::ext(terra::vect(steps[[1L]]$region))[],
-        terra::ext(c(0, 100, 0, 100))[])
+    # a box is recorded as its numbers, in terra's (xmin, xmax, ymin, ymax)
+    expect_identical(steps[[1L]]$region, c(0, 100, 0, 100))
     expect_identical(steps[[1L]]$relation, "intersects")
 })
 
@@ -1575,9 +1572,7 @@ test_that("a recorded crop region is WKT, and terra objects do not leak in", {
     expect_identical(readRDS(f)@steps[[1L]]$region, region)
 })
 
-test_that("WKT round-trip does not shift a crop boundary", {
-    # PLAN Q7 flagged emitted-WKT precision as unverified. Check that a
-    # numeric extent survives numeric -> WKT -> SpatVector -> extent.
+test_that("a box crop is recorded exactly and keeps open sides", {
     exts <- list(
         c(0, 100, 0, 100),
         c(-5000.5, -3499.25, 1234.125, 5678.0625),
@@ -1585,11 +1580,15 @@ test_that("WKT round-trip does not shift a crop boundary", {
         c(1e7, 1e7 + 0.001, -1e7, -1e7 + 0.001)
     )
     for (e in exts) {
-        wkt <- GiottoClass:::.normalize_crop_region(e)
-        got <- terra::ext(terra::vect(wkt))[]
+        expect_identical(GiottoClass:::.normalize_crop_region(e), e)
+        got <- terra::ext(GiottoClass:::.materialize_crop_region(e))[]
         expect_equal(unname(got), e, tolerance = 0,
             info = paste("extent:", paste(e, collapse = ", ")))
     }
+    g <- crop(giotto(), c(0, Inf, -Inf, 5), view = "v")
+    expect_identical(giottoView(g, "v")@steps[[1L]]$region,
+        c(0, Inf, -Inf, 5))
+    expect_error(crop(giotto(), c(10, 0, 0, 5), view = "v"), "xmin <= xmax")
 })
 
 test_that("crop accepts WKT directly as the canonical entry", {
