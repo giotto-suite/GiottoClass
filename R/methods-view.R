@@ -139,10 +139,13 @@ NULL
     getOption("giotto.view_crop_inline_max", 1000L)
 }
 
-#' Normalize a crop region to a single WKT string.
+#' Normalize a crop region to its recorded form.
 #'
-#' The WKT `character` method is the canonical entry; every other accepted
-#' type coerces and recurses into it.
+#' A box (numeric(4) or `SpatExtent`) is kept as `c(xmin, xmax, ymin, ymax)`,
+#' with `-Inf`/`Inf` for an open side: WKT cannot hold an infinite bound, and
+#' a box lowers to range predicates that parquet statistics can prune on.
+#' Every other region is one WKT string, the canonical entry the other types
+#' coerce and recurse into.
 #' @keywords internal
 #' @noRd
 .normalize_crop_region <- function(y) {
@@ -176,11 +179,10 @@ NULL
     if (is.numeric(y)) {
         checkmate::assert_numeric(y, len = 4L, any.missing = FALSE,
             .var.name = "region")
-        # terra extent convention, applied exactly once
-        return(.normalize_crop_region(terra::as.polygons(terra::ext(y))))
+        return(.crop_box(y))
     }
     if (inherits(y, "SpatExtent")) {
-        return(.normalize_crop_region(terra::as.polygons(y)))
+        return(.crop_box(as.vector(y)))
     }
     if (inherits(y, "SpatVector")) {
         y_use <- if (nrow(y) > 1L) terra::aggregate(y) else y
@@ -197,16 +199,36 @@ NULL
 }
 
 
+# terra extent order, c(xmin, xmax, ymin, ymax); an open side is infinite
+#' @keywords internal
+#' @noRd
+.crop_box <- function(y) {
+    y <- unname(as.numeric(y))[1:4]
+    if (y[[1L]] > y[[2L]] || y[[3L]] > y[[4L]]) {
+        stop("[crop] a box region needs xmin <= xmax and ymin <= ymax.",
+            call. = FALSE)
+    }
+    y
+}
+
 #' Deserialize a recorded crop region for substrate consumers.
 #'
 #' Called at the boundary where the recipe hands off to terra-backed crop
-#' machinery or the in-memory relate path.
+#' machinery or the in-memory relate path. An open side of a box is clamped
+#' to a large finite bound, the most terra can build.
 #' @keywords internal
 #' @noRd
 .materialize_crop_region <- function(r) {
     if (is.null(r)) return(NULL)
+    if (is.numeric(r)) {
+        return(terra::as.polygons(terra::ext(.clamp_box(r))))
+    }
     terra::vect(r)
 }
+
+#' @keywords internal
+#' @noRd
+.clamp_box <- function(b, big = 1e15) pmin(pmax(b, -big), big)
 
 
 
@@ -374,7 +396,7 @@ setMethod("giottoViews", signature(gobject = "gAny"),
 .resolve_view_arg <- function(gobject, view) {
     if (is.null(view)) return(NULL)
     checkmate::assert_string(view, .var.name = "view")
-    giottoView(gobject, view)
+    .read_view(gobject, view)
 }
 
 # Internal implementation: resolve on a giotto with an already-resolved

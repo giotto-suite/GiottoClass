@@ -30,7 +30,8 @@ createGiottoInstructions(
   is_docker = FALSE,
   plot_count = 0,
   fiji_path = NULL,
-  no_python_warn = FALSE
+  no_python_warn = FALSE,
+  um_per_unit = NULL
 )
 
 \S4method{instructions}{missing,missing}(gobject, param, ...)
@@ -83,6 +84,13 @@ plots}
 \item{fiji_path}{path to fiji executable}
 
 \item{no_python_warn}{not used: no python environment is looked for}
+
+\item{um_per_unit}{microns per unit of the spatial coordinates as they are
+stored, before any space is applied (default 1). A reader that imports in
+microns writes 1; one that keeps a platform's own units (such as image
+pixels) writes that unit's size in microns. Spaces never change it. Read
+for physical lengths, such as a scalebar or a plot window's margin. On a
+\code{giottoMulti} it is read from each sample's own instructions.}
 
 \item{gobject}{giotto object}
 

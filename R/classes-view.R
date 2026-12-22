@@ -26,7 +26,8 @@
 #   * a filter predicate is stored deparsed, with environment-resident values
 #     substituted in (`.eager_substitute_env()`), so no environment rides
 #     along; functions resolve through the package chain at eval time.
-#   * a crop region is stored as WKT; terra objects are pointer-backed.
+#   * a crop region is stored as WKT, or as numbers for a box; terra
+#     objects are pointer-backed.
 #   * transform arguments are whitelisted to serializable types.
 # Validation runs in `setValidity()` and again at record time, where the
 # user's call is still in scope for a good error message.
@@ -250,7 +251,13 @@
                 .var.name = "step$scope_args")
         },
         crop = {
-            checkmate::assert_string(step$region, .var.name = "step$region")
+            if (is.numeric(step$region)) {
+                checkmate::assert_numeric(step$region, len = 4L,
+                    any.missing = FALSE, .var.name = "step$region")
+            } else {
+                checkmate::assert_string(step$region,
+                    .var.name = "step$region")
+            }
             checkmate::assert_choice(step$relation, .view_crop_relations,
                 .var.name = "step$relation")
             checkmate::assert_choice(step$geom, .view_crop_geoms,

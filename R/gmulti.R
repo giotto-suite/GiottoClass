@@ -3609,7 +3609,7 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
             "object owns the narrowing it is read through.", call. = FALSE)
     }
     checkmate::assert_string(view, .var.name = "view")
-    v <- giottoView(gobject, view)
+    v <- .read_view(gobject, view)
     co <- coordinator %null% .default_view_coordinator(gobject)
     # `cells` already reflects the view's sample step; `samples` is kept as
     # well so per-child reads can skip excluded children outright.
