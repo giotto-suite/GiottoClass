@@ -2164,12 +2164,31 @@ setMethod(
     template
 }
 
+# The columns of the samples' feature metadata that describe a feature the
+# same way in every sample, stacked to one row per feature (adr/0019). A
+# column a sample lacks, or one whose values differ for a feature two samples
+# share, is a per-sample result (a sample's own HVF, its detection counts)
+# and means nothing in the joint feature space, so it is left out rather than
+# taken from whichever sample comes first.
+.gm_agreed_feat_columns <- function(dts) {
+    keep <- Reduce(intersect, lapply(dts, names))
+    stacked <- data.table::rbindlist(lapply(dts, function(dt) {
+        dt[, keep, with = FALSE]
+    }), use.names = TRUE)
+    agreed <- vapply(setdiff(keep, "feat_ID"), function(col) {
+        pairs <- unique(stacked[, c("feat_ID", col), with = FALSE])
+        anyDuplicated(pairs$feat_ID) == 0L
+    }, logical(1L))
+    cols <- c("feat_ID", names(agreed)[agreed])
+    unique(stacked[, cols, with = FALSE], by = "feat_ID")
+}
+
 #' Assemble joint feature metadata from children's per-child feat metadata.
 #'
 #' Parallel to .gm_assemble_cell_metadata. Feature IDs are passthrough
 #' (no global namespacing). The features follow the expression join
-#' recorded for the feature type, and columns are unioned with `NA`. Rows
-#' for the same feature across samples keep the first sample's values.
+#' recorded for the feature type. A column is carried only when every
+#' contributing sample has it and they agree on it (adr/0019).
 #'
 #' Under an outer join, one logical `measured_<sample>` column per
 #' contributing sample records which features it measured, so "not
@@ -2207,9 +2226,7 @@ setMethod(
     join <- .gm_join_of(gobject, part$ft_handle)
     panels <- lapply(per_child, function(x) x$dt$feat_ID)
     feats <- .gm_join_features(panels, join, part$ft_handle, site)
-    joint_dt <- unique(data.table::rbindlist(lapply(per_child, function(x) {
-        x$dt
-    }), use.names = TRUE, fill = TRUE), by = "feat_ID")
+    joint_dt <- .gm_agreed_feat_columns(lapply(per_child, `[[`, "dt"))
     joint_dt <- joint_dt[match(feats, feat_ID)]
     if (join == "outer") {
         for (nm in names(panels)) {
@@ -3074,7 +3091,10 @@ setMethod("getCellMetadata", "giottoMulti", function(gobject,
 #' from the samples through [gmultiMapping()]. Its features follow the
 #' feature type's recorded join, as the expression does; under an outer
 #' join it gains a logical `measured_<sample>` column per sample, so a
-#' feature a sample did not measure can be told from zero expression.
+#' feature a sample did not measure can be told from zero expression. A
+#' sample column is carried only when every sample has it and they agree on
+#' the features they share, as an annotation does; a per-sample result, such
+#' as each sample's own `hvf`, is left out. Compute those on the multi.
 #' @export
 setMethod("getFeatureMetadata", "giottoMulti", function(gobject,
     spat_unit = NULL,

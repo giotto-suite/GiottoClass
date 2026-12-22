@@ -128,3 +128,4 @@ makes sparse data dense.
 - `0120cf69` (2026-09-04): `@mapping` federation and `on_missing`.
 - `vignettes/articles/design_gmulti.Rmd`, *`@mapping` — federation at the indexing axes*.
 - adr/0008 (reads through the multi), adr/0009 (per-sample writes).
+- adr/0019 replaces the first-child-wins rule for conflicting feature metadata.

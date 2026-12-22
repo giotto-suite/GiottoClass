@@ -167,7 +167,10 @@ samples), so each feature type's join lives in `@mapping$join`: `"inner"` keeps
 the shared features, `"outer"` keeps all of them. An outer join leaves a sparse 0
 where a sample did not measure a feature and adds a logical `measured_<sample>`
 column per sample to joint feature metadata, so absence stays distinguishable
-from zero expression without densifying. Every read of a handle returns the same
+from zero expression without densifying. Assembled feature metadata keeps only
+the columns every sample has and agrees on, such as an annotation; a sample's own
+results (its HVF, its detection counts) do not describe the joint feature space
+and are left out (adr/0019). Every read of a handle returns the same
 shape until the mapping changes. Construction and every mapping edit profile the
 panels: a message gives the shared and union counts when they differ, and a
 warning follows when under half the union is shared, which is what a naming

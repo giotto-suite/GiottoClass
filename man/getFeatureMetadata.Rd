@@ -67,7 +67,10 @@ On a \code{giottoMulti}, feature metadata not stored on the multi is assembled
 from the samples through \code{\link[=gmultiMapping]{gmultiMapping()}}. Its features follow the
 feature type's recorded join, as the expression does; under an outer
 join it gains a logical \verb{measured_<sample>} column per sample, so a
-feature a sample did not measure can be told from zero expression.
+feature a sample did not measure can be told from zero expression. A
+sample column is carried only when every sample has it and they agree on
+the features they share, as an annotation does; a per-sample result, such
+as each sample's own \code{hvf}, is left out. Compute those on the multi.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("vizgen")
