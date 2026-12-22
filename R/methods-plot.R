@@ -915,7 +915,7 @@ setMethod("plot", signature(x = "affine2d", y = "missing"), function(x, ...) {
     type <- match.arg(type, choices = c("poly", "centroid"))
 
     switch(type,
-        "poly" = do.call(terra::plot, args = c(list(x = x@spatVector), a)),
+        "poly" = do.call(terra::plot, args = c(list(x = .gpoly_sv(x)), a)),
         "centroid" = {
             a$cex <- point_size
             a$x <- centroids(x)

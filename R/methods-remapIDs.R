@@ -424,10 +424,10 @@ setMethod("remapIDs", signature("giottoPolygon", "missing"),
             }
             return(x)
         }
-        x@spatVector <- remapIDs(x, x@spatVector,
-            namespace = namespace, rename = rename, ids = ids)
-        x@spatVectorCentroids <- remapIDs(x, x@spatVectorCentroids,
-            namespace = namespace, rename = rename, ids = ids)
+        if (!is.null(x@geometry)) {
+            x@geometry <- remapIDs(x, x@geometry,
+                namespace = namespace, rename = rename, ids = ids)
+        }
         if (!all(is.na(x@unique_ID_cache))) {
             x@unique_ID_cache <- remapIDs(x@unique_ID_cache,
                 namespace = namespace, rename = rename, ids = ids)
@@ -451,6 +451,19 @@ setMethod("remapIDs", signature("giottoPolygon", "missing"),
     }
     ovlps
 }
+
+#' @rdname remapIDs
+#' @export
+setMethod("remapIDs", signature("giottoPolygon", "data.table"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (!"poly_ID" %in% names(y)) return(y)
+        y <- data.table::copy(y)
+        data.table::set(y, j = "poly_ID", value = remapIDs(
+            as.character(y$poly_ID),
+            namespace = namespace, rename = rename, ids = ids))
+        y
+    }
+)
 
 #' @rdname remapIDs
 #' @export

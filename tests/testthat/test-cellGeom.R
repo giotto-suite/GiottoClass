@@ -104,3 +104,11 @@ describe("spatial location columns before 0.9.1", {
             "sdimy_end") %in% names(out)))
     })
 })
+
+test_that("smoothGiottoPolygons() keeps the cells' stored points", {
+    g <- GiottoData::loadSubObjectMini("giottoPolygon")[1:20]
+    s <- suppressMessages(smoothGiottoPolygons(g))
+    cols <- c("poly_ID", "x_index", "y_index")
+    expect_identical(s[][, cols, with = FALSE], g[][, cols, with = FALSE])
+    expect_false(identical(s[]$geom, g[]$geom))
+})

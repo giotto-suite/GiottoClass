@@ -256,10 +256,14 @@ updateGiottoObject <- function(gobject) {
     if (!is.null(attr(gobject, "spatial_info"))) {
         info_list <- gobject[["spatial_info"]]
         # update S4 object if needed
+        # GiottoClass 0.9.2: a giottoPolygon saved before is converted to a
+        # wkbPolygon (the class is now virtual)
         info_list <- lapply(info_list, function(info) {
+            if (.is_legacy_gpoly(info) || .gversion(gobject) < "0.5.0") {
+                return(updateGiottoPolygonObject(info))
+            }
             try_val <- try(validObject(info), silent = TRUE)
-            if (inherits(try_val, "try-error") ||
-                .gversion(gobject) < "0.5.0") {
+            if (inherits(try_val, "try-error")) {
                 info <- updateGiottoPolygonObject(info)
             }
             return(info)
@@ -1102,20 +1106,6 @@ nnNetObj <- setClass("nnNetObj",
 
 
 ## * definition ####
-
-#' @title Cell geometry
-#' @name cellGeom-class
-#' @aliases cellGeom
-#' @description
-#' Virtual class for what a spatial unit's cells are and where: every cell
-#' geometry has a cell ID and a point per cell. `spatLocsObj` holds the points
-#' only; polygon geometries join this hierarchy later (adr/0020).
-#' @returns cellGeom
-#' @keywords internal
-#' @exportClass cellGeom
-setClass("cellGeom",
-    contains = c("VIRTUAL", "nameData", "spatData", "giottoSubobject")
-)
 
 # spatLocsObj Class
 

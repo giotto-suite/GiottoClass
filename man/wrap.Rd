@@ -3,7 +3,7 @@
 \name{wrap}
 \alias{wrap}
 \alias{vect}
-\alias{wrap,giottoPolygon-method}
+\alias{wrap,wkbPolygon-method}
 \alias{wrap,giotto-method}
 \alias{wrap,giottoPoints-method}
 \alias{vect,packedGiottoPolygon-method}
@@ -11,7 +11,7 @@
 \alias{vect,packedGiotto-method}
 \title{Wrap giotto terra pointer information}
 \usage{
-\S4method{wrap}{giottoPolygon}(x)
+\S4method{wrap}{wkbPolygon}(x)
 
 \S4method{wrap}{giotto}(x)
 
@@ -24,7 +24,7 @@
 \S4method{vect}{packedGiotto}(x)
 }
 \arguments{
-\item{x}{giottoPolygon or giottoPoints}
+\item{x}{wkbPolygon or giottoPoints}
 }
 \value{
 wrapped giottoPolygon or giottoPoints
@@ -41,7 +41,7 @@ reachable from a worker process.
 }
 \section{Methods (by class)}{
 \itemize{
-\item \code{wrap(giottoPolygon)}: Wrap giottoPolygon
+\item \code{wrap(wkbPolygon)}: A wkbPolygon holds no pointers and is returned as is
 
 \item \code{wrap(giotto)}: Wrap giotto
 

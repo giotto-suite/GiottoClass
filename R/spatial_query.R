@@ -278,18 +278,14 @@ spatQuery <- function(gobject,
     }
 
     # package as giottoPolygon
-    poly <- giottoPolygon(
-        spatVector = sv1,
-        name = name,
-        unique_ID_cache = uids
-    )
-
     if (combine_fragments && clip) {
-        poly[] <- terra::aggregate(poly[],
+        sv1 <- terra::aggregate(sv1,
             by = "poly_ID",
             dissolve = dissolve
         )
     }
+    poly <- .gpoly_set(new("wkbPolygon", name = name,
+        unique_ID_cache = uids), sv1)
 
     if (!return_gobject) return(poly)
 
@@ -369,10 +365,7 @@ spatQueryGiottoPolygons <- spatQuery
 }
 
 .squery_get_sv.giottoPolygon <- function(x, centroids, ...) {
-    x <- x[] # coerce to sv poly
-    if (centroids) {
-        x <- centroids(x)
-    }
+    x <- if (centroids) centroids(x) else .gpoly_sv(x)
     .squery_get_sv(x, ...)
 }
 

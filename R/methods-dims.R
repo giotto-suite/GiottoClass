@@ -35,7 +35,10 @@ setMethod(
 #' @export
 setMethod(
     "nrow", signature("giottoPolygon"),
-    function(x) terra::nrow(x@spatVector)
+    function(x) {
+        g <- x@geometry
+        if (is.null(g)) 0L else nrow(g)
+    }
 )
 
 #' @rdname dims-generic
@@ -157,7 +160,14 @@ setMethod(
 
 #' @rdname dims-generic
 #' @export
-setMethod("dim", signature("giottoPolygon"), function(x) dim(x[]))
+setMethod("dim", signature("giottoPolygon"), function(x) {
+    g <- x@geometry
+    # polygons by attributes, as for the SpatVector this held before 0.9.2
+    if (data.table::is.data.table(g)) {
+        return(c(nrow(g), ncol(g) - length(.gpoly_core_cols) + 1L))
+    }
+    dim(g)
+})
 
 #' @rdname dims-generic
 #' @export

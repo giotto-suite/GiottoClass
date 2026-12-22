@@ -92,7 +92,7 @@ describe("createGiottoPolygon(make_valid = TRUE)", {
         gp <- suppressWarnings(createGiottoPolygon(df,
             make_valid = TRUE, calc_centroids = FALSE, verbose = FALSE
         ))
-        sv <- gp[]
+        sv <- as.terra(gp)
         expect_equal(nrow(sv), 2)
         expect_identical(sv$poly_ID, c("cellA", "cellC"))
         expect_true(all(terra::is.valid(sv)))
@@ -113,8 +113,8 @@ describe("createGiottoPolygon(make_valid = TRUE)", {
         gp <- suppressWarnings(createGiottoPolygon(df,
             make_valid = FALSE, calc_centroids = FALSE, verbose = FALSE
         ))
-        expect_equal(nrow(gp[]), 3)
-        expect_identical(gp[]$poly_ID, c("cellA", "cellB", "cellC"))
+        expect_equal(nrow(as.terra(gp)), 3)
+        expect_identical(as.terra(gp)$poly_ID, c("cellA", "cellB", "cellC"))
     })
 })
 
@@ -126,23 +126,23 @@ describe("giotto.make_valid option", {
 
     it("repairs invalid polygons by default", {
         gp <- createGiottoPolygon(sv, verbose = FALSE)
-        expect_true(all(terra::is.valid(gp[])))
-        expect_identical(gp[]$poly_ID, c("good", "bowtie"))
+        expect_true(all(terra::is.valid(as.terra(gp))))
+        expect_identical(as.terra(gp)$poly_ID, c("good", "bowtie"))
     })
 
     it("gives an empty giottoPolygon when every polygon is degenerate", {
         gp <- suppressWarnings(createGiottoPolygon(
             terra::vect("POLYGON ((0 0, 1 1, 0 0))"), verbose = FALSE))
         expect_s4_class(gp, "giottoPolygon")
-        expect_equal(nrow(gp[]), 0)
+        expect_equal(nrow(as.terra(gp)), 0)
     })
 
     it("can be turned off", {
         withr::local_options(giotto.make_valid = FALSE)
-        expect_false(all(terra::is.valid(createGiottoPolygon(sv,
-            verbose = FALSE)[])))
-        expect_true(all(terra::is.valid(createGiottoPolygon(sv,
-            make_valid = TRUE, verbose = FALSE)[])))
+        expect_false(all(terra::is.valid(as.terra(createGiottoPolygon(sv,
+            verbose = FALSE)))))
+        expect_true(all(terra::is.valid(as.terra(createGiottoPolygon(sv,
+            make_valid = TRUE, verbose = FALSE)))))
     })
 })
 

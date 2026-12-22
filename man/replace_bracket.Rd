@@ -104,7 +104,8 @@ Assign to \code{gridDT} slot in giotto S4
 Assign to \code{spatVector} slot in giotto S4
 
 
-Assign to \code{spatVector} slot in giottoPolygon
+Assign a geometry table, a store or a terra \code{SpatVector} to a
+giottoPolygon
 
 
 Assign to \code{affine} slot in affine2d

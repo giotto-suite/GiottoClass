@@ -196,23 +196,7 @@ setMethod("rbind", "overlapPointDT", function(..., deparse.level = 1) {
 #' @returns giottoPolygon
 #' @keywords internal
 rbind2_giotto_polygon_homo <- function(x, y) {
-    if (is.null(slot(x, "spatVector"))) {
-        slot(x, "spatVector") <- slot(y, "spatVector")
-    } else {
-        slot(x, "spatVector") <- rbind(
-            slot(x, "spatVector"),
-            slot(y, "spatVector")
-        )
-    }
-
-    if (is.null(slot(x, "spatVectorCentroids"))) {
-        slot(x, "spatVectorCentroids") <- slot(y, "spatVectorCentroids")
-    } else {
-        slot(x, "spatVectorCentroids") <- rbind(
-            slot(x, "spatVectorCentroids"),
-            slot(y, "spatVectorCentroids")
-        )
-    }
+    slot(x, "geometry") <- .gpoly_rbind_geom(x@geometry, y@geometry)
 
     if (!is.null(slot(x, "overlaps")) || !is.null(slot(y, "overlaps"))) {
         .rbind2_giotto_polygon_overlap_message()
@@ -221,6 +205,18 @@ rbind2_giotto_polygon_homo <- function(x, y) {
 
     slot(x, "unique_ID_cache") <- unique(c(spatIDs(x), spatIDs(y)))
     x
+}
+
+# tables bind by name (attributes one side lacks are NA); stores bind as
+# their class does
+.gpoly_rbind_geom <- function(a, b) {
+    if (is.null(a)) return(b)
+    if (is.null(b)) return(a)
+    if (data.table::is.data.table(a) && data.table::is.data.table(b)) {
+        return(data.table::rbindlist(list(a, b), use.names = TRUE,
+            fill = TRUE))
+    }
+    rbind(a, b)
 }
 
 
@@ -244,64 +240,32 @@ rbind2_giotto_polygon_hetero <- function(x, y, new_name, add_list_ID = TRUE) {
         return(gpoly)
     }
 
-    # init flags
-    null_xsv <- null_xsvc <- FALSE
-
     # Add list_ID
-    if (!is.null(slot(x, "spatVector"))) {
-        if (!"list_ID" %in% names(slot(x, "spatVector"))) {
-            slot(x, "spatVector")$list_ID <- slot(x, "name")
+    add_list_id <- function(o) {
+        g <- o@geometry
+        if (is.null(g) || "list_ID" %in% names(g)) return(o)
+        if (data.table::is.data.table(g)) {
+            g <- data.table::copy(g)
+            data.table::set(g, j = "list_ID", value = o@name)
+        } else {
+            g$list_ID <- o@name
         }
-    } else {
-        null_xsv <- TRUE
+        o@geometry <- g
+        o
     }
-    if (!is.null(y@spatVector)) {
-        if (!"list_ID" %in% names(slot(y, "spatVector"))) {
-            slot(y, "spatVector")$list_ID <- slot(y, "name")
-        }
-    }
-
-    if (!is.null(slot(x, "spatVectorCentroids"))) {
-        if (!"list_ID" %in% names(slot(x, "spatVectorCentroids"))) {
-            slot(x, "spatVectorCentroids")$list_ID <- slot(x, "name")
-        }
-    } else {
-        null_xsvc <- TRUE
-    }
-    if (!is.null(y@spatVectorCentroids)) {
-        if (!"list_ID" %in% names(slot(y, "spatVectorCentroids"))) {
-            slot(y, "spatVectorCentroids")$list_ID <- slot(y, "name")
-        }
-    }
-
-    # Perform rbinds
-    if (isTRUE(null_xsv)) {
-        new_sv <- slot(y, "spatVector")
-    } else {
-        new_sv <- rbind(slot(x, "spatVector"), slot(y, "spatVector"))
-    }
-
-    if (isTRUE(null_xsvc)) {
-        new_svc <- slot(y, "spatVectorCentroids")
-    } else {
-        new_svc <- rbind(
-            slot(x, "spatVectorCentroids"),
-            slot(y, "spatVectorCentroids")
-        )
-    }
+    x <- add_list_id(x)
+    y <- add_list_id(y)
 
     if (!is.null(slot(x, "overlaps")) || !is.null(slot(y, "overlaps"))) {
         .rbind2_giotto_polygon_overlap_message()
     }
 
-    new_poly <- create_giotto_polygon_object(
+    new("wkbPolygon",
         name = new_name,
-        spatVector = new_sv,
-        spatVectorCentroids = new_svc,
+        geometry = .gpoly_rbind_geom(x@geometry, y@geometry),
         overlaps = NULL,
-        unique_IDs = unique(c(spatIDs(x), spatIDs(y)))
+        unique_ID_cache = unique(c(spatIDs(x), spatIDs(y)))
     )
-    new_poly
 }
 
 .rbind2_giotto_polygon_overlap_message <- function() {

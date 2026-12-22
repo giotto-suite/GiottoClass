@@ -26,7 +26,6 @@ random_points_gen <- function(n = 500, extent = ext(gpoly), count = TRUE) {
 g <- test_data$viz
 gpoly <- g[["spatial_info", "aggregate"]][[1]]
 gpoly@overlaps = NULL
-gpoly@spatVectorCentroids <- NULL
 gpts <- createGiottoPoints(random_points_gen(80000, count = FALSE),
                            verbose = FALSE)
 gpts_cts <- createGiottoPoints(random_points_gen(80000, count = TRUE),

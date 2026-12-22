@@ -10,7 +10,7 @@
 #' Do not build on it. Use the by-reference path instead: `saveGiotto()` /
 #' `loadGiotto()` for persistence, and a `gsource` backend to make data
 #' reachable from a worker process.
-#' @param x giottoPolygon or giottoPoints
+#' @param x wkbPolygon or giottoPoints
 #' @returns wrapped giottoPolygon or giottoPoints
 #' @seealso [saveGiotto()], [loadGiotto()]
 #' @examples
@@ -27,30 +27,9 @@ NULL
 # files are stored as packedGiotto* and still have to read back.
 ## wrap methods ####
 
-#' @describeIn wrap Wrap giottoPolygon
+#' @describeIn wrap A wkbPolygon holds no pointers and is returned as is
 #' @export
-setMethod(
-    "wrap", signature(x = "giottoPolygon"),
-    function(x) {
-        pgp <- new("packedGiottoPolygon")
-        pgp@name <- x@name
-        pgp@unique_ID_cache <- x@unique_ID_cache
-        pgp@packed_spatVector <- terra::wrap(x@spatVector)
-        if (!is.null(x@spatVectorCentroids)) {
-            pgp@packed_spatVectorCentroids <- terra::wrap(x@spatVectorCentroids)
-        }
-        if (!is.null(x@overlaps)) {
-            pgp@packed_overlaps <- lapply(x@overlaps, function(sv) {
-                if (inherits(sv, "SpatVector")) {
-                    terra::wrap(sv)
-                } else {
-                    sv
-                }
-            })
-        }
-        return(pgp)
-    }
-)
+setMethod("wrap", signature(x = "wkbPolygon"), function(x) x)
 
 
 #' @describeIn wrap Wrap giotto
@@ -99,20 +78,19 @@ setMethod(
 setMethod(
     "vect", signature(x = "packedGiottoPolygon"),
     function(x) {
-        gp <- new("giottoPolygon")
-        gp@name <- x@name
-        gp@spatVector <- terra::vect(x@packed_spatVector)
+        sv <- terra::vect(x@packed_spatVector)
+        xy <- if (!is.null(x@packed_spatVectorCentroids)) {
+            terra::crds(terra::vect(x@packed_spatVectorCentroids))
+        }
+        gp <- .gpoly_set(new("wkbPolygon", name = x@name), sv, xy = xy)
 
         # new cache slot
         if (!is.null(attr(x, "unique_ID_cache"))) {
             gp@unique_ID_cache <- x@unique_ID_cache
         } else {
-            gp@unique_ID_cache <- spatIDs(gp)
+            gp@unique_ID_cache <- spatIDs(gp, use_cache = FALSE)
         }
 
-        if (!is.null(x@packed_spatVectorCentroids)) {
-            gp@spatVectorCentroids <- terra::vect(x@packed_spatVectorCentroids)
-        }
         if (length(x@packed_overlaps) > 0) {
             gp@overlaps <- lapply(x@packed_overlaps, function(sv) {
                 if (inherits(sv, "PackedSpatVector")) {
@@ -160,7 +138,9 @@ setMethod(
         for (g_slot in g_slots) {
             slot(gobj, g_slot) <- slot(x, g_slot)
         }
-        gobj@spatial_info <- lapply(x@packed_spatial_info, vect)
+        gobj@spatial_info <- lapply(x@packed_spatial_info, function(p) {
+            if (inherits(p, "packedGiottoPolygon")) vect(p) else p
+        })
         gobj@feat_info <- lapply(x@packed_feat_info, vect)
         return(gobj)
     }

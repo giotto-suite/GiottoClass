@@ -1921,20 +1921,14 @@ createMetafeats <- function(gobject,
 
     if (inherits(x, "giottoPolygon")) {
         if (!is.null(cells)) {
-            sv <- x@spatVector
-            if (inherits(sv, "SpatVector")) {
-                keep <- .ids_in(terra::values(sv)$poly_ID, cells)
-                x@spatVector <- sv[keep, ]
-            } else {
+            g <- x@geometry
+            if (data.table::is.data.table(g)) {
+                x@geometry <- g[.ids_in(g$poly_ID, cells)]
+            } else if (!is.null(g)) {
                 # a backed geometry store narrows lazily, through its own
                 # subset method
                 poly_ID <- NULL # NSE
-                x@spatVector <- subset(sv, poly_ID %in% cells)
-            }
-            if (!is.null(x@spatVectorCentroids)) {
-                cv <- x@spatVectorCentroids
-                keep_c <- .ids_in(terra::values(cv)$poly_ID, cells)
-                x@spatVectorCentroids <- cv[keep_c, ]
+                x@geometry <- subset(g, poly_ID %in% cells)
             }
             # The cache is what spatIDs() reads, so leaving it alone makes
             # a narrowed polygon report IDs its geometry no longer has.

@@ -3,7 +3,7 @@ gpoly <- GiottoData::loadSubObjectMini("giottoPolygon")
 # initialize(): the mini predates the 0.9.1 column names
 sl <- methods::initialize(GiottoData::loadSubObjectMini("spatLocsObj"))
 svpoints <- gpoints[]
-svpolys <- gpoly[]
+svpolys <- as.terra(gpoly)
 
 # get
 test_that("XY works for giottoPoints", {
@@ -12,8 +12,8 @@ test_that("XY works for giottoPoints", {
 })
 
 test_that("XY works for giottoPolygon", {
-    checkmate::expect_matrix(XY(gpoly), ncols = 2L, nrows = nrow(terra::geom(gpoly[])))
-    checkmate::expect_matrix(XY(gpoly[0]), ncols = 2L, nrows = nrow(terra::geom(gpoly[0][])))
+    checkmate::expect_matrix(XY(gpoly), ncols = 2L, nrows = nrow(terra::geom(as.terra(gpoly))))
+    checkmate::expect_matrix(XY(gpoly[0]), ncols = 2L, nrows = nrow(terra::geom(as.terra(gpoly[0]))))
 })
 
 test_that("XY works for spatLocsObj", {

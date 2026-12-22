@@ -62,7 +62,7 @@ setMethod("buffer", signature("giottoPoints"), function(x, width, ..., settle = 
 #' @rdname buffer
 #' @export
 setMethod("buffer", signature("giottoPolygon"), function(x, width, ..., settle = TRUE) {
-    x_use <- x[]
+    x_use <- .gpoly_sv(x)
     res <- buffer(x = x_use, width = width, ...)
     if (settle) res <- settleGeom(res)
     x[] <- res
@@ -75,7 +75,8 @@ setMethod("buffer", signature("giottoPolygon"), function(x, width, ..., settle =
 #' @rdname settleGeom
 #' @export
 setMethod("settleGeom", signature("giottoPolygon"), function(x) {
-    x[] <- settleGeom(x[])
+    x[] <- settleGeom(.gpoly_sv(x))
+    x
 })
 
 #' @rdname settleGeom

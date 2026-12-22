@@ -809,9 +809,12 @@ createGiottoObjectSubcellular <- function(
 
 
     if (verbose) message("3. Add centroid / spatial locations if available")
+    # every polygon has its cells' points; they become spatial locations when
+    # centroids were asked for, as before 0.9.2
+    add_locs <- isTRUE(polygon_mask_list_params$calc_centroids) ||
+        isTRUE(polygon_dfr_list_params$calc_centroids)
     for (polygon_info in .list_spatial_info_names(gobject)) {
-        centroidsDT <- gobject@spatial_info[[polygon_info]]@spatVectorCentroids
-        if (!is.null(centroidsDT)) {
+        if (add_locs) {
             if (verbose) {
                 print(paste0(
                     " - Add centroid / spatial locations for ",
@@ -819,13 +822,9 @@ createGiottoObjectSubcellular <- function(
                 ))
             }
 
-            centroidsDT <- .spatvector_to_dt(centroidsDT)
-            centroidsDT_loc <- centroidsDT[, .(poly_ID, x, y)]
-            colnames(centroidsDT_loc) <- c("cell_ID", "x_index", "y_index")
-
-            locsObj <- createSpatLocsObj(
+            locsObj <- .ctrs_to_spatlocs(
+                gobject@spatial_info[[polygon_info]],
                 name = "raw",
-                coordinates = centroidsDT_loc,
                 spat_unit = polygon_info,
                 provenance = polygon_info,
                 misc = NULL
@@ -842,7 +841,7 @@ createGiottoObjectSubcellular <- function(
     ## ------- ##
     for (poly in names(gobject@spatial_info)) {
         unique_poly_names <- unique(
-            gobject@spatial_info[[poly]]@spatVector$poly_ID
+            gobject@spatial_info[[poly]]$poly_ID
         )
         gobject@cell_ID[[poly]] <- unique_poly_names
     }
@@ -2659,13 +2658,12 @@ createGiottoPolygonsFromMask <- function(
             g_polygon <- createGiottoPolygonsFromDfr(
                 segmdfr = spatVecDT[, .(x, y, poly_idx)]
             )
+            sv <- .gpoly_sv(g_polygon)
             if (!is.null(poly_IDs)) {
-                g_polygon@spatVector$poly_ID <- as.numeric(
-                    g_polygon@spatVector$poly_ID
-                )
+                sv$poly_ID <- as.numeric(sv$poly_ID)
             }
 
-            g_polygon@spatVector
+            sv
         }
     )
 
@@ -2904,53 +2902,34 @@ create_giotto_polygon_object <- function(name = "cell",
     spatVectorCentroids = NULL,
     overlaps = NULL,
     unique_IDs = NULL) {
-    # create minimum giotto
-    g_polygon <- giottoPolygon(
-        name = name,
-        spatVector = NULL,
-        spatVectorCentroids = NULL,
-        overlaps = NULL
-    )
-
     ## 1. check spatVector object
     if (!methods::is(spatVector, "SpatVector")) {
         stop("spatVector needs to be a SpatVector object from the terra
             package")
     }
 
-    terra::crs(spatVector) <- NULL
-    g_polygon@spatVector <- spatVector
-
-
-    ## 2. centroids need to be of similar length as polygons
+    ## 2. the cells' points: given centroids, else the polygon centroids
+    xy <- NULL
     if (!is.null(spatVectorCentroids)) {
         if (!methods::is(spatVectorCentroids, "SpatVector")) {
             stop("spatVectorCentroids needs to be a spatVector object from the
                 terra package")
         }
-
-        l_centroids <- nrow(terra::values(spatVectorCentroids))
-        l_polygons <- nrow(terra::values(spatVector))
-
-        if (l_centroids == l_polygons) {
-            g_polygon@spatVectorCentroids <- spatVectorCentroids
-        } else {
+        if (nrow(spatVectorCentroids) != nrow(spatVector)) {
             stop("number of centroids does not equal number of polygons")
         }
+        xy <- terra::crds(spatVectorCentroids)
     }
 
-    ## 3. overlaps info
-    g_polygon@overlaps <- overlaps
+    g_polygon <- new("wkbPolygon", name = name, overlaps = overlaps)
+    g_polygon <- .gpoly_set(g_polygon, spatVector, xy = xy)
 
-    ## 4. spat_ID cacheing
+    ## 3. spat_ID cacheing
     if (is.null(unique_IDs)) {
-        g_polygon@unique_ID_cache <- spatIDs(g_polygon)
+        g_polygon@unique_ID_cache <- spatIDs(g_polygon, use_cache = FALSE)
     } else {
         g_polygon@unique_ID_cache <- unique_IDs
     }
-
-    # provide name
-    g_polygon@name <- name
 
     # giotto polygon object
     return(g_polygon)

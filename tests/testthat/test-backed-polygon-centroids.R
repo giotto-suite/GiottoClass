@@ -17,13 +17,13 @@ test_that("a backed polygon keeps no terra centroids and subsets after a snapsho
     sv <- terra::vect(do.call(rbind, sq), type = "polygons")
     sv$poly_ID <- paste0("c", seq_len(20))
     gp <- createGiottoPolygon(sv, name = "cell", verbose = FALSE)
-    gp <- centroids(gp, append_gpolygon = TRUE)
-    expect_s4_class(gp@spatVectorCentroids, "SpatVector")
+    # every polygon carries its cells' points
+    expect_true(all(c("x_index", "y_index") %in% names(gp[])))
 
     g <- suppressMessages(createGiottoObject(backend = src))
     g <- setGiotto(g, gp, centroids_to_spatlocs = TRUE, verbose = FALSE)
     p <- getPolygonInfo(g, "cell", return_giottoPolygon = TRUE)
-    expect_null(p@spatVectorCentroids)
+    expect_false(data.table::is.data.table(p[]))
     expect_equal(nrow(getSpatialLocations(g, spat_unit = "cell",
         output = "data.table")), 20L)
 

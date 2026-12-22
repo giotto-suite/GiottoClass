@@ -490,8 +490,8 @@ project_region <- function(y, from_space = NULL, to_space = NULL) {
             gp <- one(gobject@objects[[nm]], nm)
             if (is.null(gp)) return(NULL)
             # only the geometry is read for a crop; overlaps stay as they are
-            gp@spatVector <- .gm_with_id_map(gobject,
-                remapIDs(gp, gp@spatVector, namespace = nm))
+            gp@geometry <- .gm_with_id_map(gobject,
+                remapIDs(gp, gp@geometry, namespace = nm))
             gp@unique_ID_cache <- spatIDs(gp, use_cache = FALSE)
             gp
         })

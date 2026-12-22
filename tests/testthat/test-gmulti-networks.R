@@ -31,9 +31,7 @@ options("giotto.use_conda" = FALSE)
     sl <- g2@spatial_locs$cell$raw
     sl@coordinates$cell_ID <- new_ids
     g2@spatial_locs$cell$raw <- sl
-    sv <- g2@spatial_info$cell@spatVector
-    sv$poly_ID <- new_ids
-    g2@spatial_info$cell@spatVector <- sv
+    g2@spatial_info$cell$poly_ID <- new_ids
     g2@spatial_info$cell@unique_ID_cache <- new_ids
     e <- g2@expression$cell$rna$raw
     colnames(e@exprMat) <- new_ids

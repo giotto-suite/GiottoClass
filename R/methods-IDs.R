@@ -180,11 +180,12 @@ setMethod(
             return(as.character(x@unique_ID_cache))
         }
 
-        if (inherits(x@spatVector, "SpatVector")) {
-            # getting as list first is more performant
-            out <- terra::as.list(x@spatVector)$poly_ID
+        g <- x@geometry
+        if (is.null(g)) return(character(0))
+        if (data.table::is.data.table(g)) {
+            out <- g$poly_ID
         } else {
-            out <- spatIDs(x@spatVector, uniques = uniques, ...)
+            out <- spatIDs(g, uniques = uniques, ...)
         }
         if (uniques) out <- unique(out)
         return(as.character(out))
@@ -219,18 +220,18 @@ setMethod(
                 ) %>%
                     warning(call. = FALSE)
             }
-            x@spatVector$poly_ID[i[matched]] <- value[matched]
+            ids <- x$poly_ID
+            ids[i[matched]] <- value[matched]
+            x$poly_ID <- ids
             x@unique_ID_cache <- spatIDs(x, use_cache = FALSE, uniques = TRUE)
-            x@spatVectorCentroids <- centroids(x@spatVector)
             return(x)
         } else {
             if (nrow(x) != length(value)) {
                 "IDs to use does not match number of geometries" %>%
                     stop(call. = FALSE)
             }
-            x@spatVector$poly_ID <- value
+            x$poly_ID <- value
             x@unique_ID_cache <- unique(value)
-            x@spatVectorCentroids <- centroids(x@spatVector)
             return(x)
         }
     }

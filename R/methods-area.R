@@ -42,11 +42,13 @@ NULL
 setMethod("expanse", signature("giottoPolygon"), function(x, output = c("data.table", "named", "vector"), ...) {
     output <- match.arg(output)
     data <- x[]
-    if (inherits(data, "SpatVector")) {
-        terra::crs(data) <- "local"
-        args <- list(data, ...)
-        args$transform <- args$transform %null% FALSE
-        areas <- do.call(terra::expanse, args)
+    if (data.table::is.data.table(data)) {
+        # planar area, read off the WKB
+        areas <- if (nrow(data)) {
+            geos::geos_area(geos::geos_read_wkb(data$geom))
+        } else {
+            numeric(0)
+        }
         switch(output,
             vector = areas,
             named = stats::setNames(areas, data$poly_ID),

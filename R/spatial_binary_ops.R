@@ -39,10 +39,8 @@ NULL
 #' @export
 setMethod("erase", signature(x = "spatialClasses", y = "spatialClasses"), function(x, y, ...) {
     x0 <- x
-    if (inherits(x, "spatLocsObj")) x <- as.points(x)
-    if (inherits(y, "spatLocsObj")) y <- as.points(y)
-    if (inherits(x, "giottoSpatial")) x <- x[]
-    if (inherits(y, "giottoSpatial")) y <- y[]
+    x <- .as_relate_geom(x)
+    y <- .as_relate_geom(y)
     res <- erase(x, y, ...)
     x0[] <- res
     x0@unique_ID_cache <- spatIDs(x0, use_cache = FALSE, uniques = TRUE)
@@ -54,12 +52,8 @@ setMethod("erase", signature(x = "spatialClasses", y = "spatialClasses"), functi
 #' @inheritParams terra::snap
 #' @export
 setMethod("snap", signature("giottoSpatial"), function(x, y = NULL, tolerance, ...) {
-    if (inherits(x, "spatLocsObj")) x_use <- as.points(x)
-    if (inherits(x, "giottoSpatial")) x_use <- x[]
-    if (!is.null(y)) {
-        if (inherits(y, "spatLocsObj")) y <- as.points(y)
-        if (inherits(y, "giottoSpatial")) y <- y[]
-    }
+    x_use <- .as_relate_geom(x)
+    if (!is.null(y)) y <- .as_relate_geom(y)
     res <- snap(x_use, y, tolerance, ...)
     x[] <- res
     return(res)
@@ -71,10 +65,8 @@ setMethod("snap", signature("giottoSpatial"), function(x, y = NULL, tolerance, .
 #' @export
 setMethod("symdif", signature(x = "spatialClasses", y = "spatialClasses"), function(x, y, ...) {
     x0 <- x
-    if (inherits(x, "spatLocsObj")) x <- as.points(x)
-    if (inherits(y, "spatLocsObj")) y <- as.points(y)
-    if (inherits(x, "giottoSpatial")) x <- x[]
-    if (inherits(y, "giottoSpatial")) y <- y[]
+    x <- .as_relate_geom(x)
+    y <- .as_relate_geom(y)
     res <- symdif(x, y, ...)
     x0[] <- res
     x0@unique_ID_cache <- spatIDs(x0, use_cache = FALSE, uniques = TRUE)
@@ -86,10 +78,8 @@ setMethod("symdif", signature(x = "spatialClasses", y = "spatialClasses"), funct
 #' @export
 setMethod("union", signature(x = "spatialClasses", y = "spatialClasses"), function(x, y) {
     x0 <- x
-    if (inherits(x, "spatLocsObj")) x <- as.points(x)
-    if (inherits(y, "spatLocsObj")) y <- as.points(y)
-    if (inherits(x, "giottoSpatial")) x <- x[]
-    if (inherits(y, "giottoSpatial")) y <- y[]
+    x <- .as_relate_geom(x)
+    y <- .as_relate_geom(y)
     res <- terra::union(x, y)
     x0[] <- res
     x0@unique_ID_cache <- spatIDs(x0, use_cache = FALSE, uniques = TRUE)
@@ -103,10 +93,8 @@ setMethod("union", signature(x = "spatialClasses", y = "spatialClasses"), functi
 #' @export
 setMethod("intersect", signature(x = "spatialClasses", y = "spatialClasses"), function(x, y) {
     x0 <- x
-    if (inherits(x, "spatLocsObj")) x <- as.points(x)
-    if (inherits(y, "spatLocsObj")) y <- as.points(y)
-    if (inherits(x, "giottoSpatial")) x <- x[]
-    if (inherits(y, "giottoSpatial")) y <- y[]
+    x <- .as_relate_geom(x)
+    y <- .as_relate_geom(y)
     res <- terra::intersect(x, y)
     x0[] <- res
     x0@unique_ID_cache <- spatIDs(x0, use_cache = FALSE, uniques = TRUE)

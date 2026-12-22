@@ -901,29 +901,29 @@ describe("geometry fingerprints", {
         # winding and start vertex normalised. A positional hash called every
         # saved-and-reloaded object modified.
         gp <- make_poly()
-        a <- fingerprint_data(gp@spatVector)
+        a <- fingerprint_data(as.terra(gp))
 
-        sv <- gp@spatVector
+        sv <- as.terra(gp)
         gp2 <- gp
-        gp2@spatVector <- rbind(sv[2], sv[1])[c(2L, 1L)]
+        gp2[] <- rbind(sv[2], sv[1])[c(2L, 1L)]
         skip_if(!identical(
-            sort(paste(terra::crds(gp@spatVector)[, 1],
-                       terra::crds(gp@spatVector)[, 2])),
-            sort(paste(terra::crds(gp2@spatVector)[, 1],
-                       terra::crds(gp2@spatVector)[, 2]))
+            sort(paste(terra::crds(as.terra(gp))[, 1],
+                       terra::crds(as.terra(gp))[, 2])),
+            sort(paste(terra::crds(as.terra(gp2))[, 1],
+                       terra::crds(as.terra(gp2))[, 2]))
         ), "reordering changed the vertex multiset")
 
-        expect_identical(fingerprint_data(gp2@spatVector), a)
+        expect_identical(fingerprint_data(as.terra(gp2)), a)
     })
 
     it("still changes when a vertex actually moves", {
         gp <- make_poly()
-        a <- fingerprint_data(gp@spatVector)
+        a <- fingerprint_data(as.terra(gp))
 
-        moved <- terra::shift(gp@spatVector, dx = 0.5)
+        moved <- terra::shift(as.terra(gp), dx = 0.5)
         gp2 <- gp
-        gp2@spatVector <- moved
-        expect_false(identical(fingerprint_data(gp2@spatVector), a))
+        gp2[] <- moved
+        expect_false(identical(fingerprint_data(as.terra(gp2)), a))
     })
 
     it("survives a saveGiotto / loadGiotto round trip", {
@@ -971,16 +971,16 @@ describe("numeric tolerance", {
             y = c(0, 0, 4, 4, 0, 0, 4, 4)
         )
         gp <- createGiottoPolygon(d)
-        gp@spatVector$score <- c(1.4511308670043945, 2.5)
-        a <- fingerprint_data(gp@spatVector)
+        gp$score <- c(1.4511308670043945, 2.5)
+        a <- fingerprint_data(as.terra(gp))
 
         nudged <- gp
         # the exact value DBF returns for that first score
-        nudged@spatVector$score <- c(1.451130867004395, 2.5)
-        expect_identical(fingerprint_data(nudged@spatVector), a)
+        nudged$score <- c(1.451130867004395, 2.5)
+        expect_identical(fingerprint_data(as.terra(nudged)), a)
 
         changed <- gp
-        changed@spatVector$score <- c(1.4511308680043945, 2.5)
-        expect_false(identical(fingerprint_data(changed@spatVector), a))
+        changed$score <- c(1.4511308680043945, 2.5)
+        expect_false(identical(fingerprint_data(as.terra(changed)), a))
     })
 })

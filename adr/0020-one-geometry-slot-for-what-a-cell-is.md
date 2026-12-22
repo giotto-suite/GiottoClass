@@ -135,6 +135,16 @@ Terra stays the engine throughout; ADR 0021 replaces it.
 - `spatLocsObj` keeps its name as the points-only cell geometry: users know
   it as the spatial locations, and a new name (`pointGeom` was drafted) read
   as generic points, close to `giottoPoints`.
+- Polygons keep `poly_ID` as their ID column (as GiottoDisk's stores do);
+  `spatIDs()` is the shared promise, so no second ID sweep like `sdimx`.
+- Step 3 (GiottoClass 0.9.2, 2026-12-22): `giottoPolygon` virtual,
+  `wkbPolygon` concrete; storage switched first (ADR 0021 phase 1).
+- Centroids are columns, not a product (2026-12-22): `centroids_to_spatlocs`
+  and `addSpatialCentroidLocations()` go with step 4 instead of becoming
+  no-ops. `centroids(<giottoPolygon>)` returns a `spatLocsObj` (`cell_ID`,
+  `x_index`, `y_index`): the polygon table minus its outline and attributes,
+  and on a disk-backed object the store's same columns, so memory and disk
+  answer alike. Most consumers read `x_index` / `y_index` directly.
 - `giottoBinPoints` stays separate: cell geometry and feature points are
   different concepts, kept apart for now.
 

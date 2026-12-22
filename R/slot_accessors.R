@@ -72,7 +72,9 @@ read_s4_nesting <- function(x) {
     # if S4 objects will also be edited within if statements, but values will
     # only be sent back to parent frame at end of function
 
-    if ("spat_unit" %in% s_names) {
+    # a giottoPolygon's spat_unit is its name until the slot is keyed by
+    # spat_unit (adr/0020 step 4)
+    if ("spat_unit" %in% s_names && !inherits(x, "giottoPolygon")) {
         if (isTRUE(p$nospec_unit)) {
             if (!is.na(spatUnit(x))) p$spat_unit <- spatUnit(x)
         } else {
@@ -2696,7 +2698,7 @@ setMethod("getPolygonInfo", signature("giotto"), function(gobject,
             }
             return(ovlp_data[[polygon_overlap]])
         }
-        x[] # poly geom
+        .gpoly_sv(x) # a SpatVector, or the store on disk-backed objects
     })
     if (isTRUE(simplify)) out <- .simplify_list(out)
     out
@@ -2824,13 +2826,9 @@ setMethod("setPolygonInfo", signature("giotto"), function(gobject,
     if (inherits(gobject, "giotto") && !is.null(gobject@source)) {
         gsrc <- .gsource(gobject)
         if (!inherits(x[], "dataStore")) {
-            store <- GiottoDisk::sourceWrite(gsrc, x[])
+            store <- GiottoDisk::sourceWrite(gsrc, .gpoly_sv(x))
             x[] <- store
         }
-        # a backed polygon derives its centroids from the store; terra
-        # centroids kept next to it do not survive a snapshot and break
-        # subsetting by poly_ID
-        x@spatVectorCentroids <- NULL
     }
     gobject@spatial_info[[name]] <- x
   
@@ -2838,7 +2836,7 @@ setMethod("setPolygonInfo", signature("giotto"), function(gobject,
     # `initialize` until after the centroids are written so the parent
     # state stays consistent through both writes.
     if (centroids_to_spatlocs) {
-        spatlocs <- .ctrs_to_spatlocs(x[],
+        spatlocs <- .ctrs_to_spatlocs(x,
             name = "raw",
             spat_unit = x@name, # tag same spat_unit as poly
             provenance = x@name,
@@ -2854,15 +2852,23 @@ setMethod("setPolygonInfo", signature("giotto"), function(gobject,
     gobject
 })
   
+# a giottoPolygon's cell points as spatial locations
 .ctrs_to_spatlocs <- function(x, ...) {
-    sldf <- x[, "poly_ID"] |>
-        centroids() |>
-        as.data.frame(geom = "XY")
-    data.table::setDT(sldf)
-    data.table::setnames(sldf,
-        old = c("poly_ID", "x", "y"),
-        new = c("cell_ID", "x_index", "y_index")
-    )
+    g <- x@geometry
+    if (data.table::is.data.table(g)) {
+        sldf <- data.table::data.table(
+            cell_ID = g$poly_ID, x_index = g$x_index, y_index = g$y_index
+        )
+    } else {
+        sldf <- g[, "poly_ID"] |>
+            centroids() |>
+            as.data.frame(geom = "XY")
+        data.table::setDT(sldf)
+        data.table::setnames(sldf,
+            old = c("poly_ID", "x", "y"),
+            new = c("cell_ID", "x_index", "y_index")
+        )
+    }
     createSpatLocsObj(sldf, ...)
 }
 
@@ -4098,7 +4104,6 @@ spatValues <- function(gobject,
         names = function(o) union(names(o[]), "geom"),
         # centroids and overlaps would only be narrowed to be dropped
         narrow = function(o, f) {
-            o@spatVectorCentroids <- NULL
             o@overlaps <- NULL
             o
         },

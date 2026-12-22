@@ -326,6 +326,36 @@ setMethod(
     }
 )
 
+## * giottoPolygon $ ####
+
+#' @rdname subset_dollar
+#' @section \code{`$`} methods:
+#'   Select a column of a giottoPolygon's geometry table.
+#' @export
+setMethod(
+    "$", signature(x = "giottoPolygon"),
+    function(x, name) x@geometry[[name]]
+)
+
+#' @rdname replace_dollar
+#' @section \code{`$<-`} methods:
+#'   Set a column of a giottoPolygon's geometry table.
+#' @export
+setMethod(
+    "$<-", signature(x = "giottoPolygon"),
+    function(x, name, value) {
+        g <- data.table::copy(x@geometry)
+        g[[name]] <- value
+        x@geometry <- g
+        x
+    }
+)
+
+#' @export
+.DollarNames.giottoPolygon <- function(x, pattern) {
+    names(x@geometry)
+}
+
 ## * terraVectData * ####
 
 #' @rdname subset_dollar
@@ -1224,7 +1254,8 @@ setMethod(
 # * giottoPolygon ####
 #' @rdname subset_bracket
 #' @section \code{`[`} methods:
-#'   Return \code{giottoPolygon} spatVector slot
+#'   Return the \code{giottoPolygon} geometry table (a store on disk-backed
+#'   objects). \code{as.terra()} builds a terra \code{SpatVector}.
 #' @export
 setMethod(
     "[",
@@ -1233,7 +1264,7 @@ setMethod(
         drop = "missing"
     ),
     function(x, i, j) {
-        x@spatVector
+        x@geometry
     }
 )
 
@@ -1246,8 +1277,7 @@ setMethod(
         drop = "missing"
     ),
     function(x, i, j) {
-        x@spatVector <- x@spatVector[i]
-        x@spatVectorCentroids <- x@spatVectorCentroids[i]
+        x@geometry <- x@geometry[i]
         x <- .refresh_id_cache(x)
 
         if (is.null(x@overlaps)) {
@@ -1482,14 +1512,34 @@ setMethod(
         drop = "missing"
     ),
     function(x, i, j) {
-        x@spatVector <- x@spatVector[, j]
-        x@spatVectorCentroids <- x@spatVectorCentroids[, j]
-        if (!"poly_ID" %in% names(x@spatVector)) {
-            .gstop(
-                "poly_ID must be kept as a column",
-                .n = 2L
-            )
+        g <- x@geometry
+        if (data.table::is.data.table(g)) {
+            # j selects attributes; the geometry columns always stay
+            keep <- if (is.character(j)) j else setdiff(
+                names(g), .gpoly_core_cols[-1L])[j]
+            if (!"poly_ID" %in% keep) {
+                .gstop("poly_ID must be kept as a column", .n = 2L)
+            }
+            keep <- unique(c(.gpoly_core_cols, keep))
+            x@geometry <- g[, keep, with = FALSE]
+        } else {
+            x@geometry <- g[, j]
         }
+        x
+    }
+)
+
+#' @rdname subset_bracket
+#' @export
+setMethod(
+    "[",
+    signature(
+        x = "giottoPolygon", i = "gIndex", j = "gIndex",
+        drop = "missing"
+    ),
+    function(x, i, j) {
+        x <- x[, j]
+        x <- x[i, ]
         x
     }
 )
@@ -1515,14 +1565,14 @@ setMethod(
 #' @aliases [<-,giottoPolygon,missing,missing-method
 #' @docType methods
 #' @section \code{`[<-`} methods:
-#'   Assign to \code{spatVector} slot in giottoPolygon
+#'   Assign a geometry table, a store or a terra \code{SpatVector} to a
+#'   giottoPolygon
 #' @export
 setMethod(
     "[<-",
     signature(x = "giottoPolygon", i = "missing", j = "missing", value = "ANY"),
     function(x, i, j, value) {
-        x@spatVector <- value
-        x
+        .gpoly_set(x, value)
     }
 )
 

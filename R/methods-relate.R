@@ -47,6 +47,7 @@ NULL
 #' @noRd
 .as_relate_geom <- function(x) {
     if (inherits(x, "spatLocsObj")) return(as.points(x))
+    if (inherits(x, "giottoPolygon")) return(.gpoly_sv(x))
     if (inherits(x, "giottoSpatial")) return(x[])
     x
 }
@@ -339,6 +340,19 @@ setMethod(
         # rather than `.as_relate_geom(x)`: the carrier must stay
         # uncoerced to dispatch to its own method. Geometry is stored
         # here, so write it back and refresh the ID cache as `[` does.
+        if (inherits(x, "giottoPolygon")) {
+            g <- x@geometry
+            if (data.table::is.data.table(g)) {
+                # keep the matching rows, so cells keep their stored points
+                res <- spatRelate(.gpoly_dt_to_sv(g), y, relation = relation,
+                    engine = engine, ...)
+                x@geometry <- g[g$poly_ID %in% res$poly_ID]
+            } else {
+                x@geometry <- spatRelate(g, y, relation = relation,
+                    engine = engine, ...)
+            }
+            return(.refresh_id_cache(x))
+        }
         x[] <- spatRelate(x[], y, relation = relation,
             engine = engine, ...)
         .refresh_id_cache(x)

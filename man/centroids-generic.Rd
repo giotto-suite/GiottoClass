@@ -11,19 +11,18 @@
 \arguments{
 \item{x}{object}
 
-\item{append_gpolygon}{whether to append the centroids results to the
-\code{giottoPolygon} instead of returning bare \code{SpatVector}. Defaults to FALSE}
+\item{append_gpolygon}{kept for compatibility: the points are part of the
+geometry, so \code{TRUE} returns \code{x} unchanged}
 }
 \value{
-spatVectorCentroids or spatVector
+SpatVector
 }
 \description{
 Access centroids information from polygon objects
 }
 \details{
-For giottoPolygon, if centroids already exist, pulls from
-\code{spatVectorCentroids} slot. Otherwise, generates from
-\code{spatVector} slot de novo
+For giottoPolygon, the cells' stored points (\code{x_index},
+\code{y_index}) as a terra points \code{SpatVector} carrying the polygon attributes.
 }
 \examples{
 g <- GiottoData::loadSubObjectMini("giottoPolygon")

@@ -2,38 +2,90 @@
 
 #' @title Do giottoPolygon
 #' @name .do_gpoly
-#' @description giottoPolygon objects carry 3 pieces of spatial information.
-#' The polygons, their centroids, and the polygon overlapped features. All of
-#' these need to be updated when spatial manipulations are applied. This
-#' function simplifies performing functions on all SpatVector-based slots.
+#' @description A giottoPolygon carries its outlines, its cells' points and
+#' (in objects saved before 0.4.7) overlapped features as SpatVectors. All of
+#' these move when a spatial manipulation is applied. `what` runs on terra
+#' SpatVectors built from the table; a store is passed to `what` as is.
 #' @param x giottoPolygon
 #' @param what a call to do
 #' @param args a \code{list} of additional args
 #' @keywords internal
 #' @returns giottoPolygon
 .do_gpoly <- function(x, what, args = NULL) {
-    x@spatVector <- do.call(what, args = append(list(x@spatVector), args))
-    if (!is.null(args$geomtype)) args$geomtype <- "points"
-    if (!is.null(x@spatVectorCentroids)) {
-        x@spatVectorCentroids <- do.call(
-            what,
-            args = append(list(x@spatVectorCentroids), args)
-        )
+    g <- x@geometry
+    if (data.table::is.data.table(g)) {
+        sv <- do.call(what, args = append(list(.gpoly_dt_to_sv(g)), args))
+        pargs <- args
+        if (!is.null(pargs$geomtype)) pargs$geomtype <- "points"
+        pts <- do.call(what, args = append(list(.gpoly_dt_to_points(g)), pargs))
+        x <- .gpoly_set(x, sv, xy = terra::crds(pts))
+    } else if (!is.null(g)) {
+        x@geometry <- do.call(what, args = append(list(g), args))
     }
-    if (!is.null(x@overlaps)) {
-        x@overlaps <- lapply(x@overlaps, function(sv) {
-            spatial_classes <- c(
-                "SpatVector", "sf", "SpatialPolygonsDataFrame",
-                "SpatialPointsDataFrame", "stars"
-            )
-            if (inherits(sv, spatial_classes)) {
-                do.call(what, args = append(list(sv), args))
-            } else {
-                sv
-            }
-        })
-    }
-    return(x)
+    .do_gpoly_overlaps(x, what, args)
+}
+
+# overlaps saved before 0.4.7 are SpatVectors and move with the polygons
+.do_gpoly_overlaps <- function(x, what, args = NULL) {
+    if (is.null(x@overlaps)) return(x)
+    spatial_classes <- c(
+        "SpatVector", "sf", "SpatialPolygonsDataFrame",
+        "SpatialPointsDataFrame", "stars"
+    )
+    x@overlaps <- lapply(x@overlaps, function(sv) {
+        if (inherits(sv, spatial_classes)) {
+            do.call(what, args = append(list(sv), args))
+        } else {
+            sv
+        }
+    })
+    x
+}
+
+# Apply `what`, a transform that is affine in the coordinates, to an in-memory
+# giottoPolygon without terra: its matrix is read off three probe points and
+# applied to the WKB (wk) and the cells' points. Arguments that default to the
+# object's extent must be given explicitly. A store goes through .do_gpoly().
+.gpoly_affine <- function(x, what, args = NULL) {
+    g <- x@geometry
+    if (!data.table::is.data.table(g)) return(.do_gpoly(x, what, args))
+    probe <- terra::vect(rbind(c(0, 0), c(1, 0), c(0, 1)), type = "points")
+    pargs <- args
+    if (!is.null(pargs$geomtype)) pargs$geomtype <- "points"
+    p <- terra::crds(do.call(what, args = append(list(probe), pargs)))
+    x@geometry <- .gpoly_dt_affine(g, .affine_from_probe(p))
+    .do_gpoly_overlaps(x, what, args)
+}
+
+# 3 x 3 matrix (column vectors) taking (0,0), (1,0), (0,1) to the rows of `p`
+.affine_from_probe <- function(p) {
+    t0 <- p[1L, ]
+    rbind(cbind(p[2L, ] - t0, p[3L, ] - t0, t0), c(0, 0, 1))
+}
+
+.gpoly_dt_affine <- function(g, m) {
+    g <- data.table::copy(g)
+    if (nrow(g) == 0L) return(g)
+    g$geom <- unclass(wk::wk_transform(
+        wk::new_wk_wkb(g$geom), wk::wk_trans_affine(m)
+    ))
+    xy <- m %*% rbind(g$x_index, g$y_index, 1)
+    g$x_index <- xy[1L, ]
+    g$y_index <- xy[2L, ]
+    g
+}
+
+# outline extent of an in-memory giottoPolygon: xmin, xmax, ymin, ymax
+.gpoly_bbox <- function(g) {
+    b <- unlist(unclass(wk::wk_bbox(wk::new_wk_wkb(g$geom))))
+    b[c("xmin", "xmax", "ymin", "ymax")]
+}
+
+# the polygons' extent, for defaults that depend on it
+.gpoly_ext <- function(x) {
+    g <- x@geometry
+    if (data.table::is.data.table(g)) return(terra::ext(.gpoly_bbox(g)))
+    terra::ext(g)
 }
 
 
@@ -94,14 +146,8 @@
 .calculate_centroids_polygons <- function(gpolygon,
     name = "centroids",
     append_gpolygon = TRUE) {
-    terra_polygon_centroids <- terra::centroids(slot(gpolygon, "spatVector"))
-
-    if (isTRUE(append_gpolygon)) {
-        slot(gpolygon, "spatVectorCentroids") <- terra_polygon_centroids
-        gpolygon
-    } else {
-        terra_polygon_centroids
-    }
+    # the points are part of the geometry since 0.9.2
+    if (isTRUE(append_gpolygon)) gpolygon else centroids(gpolygon)
 }
 
 
@@ -163,7 +209,7 @@
 
     test <- createGiottoPolygonsFromDfr(segmdfr = finalDT)
 
-    return(test@spatVector)
+    return(.gpoly_sv(test))
 }
 
 
@@ -376,55 +422,56 @@ setMethod("combineGeom", signature(x = "giottoPolygon"),
         by = NULL, dissolve = FALSE, fun = "mean", ...,
         fmt = "poly_%d", previous_id = "source_id") {
     # rename cols
+    sv <- .gpoly_sv(x)
     if (!is.null(by)) {
-        if (!by %in% names(x[])) {
+        if (!by %in% names(sv)) {
             stop("[combineGeom] 'by' must be an existing column\n",
                 call. = FALSE)
         }
 
         # handle original names
-        pid_idx_old <- which(names(x[]) == "poly_ID")
+        pid_idx_old <- which(names(sv) == "poly_ID")
         if (is.null(previous_id)) {
-            x$poly_ID <- NULL
+            sv$poly_ID <- NULL
         } else {
-            names(x[])[pid_idx_old] <- previous_id
+            names(sv)[pid_idx_old] <- previous_id
         }
         # handle new names (by)
-        pid_idx_new <- which(names(x[]) == by)
-        names(x[])[pid_idx_new] <- "poly_ID"
+        pid_idx_new <- which(names(sv) == by)
+        names(sv)[pid_idx_new] <- "poly_ID"
         by <- "poly_ID"
     }
-    res <- combineGeom(x[], by = by, dissolve = dissolve, fun = fun, ...)
+    res <- combineGeom(sv, by = by, dissolve = dissolve, fun = fun, ...)
     if (ncol(res) == 0) { # if no attributes, add a poly_ID col based on `fmt`
         res$poly_ID <- sprintf(fmt, seq_len(nrow(res)))
     }
-    x[] <- res
     # ensure character poly_ID
-    if (!is.character(x[1]$poly_ID)) x$poly_ID <- sprintf(fmt, x$poly_ID)
+    if (!is.character(res$poly_ID)) res$poly_ID <- sprintf(fmt, res$poly_ID)
+    # new outlines: their points are the new centroids
+    x[] <- res
     # update unique names
     x@unique_ID_cache <- unique(x$poly_ID)
     # drop overlaps
     x@overlaps <- NULL
-    # drop centroids
-    x@spatVectorCentroids <- NULL
     x
 })
 #' @rdname combine_split_geoms
 #' @export
 setMethod("splitGeom", signature("giottoPolygon"),
     function(x, fmt = "poly_%d", previous_id = "source_id", ...) {
+    sv <- .gpoly_sv(x)
     if (!is.null(previous_id)) {
-        x[][[previous_id]] <- x$poly_ID
+        sv[[previous_id]] <- sv$poly_ID
     }
-    x[] <- splitGeom(x[], ...)
+    sv <- splitGeom(sv, ...)
     # make duplicate names unique
-    x$poly_ID <- sprintf(fmt, seq_len(nrow(x)))
+    sv$poly_ID <- sprintf(fmt, seq_len(nrow(sv)))
+    # new outlines: their points are the new centroids
+    x[] <- sv
     # update unique names
     x@unique_ID_cache <- unique(x$poly_ID)
     # drop overlaps
     x@overlaps <- NULL
-    # drop centroids
-    x@spatVectorCentroids <- NULL
     x
 })
 
@@ -510,7 +557,7 @@ smoothGiottoPolygons <- function(gpolygon,
     # define for data.table [] subsetting
     geom <- NULL
 
-    polygDT <- .spatvector_to_dt(gpolygon@spatVector)
+    polygDT <- .spatvector_to_dt(.gpoly_sv(gpolygon))
 
     # store other values
     all_colnames <- colnames(polygDT)
@@ -557,10 +604,12 @@ smoothGiottoPolygons <- function(gpolygon,
 
     new_spatvec <- .dt_to_spatvector_polygon(comb_res)
 
+    # smoothing is for display, not a new outline: the cells keep their
+    # stored points
     new_gpolygon <- create_giotto_polygon_object(
         name = gpolygon@name,
         spatVector = new_spatvec,
-        spatVectorCentroids = gpolygon@spatVectorCentroids
+        spatVectorCentroids = centroids(gpolygon)
     )
 
     return(new_gpolygon)
@@ -990,23 +1039,8 @@ addSpatialCentroidLocationsLayer <- function(gobject,
         return_giottoPolygon = TRUE
     )
 
-    extended_spatvector <- .calculate_centroids_polygons(
-        gpolygon = gpoly,
-        name = "centroids",
-        append_gpolygon = TRUE
-    )
-
-    centroid_spatvector <- .spatvector_to_dt(
-        extended_spatvector@spatVectorCentroids
-    )
-
-    # this could be 3D
-    spatial_locs <- centroid_spatvector[, .(x, y, poly_ID)]
-    colnames(spatial_locs) <- c("x_index", "y_index", "cell_ID")
-
-    spatial_locs <- create_spat_locs_obj(
+    spatial_locs <- .ctrs_to_spatlocs(gpoly,
         name = spat_loc_name,
-        coordinates = spatial_locs,
         spat_unit = poly_info,
         provenance = provenance
     )
@@ -1034,7 +1068,7 @@ addSpatialCentroidLocationsLayer <- function(gobject,
 
 
         # cell ID
-        gpoly_IDs <- gpoly@spatVector$poly_ID
+        gpoly_IDs <- gpoly$poly_ID
         ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
         gobject <- set_cell_id(gobject,
             spat_unit = poly_info,
@@ -1048,7 +1082,7 @@ addSpatialCentroidLocationsLayer <- function(gobject,
 
         # add centroids information
         gobject <- setPolygonInfo(gobject,
-            x = extended_spatvector,
+            x = gpoly,
             name = poly_info,
             verbose = FALSE,
             initialize = FALSE

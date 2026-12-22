@@ -65,7 +65,11 @@ setMethod("shear", signature("giottoPolygon"), function(x, fx = 0, fy = 0, x0, y
     a <- get_args_list(...)
     a$x <- NULL
     a$geomtype <- "polygons"
-    .do_gpoly(x, what = .shear_sv, args = a)
+    # about the polygons' centre unless given; the cells' points follow
+    ctr <- terra::mean(.gpoly_ext(x))
+    if (missing(x0)) a$x0 <- ctr[1]
+    if (missing(y0)) a$y0 <- ctr[2]
+    .gpoly_affine(x, what = .shear_sv, args = a)
 })
 
 # * giottoLargeImage ####

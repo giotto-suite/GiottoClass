@@ -72,13 +72,13 @@ test_that("spatRelate() with no matches returns an empty giottoSpatial", {
 # string in SQL. Each side canonicalizes to what its engine consumes.
 
 .ids_of <- function(x) {
-    v <- terra::values(x[])
+    v <- if (inherits(x, "giottoPolygon")) x[] else terra::values(x[])
     v[[intersect(c("cell_ID", "feat_ID", "poly_ID"), names(v))[[1L]]]]
 }
 
 test_that("every y-form gives the same answer for the same geometry", {
     y_gpoly <- gpoly_small[1:3]
-    y_sv <- y_gpoly[]
+    y_sv <- as.terra(y_gpoly)
     y_wkt <- terra::geom(y_sv, wkt = TRUE)
 
     from_gpoly <- spatRelate(gpoints_small, y_gpoly)
@@ -90,7 +90,7 @@ test_that("every y-form gives the same answer for the same geometry", {
 })
 
 test_that("each y-form preserves x's carrier class", {
-    y_sv <- gpoly_small[1:3][]
+    y_sv <- as.terra(gpoly_small[1:3])
     y_wkt <- terra::geom(y_sv, wkt = TRUE)
     for (y in list(y_sv, y_wkt)) {
         expect_s4_class(spatRelate(gpoints_small, y), "giottoPoints")
@@ -103,7 +103,7 @@ test_that("a WKT y must be parseable geometry", {
 })
 
 test_that("engine is validated rather than silently ignored", {
-    y_sv <- gpoly_small[1:3][]
+    y_sv <- as.terra(gpoly_small[1:3])
     expect_no_error(spatRelate(gpoints_small, y_sv, engine = "terra"))
     expect_no_error(spatRelate(gpoints_small, y_sv, engine = NULL))
     # "auto" means "best available", and in memory that IS terra, so

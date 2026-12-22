@@ -1918,45 +1918,28 @@ subsetGiottoLocsSubcellular <- function(
         feat_ids = NULL,
         feat_type = NULL) {
 
-    is_sv <- inherits(gpolygon@spatVector, "SpatVector")
+    g <- gpolygon@geometry
+    is_mem <- data.table::is.data.table(g)
 
     # cell ID subsetting
-    if (!is.null(cell_ids)) {
-        if (!is.null(gpolygon@spatVector)) {
-            if (is_sv) {
-                poly_IDs <- spatIDs(gpolygon, uniques = FALSE)
-                cell_id_bool <- poly_IDs %in% cell_ids
-                gpolygon@spatVector <- gpolygon@spatVector[cell_id_bool]
-            } else {
-                gpolygon@spatVector <- subset(
-                    gpolygon@spatVector, poly_ID %in% cell_ids
-                )
-                
-            }
-          
-            gpolygon@unique_ID_cache <- intersect(gpolygon@unique_ID_cache, cell_ids)
-            if (length(gpolygon@unique_ID_cache) == 0) {
-                warning(wrap_txt(
-                    paste0("[", objName(gpolygon), "]"),
-                    "no polygons remaining after subset."
-                ))
-            }
+    if (!is.null(cell_ids) && !is.null(g)) {
+        if (is_mem) {
+            gpolygon@geometry <- g[g$poly_ID %in% cell_ids]
+        } else {
+            gpolygon@geometry <- subset(g, poly_ID %in% cell_ids)
         }
 
-        if (!is.null(gpolygon@spatVectorCentroids)) {
-            if (is_sv) {
-                gpolygon@spatVectorCentroids <-
-                    gpolygon@spatVectorCentroids[cell_id_bool]
-            } else {
-                gpolygon@spatVectorCentroids <- subset(
-                    gpolygon@spatVectorCentroids, poly_ID %in% cell_ids
-                )
-            }
+        gpolygon@unique_ID_cache <- intersect(gpolygon@unique_ID_cache, cell_ids)
+        if (length(gpolygon@unique_ID_cache) == 0) {
+            warning(wrap_txt(
+                paste0("[", objName(gpolygon), "]"),
+                "no polygons remaining after subset."
+            ))
         }
     }
 
     # overlap subsets (experimental/optional)
-    if (is.null(overlaps(gpolygon)) || !is_sv) {
+    if (is.null(overlaps(gpolygon)) || !is_mem) {
         return(gpolygon) # return early if none
     }
 

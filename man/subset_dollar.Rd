@@ -8,6 +8,7 @@
 \alias{$,spatEnrObj-method}
 \alias{$,dimObj-method}
 \alias{$,metaData-method}
+\alias{$,giottoPolygon-method}
 \alias{$,terraVectData-method}
 \alias{$,affine2d-method}
 \alias{$,processParam-method}
@@ -27,6 +28,8 @@
 \S4method{$}{dimObj}(x, name)
 
 \S4method{$}{metaData}(x, name)
+
+\S4method{$}{giottoPolygon}(x, name)
 
 \S4method{$}{terraVectData}(x, name)
 
@@ -75,6 +78,9 @@ Select entries in misc slot from giotto S4 dimObj.
 
 
 Select by colname from giotto S4 data.table metaDT slot.
+
+
+Select a column of a giottoPolygon's geometry table.
 
 
 Select by colname from giotto S4 spatVector slot.
