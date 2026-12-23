@@ -725,8 +725,9 @@ setMethod("createNetwork", signature("exprObj", "networkParam"),
 #'   or name, or `"all"`. `NULL` (default): the first 10 dimensions of a
 #'   reduction, and every coordinate of spatial locations
 #' @param keep_knn (sNN networks) with `output = "gobject"`, also write the
-#'   kNN network the sNN was derived from, as `kNN.<reduction>`, from the
-#'   same search
+#'   kNN network the sNN was derived from, from the same search: as
+#'   `kNN.<reduction>`, or for a named sNN under its name with `sNN` changed
+#'   to `kNN` (`kNN.` prefixed if it has no `sNN`)
 #' @param output `"gobject"` (default) writes the network into the object and
 #'   returns the object. Otherwise the network is returned: as a
 #'   `spatialNetworkObj` (spatial input) or `nnNetObj` (other input), an
@@ -1020,6 +1021,7 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             spat_unit = spatUnit(input), feat_type = featType(input),
             provenance = prov(input), misc = list(nn_input = nn_input))
     }
+    knn_name <- .kept_knn_name(name, source)
     name <- name %||% paste0(label, ".", source)
     # An sNN is a transform of a kNN, and the kNN is the expensive half: the
     # search runs once and both networks are built from it, so an embedding
@@ -1045,12 +1047,19 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
         feat_type = featType(nn), nn_type = label, name = name,
         verbose = verbose)
     if (keep) {
-        knn_name <- paste0("kNN.", source)
         x <- setNearestNetwork(x, wrap(mk(knn_param, knn), knn_name, "kNN"),
             spat_unit = spatUnit(nn), feat_type = featType(nn),
             nn_type = "kNN", name = knn_name, verbose = verbose)
     }
     x
+}
+
+# The kNN kept beside an sNN follows the sNN's name, so two sNNs over one
+# reduction keep their own kNN instead of overwriting one `kNN.<reduction>`
+.kept_knn_name <- function(name, source) {
+    if (is.null(name)) return(paste0("kNN.", source))
+    if (startsWith(name, "sNN")) return(sub("^sNN", "kNN", name))
+    paste0("kNN.", name)
 }
 
 # The key an object-level createNetwork() refines with its name params
@@ -1789,7 +1798,9 @@ edge_distances <- function(x, y, x_node_ids = NULL) {
 #'   overlap). `NULL` (default): `TRUE` for `snn_method = "jaccard"`,
 #'   else `FALSE`. See *Edge weights* in [createNetwork()].
 #' @param keep_knn logical. For `type = "sNN"`, also store the kNN the sNN
-#'   was built from, under `kNN.<dim_reduction_to_use>`. Default `TRUE`. An
+#'   was built from, under `kNN.<dim_reduction_to_use>`, or for a named sNN
+#'   under its name with `sNN` changed to `kNN` (`kNN.` prefixed if it has
+#'   no `sNN`). Default `TRUE`. An
 #'   sNN is a transform of a kNN and the kNN is the expensive half; keeping it
 #'   costs one more edge table and lets anything else that needs the same
 #'   neighbourhood -- `runUMAP()`, in particular -- use that graph instead of
