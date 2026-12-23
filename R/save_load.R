@@ -9,7 +9,9 @@
 #'   parent folders go in `dir`. (ignored when `gsource` is managed)
 #' @param dir Directory where to create the folder
 #'   (ignored when `gsource` is managed)
-#' @param method method to save main object: `"RDS"` or `"qs2"`
+#' @param method method to save main object: `"RDS"` or `"qs2"`. For an
+#'   object with a disk source, the source's default when not given (`qs2`
+#'   for GiottoDisk); otherwise `"RDS"`.
 #' @param method_params additional method parameters for RDS or qs2
 #' @param overwrite Overwrite existing folders
 #' @param export_image logical. Write out an image of the format specified by
@@ -46,18 +48,21 @@ saveGiotto <- function(
         include_feat_coord = TRUE,
         verbose = TRUE,
         ...) {
-    # resolved first: a backed object hands one method on to GiottoDisk
+    # resolved first: a backed object hands one method on to GiottoDisk, or
+    # none when not given, so the source's own default applies
+    method_given <- !missing(method)
     method <- match.arg(arg = method, choices = c("RDS", "qs2"))
 
     if (!is.null(gobject@source)) {
-        return(GiottoDisk::snapshotSave(gobject@source, gobject,
-            method = method,
+        args <- list(gobject@source, gobject,
             method_params = method_params,
             overwrite = overwrite,
             export_image = export_image,
             verbose = verbose,
             ...
-        ))
+        )
+        if (method_given) args$method <- method
+        return(do.call(GiottoDisk::snapshotSave, args))
     }
 
     # An in-memory giottoMulti has no save path here. The externalization

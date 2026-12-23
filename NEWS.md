@@ -1,3 +1,8 @@
+# GiottoClass 0.8.25
+
+## changes
+- `saveGiotto()` on an object with a disk source leaves the format to the source when `method` is not given, so GiottoDisk's default applies. An object without one is still saved as RDS.
+
 # GiottoClass 0.8.24
 
 ## changes

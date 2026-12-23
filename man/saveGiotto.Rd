@@ -27,7 +27,9 @@ parent folders go in \code{dir}. (ignored when \code{gsource} is managed)}
 \item{dir}{Directory where to create the folder
 (ignored when \code{gsource} is managed)}
 
-\item{method}{method to save main object: \code{"RDS"} or \code{"qs2"}}
+\item{method}{method to save main object: \code{"RDS"} or \code{"qs2"}. For an
+object with a disk source, the source's default when not given (\code{qs2}
+for GiottoDisk); otherwise \code{"RDS"}.}
 
 \item{method_params}{additional method parameters for RDS or qs2}
 
