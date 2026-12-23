@@ -151,7 +151,7 @@ objUID <- function(x) {
 
 # Tags of the snapshots an object last passed, `@versions$snapshot`: NULL
 # until a backend's load or save sets one (GiottoDisk sets one tag; a save
-# records the previous value as its parents). An object combined from others
+# records the previous value as its parents). An object joined from others
 # starts with all of theirs, so its first save shows the merge.
 .gobject_snapshot <- function(gobject) {
     if (!methods::.hasSlot(gobject, "versions")) return(NULL)

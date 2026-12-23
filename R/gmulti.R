@@ -353,10 +353,9 @@ createGiottoMulti <- function(objects, instructions = NULL, source = NULL) {
     args <- list(objects = objects)
     if (!is.null(instructions)) args$instructions <- instructions
     if (!is.null(source)) args$source <- source
-    x <- do.call(new, c("giottoMulti", args))
-    # built from its samples' saved states, which its first save records as
-    # parents
-    .gobject_snapshot_from(x, objects)
+    # a new object, not a merge of its samples: its first save has no
+    # parents, and the save records its samples' snapshots apart
+    do.call(new, c("giottoMulti", args))
 }
 
 

@@ -405,9 +405,14 @@ describe("object uid", {
         j <- suppressWarnings(suppressMessages(joinGiottoObjects(list(a, b),
             gobject_names = c("a", "b"), verbose = FALSE)))
         expect_identical(.gobject_snapshot(j), c("a.aaaaaaaa", "b.bbbbbbbb"))
+    })
+
+    it("of a new giottoMulti is empty; its samples keep theirs", {
+        a <- g
+        a@versions$snapshot <- "a.aaaaaaaa"
         m <- createGiottoMulti(list(a = a, b = g))
-        expect_identical(.gobject_snapshot(m), "a.aaaaaaaa")
-        expect_null(.gobject_snapshot(createGiottoMulti(list(s = g))))
+        expect_null(.gobject_snapshot(m))
+        expect_identical(.gobject_snapshot(m[["a"]]), "a.aaaaaaaa")
     })
 
     it("of a giottoMulti is its own; its samples keep theirs", {

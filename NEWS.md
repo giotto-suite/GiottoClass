@@ -1,3 +1,8 @@
+# GiottoClass 0.8.23
+
+## changes
+- A new `giottoMulti` starts its own line of snapshots: its first save no longer lists its samples' snapshots as parents. `joinGiottoObjects()` still does, since a joined object is made from theirs.
+
 # GiottoClass 0.8.22
 
 ## changes
