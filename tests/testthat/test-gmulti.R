@@ -924,6 +924,33 @@ test_that("an outer join keeps every feature and records what was measured", {
     expect_identical(fm$measured_b, c(TRUE, TRUE, TRUE, FALSE))
 })
 
+test_that("feature metadata carries only the columns its samples agree on", {
+    ann <- function(g, col, v) {
+        addFeatMetadata(g, new_metadata = stats::setNames(v,
+            paste0("f", seq_along(v))), vector_name = col)
+    }
+    p <- .mk_panels()
+    # an annotation that describes each feature the same way everywhere
+    p$a <- ann(p$a, "biotype", c("x", "y", "z", "w"))
+    p$b <- ann(p$b, "biotype", c("x", "y", "z"))
+    # a per-sample result, which differs on shared features
+    p$a <- ann(p$a, "hvf", c("yes", "no", "yes", "no"))
+    p$b <- ann(p$b, "hvf", c("no", "no", "yes"))
+    # a column only one sample has
+    p$a <- ann(p$a, "note", c("n1", "n2", "n3", "n4"))
+    mg <- suppressMessages(createGiottoMulti(p))
+
+    fm <- getFeatureMetadata(mg, output = "data.table")
+    expect_identical(names(fm), c("feat_ID", "biotype"))
+    expect_identical(fm$biotype, c("x", "y", "z"))
+
+    # an outer join takes a feature only one sample measured from that sample
+    suppressMessages(gmultiMapping(mg, "join", "rna") <- "outer")
+    fm <- getFeatureMetadata(mg, output = "data.table")
+    expect_identical(fm$biotype, c("x", "y", "z", "w"))
+    expect_false(any(c("hvf", "note") %in% names(fm)))
+})
+
 test_that("changing a join drops that feature type's joint content", {
     mg <- suppressMessages(createGiottoMulti(.mk_panels()))
     mg <- setExpression(mg, getExpression(mg), name = "raw", verbose = FALSE)

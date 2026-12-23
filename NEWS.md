@@ -1,3 +1,8 @@
+# GiottoClass 0.8.22
+
+## changes
+- A `giottoMulti`'s assembled feature metadata keeps only the columns every sample has and agrees on, such as annotations. A sample's own results, such as its `hvf` column, are left out instead of taken from the first sample; compute them on the multi.
+
 # GiottoClass 0.8.21
 
 ## bug fixes
