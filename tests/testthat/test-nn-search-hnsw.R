@@ -216,6 +216,25 @@ test_that("an sNN build keeps the kNN it was derived from", {
     expect_false("kNN.pca" %in% .list_nearest_networks(g2)$name)
 })
 
+test_that("a named sNN keeps its kNN under its own name", {
+    skip_if_not_installed("GiottoData")
+    g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+    g <- createNearestNetwork(g, type = "sNN", dimensions_to_use = 1:10,
+        k = 10, engine = "hnsw", verbose = FALSE)
+    g <- createNearestNetwork(g, type = "sNN", dimensions_to_use = 1:5,
+        k = 10, engine = "hnsw", name = "sNN.pca_5", verbose = FALSE)
+    g <- createNearestNetwork(g, type = "sNN", dimensions_to_use = 1:5,
+        k = 10, engine = "hnsw", name = "custom", verbose = FALSE)
+
+    knn <- .list_nearest_networks(g, nn_type = "kNN")$name
+    expect_setequal(knn, c("kNN.pca", "kNN.pca_5", "kNN.custom"))
+    # the second build no longer replaces the first one's kNN
+    rec <- function(nm) getNearestNetwork(g, nn_type = "kNN", name = nm,
+        output = "nnNetObj")@misc$nn_input$dimensions_to_use
+    expect_identical(rec("kNN.pca"), 1:10)
+    expect_identical(rec("kNN.pca_5"), 1:5)
+})
+
 test_that("an sNN build searches its kept kNN with the requested distance", {
     skip_if_not_installed("GiottoData")
     g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)

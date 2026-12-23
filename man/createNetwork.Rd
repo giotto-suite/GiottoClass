@@ -101,8 +101,9 @@ network over spatial locations (see \emph{Spatial networks}). \code{NULL}
 given, and \verb{<method>.<reduction>} for a network over a reduction}
 
 \item{keep_knn}{(sNN networks) with \code{output = "gobject"}, also write the
-kNN network the sNN was derived from, as \verb{kNN.<reduction>}, from the
-same search}
+kNN network the sNN was derived from, from the same search: as
+\verb{kNN.<reduction>}, or for a named sNN under its name with \code{sNN} changed
+to \code{kNN} (\code{kNN.} prefixed if it has no \code{sNN})}
 
 \item{output}{\code{"gobject"} (default) writes the network into the object and
 returns the object. Otherwise the network is returned: as a

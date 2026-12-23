@@ -92,7 +92,9 @@ overlap). \code{NULL} (default): \code{TRUE} for \code{snn_method = "jaccard"},
 else \code{FALSE}. See \emph{Edge weights} in \code{\link[=createNetwork]{createNetwork()}}.}
 
 \item{keep_knn}{logical. For \code{type = "sNN"}, also store the kNN the sNN
-was built from, under \verb{kNN.<dim_reduction_to_use>}. Default \code{TRUE}. An
+was built from, under \verb{kNN.<dim_reduction_to_use>}, or for a named sNN
+under its name with \code{sNN} changed to \code{kNN} (\code{kNN.} prefixed if it has
+no \code{sNN}). Default \code{TRUE}. An
 sNN is a transform of a kNN and the kNN is the expensive half; keeping it
 costs one more edge table and lets anything else that needs the same
 neighbourhood -- \code{runUMAP()}, in particular -- use that graph instead of
