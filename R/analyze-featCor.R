@@ -61,7 +61,7 @@ featCorParam <- function(method = c("pearson", "spearman"), smooth = NULL,
 
 # analyzeData(allMatrix, featCorParam) ####
 
-#' @rdname analyzeData
+#' @rdname analyzeData-methods
 #' @param network for a `featCorParam` with `smooth`: the spatial network to
 #' smooth over
 #' @export

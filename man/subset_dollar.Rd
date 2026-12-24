@@ -10,12 +10,6 @@
 \alias{$,metaData-method}
 \alias{$,terraVectData-method}
 \alias{$,affine2d-method}
-\alias{$,processParam-method}
-\alias{$,analyzeParam-method}
-\alias{$,filterParam-method}
-\alias{$,reduceParam-method}
-\alias{$,networkParam-method}
-\alias{$,spatialDomainParam-method}
 \title{Subset part of an object with \code{$}}
 \usage{
 \S4method{$}{giotto}(x, name)
@@ -31,18 +25,6 @@
 \S4method{$}{terraVectData}(x, name)
 
 \S4method{$}{affine2d}(x, name)
-
-\S4method{$}{processParam}(x, name)
-
-\S4method{$}{analyzeParam}(x, name)
-
-\S4method{$}{filterParam}(x, name)
-
-\S4method{$}{reduceParam}(x, name)
-
-\S4method{$}{networkParam}(x, name)
-
-\S4method{$}{spatialDomainParam}(x, name)
 }
 \arguments{
 \item{x}{Giotto S4 object to extract columns from}
@@ -81,24 +63,6 @@ Select by colname from giotto S4 spatVector slot.
 
 
 Select piecewise transform values from \code{affine2d}
-
-
-Select param from \code{processParam} inheriting objects
-
-
-Select param from \code{analyzeParam} inheriting objects
-
-
-Select param from \code{filterParam} inheriting objects
-
-
-Select param from \code{reduceParam} inheriting objects
-
-
-Select param from \code{networkParam} inheriting objects
-
-
-Select param from \code{spatialDomainParam} inheriting objects
 }
 
 \examples{

@@ -159,7 +159,7 @@ labelProportionsParam <- function(
 
 # analyzeData(igraph, labelProportionsParam) ####
 
-#' @rdname analyzeData
+#' @rdname analyzeData-methods
 #' @export
 setMethod("analyzeData",
     signature(x = "igraph", param = "labelProportionsParam"),
@@ -214,7 +214,7 @@ setMethod("analyzeData",
 
 # analyzeData(giottoPolygon, labelProportionsParam) ####
 
-#' @rdname analyzeData
+#' @rdname analyzeData-methods
 #' @export
 setMethod("analyzeData",
     signature(x = "giottoPolygon", param = "labelProportionsParam"),
@@ -244,7 +244,7 @@ setMethod("analyzeData",
 
 # analyzeData(gAny, labelProportionsParam) ####
 
-#' @rdname analyzeData
+#' @rdname analyzeData-methods
 #' @param key a [gkey()], or its string form, naming the subobject the
 #'   labels are read from (adr/0013). `NULL` (default) searches as
 #'   [spatValues()] does. `spat_unit` and `feat_type`, when given, take

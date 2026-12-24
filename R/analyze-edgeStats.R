@@ -78,7 +78,7 @@ edgeStatsParam <- function(weighted = FALSE, ...) {
 
 # methods ####
 
-#' @rdname analyzeData
+#' @rdname analyzeData-methods
 #' @param network for an [edgeStatsParam-class]: the spatial network, as a
 #' `data.frame` with `from` and `to` columns of cell IDs (plus `weight` when
 #' weighted), one row per edge, or an `igraph`.

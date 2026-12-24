@@ -76,7 +76,7 @@ spatialSmoothParam <- function(smoothing = NULL, weighted = FALSE, hops = 1L,
 
 # processData(allMatrix, spatialSmoothParam) ####
 
-#' @rdname processData
+#' @rdname processData-methods
 #' @param network a spatial network: an `igraph` or a data.frame with
 #' `from`, `to` (cell IDs) and, for `weighted = TRUE`, `weight`
 #' @export
@@ -93,7 +93,7 @@ setMethod("processData",
 
 # processData(giotto, spatialSmoothParam) ####
 
-#' @rdname processData
+#' @rdname processData-methods
 #' @param spat_unit,feat_type spatial unit and feature type
 #' @param key a [gkey()], or its string form, naming the expression to
 #'   smooth. `NULL` (default) is the `normalized` expression. `spat_unit`,

@@ -372,114 +372,8 @@ setMethod("$", signature("affine2d"), function(x, name) {
     c("affine", "order", "rotate", "shear", "scale", "translate")
 }
 
-#' @rdname subset_dollar
-#' @section \code{`$`} methods:
-#'   Select param from `processParam` inheriting objects
-#' @export
-setMethod("$", signature("processParam"), function(x, name) {
-    x@param[[name]]
-})
-#' @export
-.DollarNames.processParam <- function(x, pattern) {
-    names(x@param)
-}
-
-#' @rdname replace_dollar
-#' @section \code{`$<-`} methods:
-#'   Set values by param name into `processParam` inheriting objects
-#' @export
-setMethod(
-    "$<-", signature("processParam"),
-    function(x, name, value) {
-        x@param[[name]] <- value
-        return(initialize(x))
-    }
-)
-
-#' @rdname subset_dollar
-#' @section \code{`$`} methods:
-#'   Select param from `analyzeParam` inheriting objects
-#' @export
-setMethod("$", signature("analyzeParam"), function(x, name) {
-    x@param[[name]]
-})
-#' @export
-.DollarNames.analyzeParam <- function(x, pattern) {
-    names(x@param)
-}
-
-#' @rdname replace_dollar
-#' @section \code{`$<-`} methods:
-#'   Set values by param name into `analyzeParam` inheriting objects
-#' @export
-setMethod(
-    "$<-", signature("analyzeParam"),
-    function(x, name, value) {
-        x@param[[name]] <- value
-        return(initialize(x))
-    }
-)
-
-#' @rdname subset_dollar
-#' @section \code{`$`} methods:
-#'   Select param from `filterParam` inheriting objects
-#' @export
-setMethod("$", signature("filterParam"), function(x, name) {
-    x@param[[name]]
-})
-#' @export
-.DollarNames.filterParam <- function(x, pattern) {
-    names(x@param)
-}
-
-#' @rdname replace_dollar
-#' @section \code{`$<-`} methods:
-#'   Set values by param name into `filterParam` inheriting objects
-#' @export
-setMethod(
-    "$<-", signature("filterParam"),
-    function(x, name, value) {
-        x@param[[name]] <- value
-        return(initialize(x))
-    }
-)
-
-#' @rdname subset_dollar
-#' @section \code{`$`} methods:
-#'   Select param from `reduceParam` inheriting objects
-#' @export
-setMethod("$", signature("reduceParam"), function(x, name) {
-    x@param[[name]]
-})
-#' @export
-.DollarNames.reduceParam <- function(x, pattern) {
-    names(x@param)
-}
-
-#' @rdname replace_dollar
-#' @section \code{`$<-`} methods:
-#'   Set values by param name into `reduceParam` inheriting objects
-#' @export
-setMethod(
-    "$<-", signature("reduceParam"),
-    function(x, name, value) {
-        x@param[[name]] <- value
-        return(initialize(x))
-    }
-)
-
-#' @rdname subset_dollar
-#' @section \code{`$`} methods:
-#'   Select param from `networkParam` inheriting objects
-#' @export
-setMethod("$", signature("networkParam"), function(x, name) {
-    x@param[[name]]
-})
-#' @export
-.DollarNames.networkParam <- function(x, pattern) {
-    names(x@param)
-}
-
+# The param families' `$` accessors are GiottoGenerics'; the engines here
+# add their fields to tab completion
 #' @export
 .DollarNames.kNNNetworkParam <- function(x, pattern) {
     unique(c(
@@ -517,42 +411,6 @@ setMethod("$", signature("networkParam"), function(x, name) {
         names(x@param)
     ))
 }
-
-#' @rdname replace_dollar
-#' @section \code{`$<-`} methods:
-#'   Set values by param name into `networkParam` inheriting objects
-#' @export
-setMethod(
-    "$<-", signature("networkParam"),
-    function(x, name, value) {
-        x@param[[name]] <- value
-        return(initialize(x))
-    }
-)
-
-#' @rdname subset_dollar
-#' @section \code{`$`} methods:
-#'   Select param from `spatialDomainParam` inheriting objects
-#' @export
-setMethod("$", signature("spatialDomainParam"), function(x, name) {
-    x@param[[name]]
-})
-#' @export
-.DollarNames.spatialDomainParam <- function(x, pattern) {
-    names(x@param)
-}
-
-#' @rdname replace_dollar
-#' @section \code{`$<-`} methods:
-#'   Set values by param name into `spatialDomainParam` inheriting objects
-#' @export
-setMethod(
-    "$<-", signature("spatialDomainParam"),
-    function(x, name, value) {
-        x@param[[name]] <- value
-        return(initialize(x))
-    }
-)
 
 # [ S4 access generic ####
 
@@ -1747,26 +1605,6 @@ setMethod(
         return(initialize(x))
     }
 )
-
-# * processParam ####
-#' @rdname subset_bracket
-#' @export
-setMethod("[",
-    signature(
-        x = "processParam", i = "missing", j = "missing", drop = "missing"),
-    function(x, i, j) x@param
-)
-
-#' @rdname replace_bracket
-#' @export
-setMethod("[<-",
-    signature(x = "processParam", i = "missing", j = "missing", value = "list"),
-    function(x, i, j, value) {
-        x@param <- value
-        return(initialize(x))
-    }
-)
-
 
 # giotto subsets ####
 

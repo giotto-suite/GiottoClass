@@ -226,13 +226,19 @@ GiottoDisk** — not a new generic here. Route to the generic whose return
 contract matches, or fall through to the `ANY,ANY` catch-all. A method attached
 to the wrong generic silently never dispatches.
 
-GiottoClass defines these generics and the virtual `Param` classes. The only
-methods it exports are arithmetic summaries other packages build on
+The generics and the virtual `Param` family classes live in **GiottoGenerics**
+(ADR 0020), which depends on nothing outside base R, so an engine package can
+extend a family without importing GiottoClass. GiottoClass re-exports them
+(`R/reexports-GiottoGenerics.R`) and documents its own methods on
+`?processData-methods`, `?analyzeData-methods` and `?createNetwork-methods`.
+Moving a generic between packages changes the table its methods register in:
+every package with methods on it must be rebuilt. The only
+methods GiottoClass exports are arithmetic summaries other packages build on
 (`featStatsParam` / `cellStatsParam`, `labelProportionsParam`); analysis
 methods belong in Giotto or GiottoDisk.
 
-If a generic genuinely is new, it goes in `R/generics.R` with an `@rdname` tag
-and no implementation.
+If a verb generic or a family genuinely is new, it goes in GiottoGenerics, with
+no implementation. Other generics go in `R/generics.R` with an `@rdname` tag.
 
 ### A new class
 

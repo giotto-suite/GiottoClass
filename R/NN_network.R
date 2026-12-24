@@ -316,7 +316,7 @@ radiusNetworkParam <- function(eps,
 #' [delaunayNetworkParam()] directly.
 #' @param type one of `"kNN"`, `"sNN"`, `"delaunay"`, `"radius"`
 #' @param ... arguments forwarded to the type-specific constructor
-#' @returns a [networkParam-class]-inheriting object
+#' @returns a [GiottoGenerics::networkParam-class]-inheriting object
 #' @examples
 #' p <- networkParam("kNN", k = 30)
 #' @export
@@ -416,7 +416,7 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
     stop(sprintf("[createNetwork] unknown output: %s", output))
 }
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 #' @section Edge weights:
 #' A nearest-neighbour network can carry more than one weight, each in its own
 #' column, and clustering is told which column to weight by:
@@ -476,7 +476,7 @@ setMethod("createNetwork", signature("matrix", "kNNNetworkParam"),
 )
 
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 setMethod("createNetwork", signature("matrix", "radiusNetworkParam"),
     function(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...) {
         if (length(x) == 0L) {
@@ -499,7 +499,7 @@ setMethod("createNetwork", signature("matrix", "radiusNetworkParam"),
     }
 )
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 setMethod("createNetwork", signature("matrix", "sNNNetworkParam"),
     function(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...) {
         if (length(x) == 0L) {
@@ -532,7 +532,7 @@ setMethod("createNetwork", signature("matrix", "sNNNetworkParam"),
     }
 )
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 setMethod("createNetwork", signature("matrix", "delaunayNetworkParam"),
     function(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...) {
         if (length(x) == 0L) {
@@ -597,7 +597,7 @@ setMethod("createNetwork", signature("matrix", "delaunayNetworkParam"),
 # Legacy string-arg shim — translates the pre-Param signature
 # `createNetwork(x, type = ..., method = ..., as.igraph = ..., ...)`
 # into the appropriate Param and dispatches.
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 setMethod("createNetwork", signature("matrix", "missing"),
     function(x, param,
             type = c("sNN", "kNN", "delaunay"),
@@ -654,7 +654,7 @@ setMethod("createNetwork", signature("matrix", "missing"),
 
 # Higher-level dispatches ####
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 setMethod("createNetwork", signature("spatLocsObj", "networkParam"),
     function(x, param, node_ids = NULL, ...) {
         sl_dt <- x[]
@@ -667,7 +667,7 @@ setMethod("createNetwork", signature("spatLocsObj", "networkParam"),
     }
 )
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 #' @param dimensions_to_use integer vector; columns of the `dimObj` matrix
 #'   to keep when building the network. `NULL` (default) keeps all.
 setMethod("createNetwork", signature("dimObj", "networkParam"),
@@ -683,7 +683,7 @@ setMethod("createNetwork", signature("dimObj", "networkParam"),
     }
 )
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 #' @param feats_to_use features to build from when the input is an
 #'   expression matrix. `NULL` (default) uses all
 setMethod("createNetwork", signature("exprObj", "networkParam"),
@@ -701,7 +701,7 @@ setMethod("createNetwork", signature("exprObj", "networkParam"),
 
 # createNetwork(gAny, networkParam) ####
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 #' @param spat_unit spatial unit (object methods)
 #' @param feat_type feature type (object methods)
 #' @param key a [gkey()], or its string form, naming the input to build the

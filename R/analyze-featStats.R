@@ -49,7 +49,7 @@ setClass("cellStatsParam", contains = "analyzeParam")
 # methods ####
 
 # exprObj base dispatch
-#' @rdname analyzeData
+#' @rdname analyzeData-methods
 setMethod("analyzeData",
     signature(x = "exprObj", param = "analyzeParam"),
     function(x, param, ...) {
@@ -58,7 +58,7 @@ setMethod("analyzeData",
 )
 
 # * featStatsParam ####
-#' @rdname analyzeData
+#' @rdname analyzeData-methods
 #' @param groups optional vector of group assignments, one per column of `x`,
 #' `NA` to exclude. When supplied, the statistics are taken per
 #' (feature, group) instead of over every cell, and the result gains `group`
@@ -103,7 +103,7 @@ setMethod("analyzeData",
 )
 
 # * cellStatsParam ####
-#' @rdname analyzeData
+#' @rdname analyzeData-methods
 setMethod("analyzeData",
     signature(x = "allMatrix", param = "cellStatsParam"),
     function(x, param, ...) {

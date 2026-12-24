@@ -1,3 +1,8 @@
+# GiottoClass 0.8.24
+
+## changes
+- The verb generics (`processData()`, `filterData()`, `reduceData()`, `clusterData()`, `analyzeData()`, `createNetwork()`) and the param family classes come from the new GiottoGenerics package, and GiottoClass re-exports them. Reinstall Giotto, GiottoDisk and GiottoConnect after upgrading: their installed methods are not found until they are rebuilt.
+
 # GiottoClass 0.8.23
 
 ## changes
