@@ -1,3 +1,12 @@
+# GiottoClass 0.8.27
+
+## new
+- `as.list()` on a `giottoMulti` lists its samples, each as a `gmultiSample` that records its position, then its joint subobjects; `setGiotto()` puts such a list back, samples first and in place. `setGiotto(mg, g, sample = "a")` adds or replaces a sample under the same guards as `mg[["a"]] <- g`.
+
+## changes
+- Replacing a multi's samples keeps its frozen subset when every sample's IDs stay as they were; any other change is still refused while the multi holds a subset or joint results.
+- `[[` and `as.list()` are documented as returning what an object stores; data is read through the getters (adr/0022).
+
 # GiottoClass 0.8.23
 
 ## changes

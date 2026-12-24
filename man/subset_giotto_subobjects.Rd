@@ -37,7 +37,8 @@ giotto subobject
 }
 \description{
 Subset a \code{giotto} object with \code{[[} to disassemble it into a list of Giotto
-S4 subobjects. If \code{drop} is \code{FALSE}, the selected subobjects
+S4 subobjects, as the object stores them (see \code{\link[=as.list]{as.list()}}); read data
+through the getters. If \code{drop} is \code{FALSE}, the selected subobjects
 will be reassembled into a new \code{giotto} object. Note that indexing within
 the \code{[[} filters for only those subobjects that have those attributes.
 This may remove some unexpected information. For specifically splitting the
