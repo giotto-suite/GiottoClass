@@ -82,6 +82,27 @@ describe("setGiotto(<giottoMulti>, <giotto>)", {
             "already a registered group")
     })
 
+    it("places samples by their recorded position", {
+        mg <- .mk_multi()
+        l <- as.list(mg)
+        expect_identical(vapply(l[1:2], methods::slot, 1L, "position"), 1:2)
+        sh <- .multi_shell(mg)
+        expect_identical(names(setGiotto(sh, rev(l), verbose = FALSE)),
+            c("a", "b"))
+        # without a position: after the others, or in place when it replaces
+        mg2 <- setGiotto(mg, .gm_sample("c", .mk_minimal(2, 4)),
+            verbose = FALSE)
+        expect_identical(names(mg2), c("a", "b", "c"))
+        mg3 <- setGiotto(mg2, .gm_sample("c", .mk_minimal(2, 4), position = 1),
+            verbose = FALSE)
+        expect_identical(names(mg3), c("c", "a", "b"))
+        mg4 <- setGiotto(mg3, .gm_sample("a", .mk_minimal(4, 4)),
+            verbose = FALSE)
+        expect_identical(names(mg4), c("c", "a", "b"))
+        expect_error(setGiotto(mg, .gm_sample("c", .mk_minimal(2, 4),
+            position = 9)), "between 1 and 3")
+    })
+
     it("puts samples into a shell holding a frozen subset only as they were", {
         mg <- .mk_built()
         l <- as.list(mg)

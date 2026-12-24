@@ -209,15 +209,21 @@ giottoMulti <- setClass(
 #' @aliases gmultiSample
 #' @description
 #' What [as.list()] returns for each sample of a `giottoMulti`: the sample's
-#' `giotto` object with its name, so [setGiotto()] can put it back as that
-#' sample. `setGiotto(mg, x)` is `setGiotto(mg, x@object, sample = x@name)`.
+#' `giotto` object with its name and position, so [setGiotto()] can put it
+#' back as that sample, in that place. A multi's joint results line up with
+#' its samples in order.
 #' @slot name `character` the sample's name
 #' @slot object `giotto` the sample
+#' @slot position `integer` the sample's place among the multi's samples;
+#'   `NA` adds it after them, or keeps its place when it replaces one
 #' @exportClass gmultiSample
-setClass("gmultiSample", slots = c(name = "character", object = "giotto"))
+setClass("gmultiSample",
+    slots = c(name = "character", object = "giotto", position = "integer"),
+    prototype = list(position = NA_integer_))
 
-.gm_sample <- function(name, object) {
-    methods::new("gmultiSample", name = name, object = object)
+.gm_sample <- function(name, object, position = NA_integer_) {
+    methods::new("gmultiSample", name = name, object = object,
+        position = as.integer(position))
 }
 
 #' @noRd
@@ -446,12 +452,15 @@ setReplaceMethod("[[",
 
 # Add or replace samples: what `[[<-` and setGiotto(<giottoMulti>, <giotto>,
 # sample =) do, one sample or a batch (a list put back by setGiotto()).
+# `positions` (named by sample, NA for none) places samples; the others keep
+# their relative order in the places left.
 # Samples are edited only while nothing at the multi level was built over
 # them: joint results are refused outright. The frozen subset is IDs only, so
 # it stays valid when the edit leaves every sample's IDs as they were (a
 # multi rebuilt from its own as.list()); any other edit would clear it.
 # Views and spaces are re-resolved on every read, so they stay valid.
-.gm_put_samples <- function(x, samples, initialize = TRUE) {
+.gm_put_samples <- function(x, samples, initialize = TRUE,
+    positions = NULL) {
     nms <- names(samples)
     if (is.null(nms) || anyNA(nms) || !all(nzchar(nms)) || anyDuplicated(nms)) {
         stop("[giottoMulti] each sample needs its own name", call. = FALSE)
@@ -470,10 +479,7 @@ setReplaceMethod("[[",
     built <- .gm_populated_joint_slots(x)
     subset <- length(x@cell_ID) > 0L || length(x@feat_ID) > 0L
     x@objects[nms] <- samples
-    # in the order the ID caches record (a multi put back from its own
-    # list), new samples after
-    known <- intersect(names(x@id_sig), names(x@objects))
-    x@objects <- x@objects[c(known, setdiff(names(x@objects), known))]
+    x@objects <- x@objects[.gm_sample_order(names(x@objects), positions)]
     if (subset && .gm_population_changed(x)) built <- c(built, "subset")
     if (length(built) > 0L) {
         stop(sprintf(paste0(
@@ -486,6 +492,22 @@ setReplaceMethod("[[",
     }
     if (isTRUE(initialize)) x <- initialize(x)
     x
+}
+
+# The sample order once `positions` (named, NA for none) are taken: those
+# with a position go there, the rest keep their order in the places left
+.gm_sample_order <- function(current, positions) {
+    positions <- positions[!is.na(positions)]
+    if (!length(positions)) return(current)
+    n <- length(current)
+    if (anyDuplicated(positions) || any(positions < 1L | positions > n)) {
+        stop(sprintf(paste0("[giottoMulti] sample positions must be ",
+            "distinct and between 1 and %d"), n), call. = FALSE)
+    }
+    out <- rep(NA_character_, n)
+    out[positions] <- names(positions)
+    out[is.na(out)] <- setdiff(current, names(positions))
+    out
 }
 
 # Whether the children's IDs differ from those the cached ID maps and

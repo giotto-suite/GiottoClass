@@ -39,11 +39,12 @@ GiottoLens read samples from `@objects`.
   and no results built over the samples. Joint subobjects refuse any edit. The
   frozen subset is IDs only, so it refuses an edit only when the samples' IDs
   change, which the multi's ID caches already measure.
-- **`as.list(mg)` lists the multi's samples, each as a `gmultiSample` (name and
-  `giotto`), then its joint subobjects.** `samples =` selects samples; `slots`,
-  `spat_unit`, `feat_type` and `name` select joint subobjects. A list goes back in
-  with `setGiotto()`, which sets the samples first, as one edit, then the joint
-  subobjects, and initializes once.
+- **`as.list(mg)` lists the multi's samples, each as a `gmultiSample` (name,
+  `giotto` and position), then its joint subobjects.** `samples =` selects
+  samples; `slots`, `spat_unit`, `feat_type` and `name` select joint
+  subobjects, as the same arguments do on a `giotto`. A list goes back in with
+  `setGiotto()`, which sets the samples first, as one edit and in place, then
+  the joint subobjects, and initializes once.
 - **`.multi_shell(mg)` carries what is not in the list**: mapping, groups, the
   frozen subset with the ID caches it is keyed by, instructions, history,
   versions (and so the uid), source, views and spaces.
@@ -56,8 +57,11 @@ GiottoLens read samples from `@objects`.
 - A round trip keeps assembled content assembled. `as.list()` never returns what
   the getters would build, so putting it back does not freeze, say, a feature
   metadata column assembled from the samples into a stored joint column.
-- Samples are restored in the order the ID caches record, whatever the list's
-  order, so the frozen subset survives a reordered list.
+- Sample order is part of the multi: the cell map lays out each sample's
+  `sample::id` globals in sample order, joint results line up with them, and the
+  ID signature is compared in order. A `gmultiSample` records its position, so
+  samples go back in place whatever the list's order; one without a position is
+  added after the others, or keeps its place when it replaces one.
 - `[[` still means a sample on a multi and a slot on a `giotto`. Making it mean a
   slot on both needs a named verb for taking a sample out, and a lifecycle
   deprecation of `mg[["a"]]` / `mg[["a"]] <-`. That is the next step, not this

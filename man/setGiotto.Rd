@@ -57,7 +57,7 @@
 
 \S4method{setGiotto}{giottoMulti,giotto}(gobject, x, sample = NULL, verbose = TRUE, initialize = TRUE, ...)
 
-\S4method{setGiotto}{giottoMulti,gmultiSample}(gobject, x, verbose = TRUE, ...)
+\S4method{setGiotto}{giottoMulti,gmultiSample}(gobject, x, verbose = TRUE, initialize = TRUE, ...)
 
 \S4method{setGiotto}{giotto,gmultiSample}(gobject, x, verbose = TRUE, ...)
 }

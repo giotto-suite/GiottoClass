@@ -2270,8 +2270,8 @@ sliceGiotto <- function(gobject, spat_unit = ":all:", feat_type = ":all:", negat
 #'
 #' On a `giottoMulti`, the list holds the multi's own (joint) subobjects and,
 #' with `samples`, one [gmultiSample][gmultiSample-class] per sample, the
-#' sample's `giotto` as it is stored. `setGiotto()` sets the samples before the
-#' subobjects. What is not a subobject (instructions, history, mapping,
+#' sample's `giotto` as it is stored, with its position. `setGiotto()` sets
+#' the samples, in their positions, before the subobjects. What is not a subobject (instructions, history, mapping,
 #' groups, views, spaces, the frozen subset) is not in the list.
 #' @param x the object to coerce
 #' @param slots character vector. Which data slots to include in list. See
@@ -2346,7 +2346,8 @@ setMethod("as.list", signature("giottoMulti"), function(x, slots,
         checkmate::assert_subset(samples, names(x@objects), empty.ok = FALSE)
         samples
     }
-    c(lapply(smp, function(nm) .gm_sample(nm, x@objects[[nm]])), res)
+    c(lapply(smp, function(nm) .gm_sample(nm, x@objects[[nm]],
+        position = match(nm, names(x@objects)))), res)
 })
 
 # internals ####

@@ -7,8 +7,9 @@
 \title{A sample of a giottoMulti}
 \description{
 What \code{\link[=as.list]{as.list()}} returns for each sample of a \code{giottoMulti}: the sample's
-\code{giotto} object with its name, so \code{\link[=setGiotto]{setGiotto()}} can put it back as that
-sample. \code{setGiotto(mg, x)} is \code{setGiotto(mg, x@object, sample = x@name)}.
+\code{giotto} object with its name and position, so \code{\link[=setGiotto]{setGiotto()}} can put it
+back as that sample, in that place. A multi's joint results line up with
+its samples in order.
 }
 \section{Slots}{
 
@@ -16,5 +17,8 @@ sample. \code{setGiotto(mg, x)} is \code{setGiotto(mg, x@object, sample = x@name
 \item{\code{name}}{\code{character} the sample's name}
 
 \item{\code{object}}{\code{giotto} the sample}
+
+\item{\code{position}}{\code{integer} the sample's place among the multi's samples;
+\code{NA} adds it after them, or keeps its place when it replaces one}
 }}
 

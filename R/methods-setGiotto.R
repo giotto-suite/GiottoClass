@@ -54,10 +54,12 @@ setMethod(
             is_smp <- vapply(x, methods::is, logical(1L), "gmultiSample")
             if (any(is_smp)) {
                 smp <- x[is_smp]
+                nms <- vapply(smp, methods::slot, "", "name")
                 gobject <- .gm_put_samples(gobject,
-                    stats::setNames(lapply(smp, methods::slot, "object"),
-                        vapply(smp, methods::slot, "", "name")),
-                    initialize = FALSE)
+                    stats::setNames(lapply(smp, methods::slot, "object"), nms),
+                    initialize = FALSE,
+                    positions = stats::setNames(
+                        vapply(smp, methods::slot, 1L, "position"), nms))
                 x <- x[!is_smp]
             }
         }
@@ -263,8 +265,11 @@ setMethod(
 #' @export
 setMethod(
     "setGiotto", signature("giottoMulti", "gmultiSample"),
-    function(gobject, x, verbose = TRUE, ...) {
-        setGiotto(gobject, x@object, sample = x@name, verbose = verbose, ...)
+    function(gobject, x, verbose = TRUE, initialize = TRUE, ...) {
+        init <- isTRUE(initialize) && !isFALSE(getOption("giotto.init", TRUE))
+        .gm_put_samples(gobject, stats::setNames(list(x@object), x@name),
+            initialize = init,
+            positions = stats::setNames(x@position, x@name))
     }
 )
 

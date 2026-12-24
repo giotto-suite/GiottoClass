@@ -49,8 +49,8 @@ which also apply the object's active view and space and, on a
 
 On a \code{giottoMulti}, the list holds the multi's own (joint) subobjects and,
 with \code{samples}, one \link[=gmultiSample-class]{gmultiSample} per sample, the
-sample's \code{giotto} as it is stored. \code{setGiotto()} sets the samples before the
-subobjects. What is not a subobject (instructions, history, mapping,
+sample's \code{giotto} as it is stored, with its position. \code{setGiotto()} sets
+the samples, in their positions, before the subobjects. What is not a subobject (instructions, history, mapping,
 groups, views, spaces, the frozen subset) is not in the list.
 }
 \details{
