@@ -126,7 +126,8 @@ NULL
 #' @aliases `[[.giotto`
 #' @description
 #' Subset a `giotto` object with `[[` to disassemble it into a list of Giotto
-#' S4 subobjects. If `drop` is `FALSE`, the selected subobjects
+#' S4 subobjects, as the object stores them (see [as.list()]); read data
+#' through the getters. If `drop` is `FALSE`, the selected subobjects
 #' will be reassembled into a new `giotto` object. Note that indexing within
 #' the `[[` filters for only those subobjects that have those attributes.
 #' This may remove some unexpected information. For specifically splitting the
@@ -2261,6 +2262,17 @@ sliceGiotto <- function(gobject, spat_unit = ":all:", feat_type = ":all:", negat
 #' @method as.list giotto
 #' @description Generic to coerce to a list if possible. Used with the `giotto`
 #' object, it disassembles it into a list of subobjects.
+#'
+#' The list holds what the object stores, as stored: put it back with
+#' [setGiotto()]. To read data, use the getters, such as [getExpression()],
+#' which also apply the object's active view and space and, on a
+#' `giottoMulti`, return the multi's assembled, sample-namespaced content.
+#'
+#' On a `giottoMulti`, the list holds the multi's own (joint) subobjects and,
+#' with `samples`, one [gmultiSample][gmultiSample-class] per sample, the
+#' sample's `giotto` as it is stored. `setGiotto()` sets the samples before the
+#' subobjects. What is not a subobject (instructions, history, mapping,
+#' groups, views, spaces, the frozen subset) is not in the list.
 #' @param x the object to coerce
 #' @param slots character vector. Which data slots to include in list. See
 #'   details
@@ -2268,11 +2280,17 @@ sliceGiotto <- function(gobject, spat_unit = ":all:", feat_type = ":all:", negat
 #' @param feat_type feature type to use (e.g. "rna", "protein")
 #' @param name name of the elements to select from the slot
 #' @param \dots additional arguments
+#' @param samples (`giottoMulti`) `TRUE` (default) for every sample, `FALSE`
+#'   for none, or the names of the samples to include
 #' @details
 #' * Giotto method - the slots argument currently accepts any or multiple of:
 #' `"spatial_info", "spatial_locs", "spatial_network", "feat_info",
 #' "expression", "cell_metadata", "feat_metadata", "spatial_enrichment",
 #' "nn_network", "dimension_reduction", "multiomics"`
+#' * giottoMulti method - the joint slots: `"expression", "cell_metadata",
+#' "feat_metadata", "dimension_reduction", "nn_network", "spatial_enrichment",
+#' "spatial_network", "multiomics"`. `slots`, `spat_unit`, `feat_type` and
+#' `name` select among them; `samples` selects the samples.
 #' @returns list
 #' @exportMethod as.list
 setMethod("as.list", signature("giotto"), function(x, slots, spat_unit = NULL, feat_type = NULL, name = NULL, ...) {
@@ -2304,6 +2322,32 @@ setMethod("as.list", signature("giotto"), function(x, slots, spat_unit = NULL, f
     return(res)
 })
 
+
+#' @rdname as.list
+#' @method as.list giottoMulti
+#' @exportMethod as.list
+setMethod("as.list", signature("giottoMulti"), function(x, slots,
+    spat_unit = NULL, feat_type = NULL, name = NULL, samples = TRUE, ...) {
+    dataslots <- c(.gm_joint_slots, "multiomics")
+    if (missing(slots)) slots <- dataslots
+    slots <- match.arg(slots, choices = dataslots, several.ok = TRUE)
+    res <- unlist(lapply(slots, function(s) methods::slot(x, s)),
+        recursive = TRUE, use.names = FALSE)
+    if (is.null(res)) res <- list()
+    if (!is.null(name)) res <- .dbrkt_on_filter(res, name)
+    if (!is.null(spat_unit)) res <- .dbrkt_su_filter(res, spat_unit)
+    if (!is.null(feat_type)) res <- .dbrkt_ft_filter(res, feat_type)
+
+    smp <- if (isTRUE(samples)) {
+        names(x@objects)
+    } else if (isFALSE(samples)) {
+        character()
+    } else {
+        checkmate::assert_subset(samples, names(x@objects), empty.ok = FALSE)
+        samples
+    }
+    c(lapply(smp, function(nm) .gm_sample(nm, x@objects[[nm]])), res)
+})
 
 # internals ####
 # suspend slot checking until all items in list are supplied

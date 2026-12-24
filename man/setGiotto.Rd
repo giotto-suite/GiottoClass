@@ -18,6 +18,9 @@
 \alias{setGiotto,gAny,giottoImage-method}
 \alias{setGiotto,gAny,giottoView-method}
 \alias{setGiotto,gAny,giottoSpace-method}
+\alias{setGiotto,giottoMulti,giotto-method}
+\alias{setGiotto,giottoMulti,gmultiSample-method}
+\alias{setGiotto,giotto,gmultiSample-method}
 \title{Set giotto subobjects into giotto object}
 \usage{
 \S4method{setGiotto}{gAny,giottoBinPoints}(gobject, x, ...)
@@ -51,23 +54,42 @@
 \S4method{setGiotto}{gAny,giottoView}(gobject, x, ...)
 
 \S4method{setGiotto}{gAny,giottoSpace}(gobject, x, ...)
+
+\S4method{setGiotto}{giottoMulti,giotto}(gobject, x, sample = NULL, verbose = TRUE, initialize = TRUE, ...)
+
+\S4method{setGiotto}{giottoMulti,gmultiSample}(gobject, x, verbose = TRUE, ...)
+
+\S4method{setGiotto}{giotto,gmultiSample}(gobject, x, verbose = TRUE, ...)
 }
 \arguments{
 \item{gobject}{\code{giotto} or \code{giottoMulti} object. On a \code{giottoMulti},
 locations, polygons, points and images belong to one sample each; pass
 \verb{sample =} naming it}
 
-\item{x}{giottoSubobject to set}
+\item{x}{giottoSubobject to set. On a \code{giottoMulti}, also a \code{giotto} (with
+\verb{sample =} naming it) or a \link[=gmultiSample-class]{gmultiSample}, which adds
+or replaces that sample, or a list of these and subobjects, such as
+\code{\link[=as.list]{as.list()}} of a multi returns.}
 
 \item{\dots}{additional params to pass to specific Giotto setter functions}
 
 \item{verbose}{be verbose}
+
+\item{sample}{\code{character} name of the sample a \code{giotto} is set as}
+
+\item{initialize}{\code{logical} whether to initialize the object afterwards}
 }
 \value{
 giottoSubobject
 }
 \description{
 Set giotto subobjects into giotto object
+}
+\details{
+A sample is added or replaced only while the multi holds no results built
+over its samples: no joint subobjects, and no frozen subset unless every
+sample's IDs stay as they were. In a list, samples are set before the
+subobjects, which may be built over them.
 }
 \examples{
 g <- createGiottoObject()

@@ -3,9 +3,20 @@
 \docType{methods}
 \name{as.list,giotto-method}
 \alias{as.list,giotto-method}
+\alias{as.list,giottoMulti-method}
 \title{Coerce to a list}
 \usage{
 \S4method{as.list}{giotto}(x, slots, spat_unit = NULL, feat_type = NULL, name = NULL, ...)
+
+\S4method{as.list}{giottoMulti}(
+  x,
+  slots,
+  spat_unit = NULL,
+  feat_type = NULL,
+  name = NULL,
+  samples = TRUE,
+  ...
+)
 }
 \arguments{
 \item{x}{the object to coerce}
@@ -20,6 +31,9 @@ details}
 \item{name}{name of the elements to select from the slot}
 
 \item{\dots}{additional arguments}
+
+\item{samples}{(\code{giottoMulti}) \code{TRUE} (default) for every sample, \code{FALSE}
+for none, or the names of the samples to include}
 }
 \value{
 list
@@ -27,10 +41,23 @@ list
 \description{
 Generic to coerce to a list if possible. Used with the \code{giotto}
 object, it disassembles it into a list of subobjects.
+
+The list holds what the object stores, as stored: put it back with
+\code{\link[=setGiotto]{setGiotto()}}. To read data, use the getters, such as \code{\link[=getExpression]{getExpression()}},
+which also apply the object's active view and space and, on a
+\code{giottoMulti}, return the multi's assembled, sample-namespaced content.
+
+On a \code{giottoMulti}, the list holds the multi's own (joint) subobjects and,
+with \code{samples}, one \link[=gmultiSample-class]{gmultiSample} per sample, the
+sample's \code{giotto} as it is stored. \code{setGiotto()} sets the samples before the
+subobjects. What is not a subobject (instructions, history, mapping,
+groups, views, spaces, the frozen subset) is not in the list.
 }
 \details{
 \itemize{
 \item Giotto method - the slots argument currently accepts any or multiple of:
 \verb{"spatial_info", "spatial_locs", "spatial_network", "feat_info", "expression", "cell_metadata", "feat_metadata", "spatial_enrichment", "nn_network", "dimension_reduction", "multiomics"}
+\item giottoMulti method - the joint slots: \verb{"expression", "cell_metadata", "feat_metadata", "dimension_reduction", "nn_network", "spatial_enrichment", "spatial_network", "multiomics"}. \code{slots}, \code{spat_unit}, \code{feat_type} and
+\code{name} select among them; \code{samples} selects the samples.
 }
 }
