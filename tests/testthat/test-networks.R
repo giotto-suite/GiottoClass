@@ -671,3 +671,48 @@ test_that("network stores record direction and kind", {
     expect_false(del@directed)
     expect_identical(del@type, "spatial")
 })
+
+test_that("a network kept on an object with a source is written there as built", {
+    skip_if_not_installed("GiottoData")
+    skip_if_not_installed("GiottoDisk")
+    build <- function(src = NULL) {
+        g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+        g@nn_network <- list()
+        g@spatial_network <- list()
+        if (!is.null(src)) g@source <- src
+        g <- createNearestNetwork(g, dimensions_to_use = 1:10, k = 10,
+            engine = "hnsw", name = "sNN.t", verbose = FALSE)
+        createSpatialNetwork(g, method = "Delaunay", name = "del",
+            verbose = FALSE)
+    }
+    td <- tempfile("netsrc_")
+    on.exit(unlink(td, recursive = TRUE), add = TRUE)
+    src <- GiottoDisk::gDirSource(td)
+    gm <- build()
+    gd <- build(src)
+
+    # each pair once, either way round: an undirected edge has no order
+    pairs <- function(dt) {
+        dt <- data.table::as.data.table(dt)
+        out <- data.table::data.table(a = pmin(dt$from, dt$to),
+            b = pmax(dt$from, dt$to), weight = dt$weight)
+        data.table::setorderv(out, c("a", "b"))
+        out
+    }
+    for (net in list(c("sNN", "sNN.t"), c("kNN", "kNN.t"))) {
+        obj <- getNearestNetwork(gd, nn_type = net[[1]], name = net[[2]],
+            output = "nnNetObj")
+        expect_true(GiottoDisk::sourceContains(src, obj@network))
+        expect_equal(
+            pairs(getNearestNetwork(gd, nn_type = net[[1]], name = net[[2]],
+                output = "data.table")),
+            pairs(getNearestNetwork(gm, nn_type = net[[1]], name = net[[2]],
+                output = "data.table")),
+            ignore_attr = TRUE)
+    }
+    del <- getSpatialNetwork(gd, name = "del", output = "spatialNetworkObj")
+    expect_true(GiottoDisk::sourceContains(src, del@network))
+    expect_equal(pairs(getSpatialNetwork(gd, name = "del", output = "networkDT")),
+        pairs(getSpatialNetwork(gm, name = "del", output = "networkDT")),
+        ignore_attr = TRUE)
+})

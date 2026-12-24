@@ -1,3 +1,8 @@
+# GiottoClass 0.8.26
+
+## changes
+- On an object with a disk source, `createNetwork()`, `createNearestNetwork()` and `createSpatialNetwork()` write a network into the source straight from its edge table, without first building it as an `igraph` and converting it back, which saves time and memory. A sample's spatial network on a `giottoMulti` goes to the sample's own source.
+
 # GiottoClass 0.8.25
 
 ## changes

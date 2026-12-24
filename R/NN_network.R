@@ -768,8 +768,9 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             dim_reduction_name = dim_reduction_name,
             spat_loc_name = spat_loc_name,
             expression_values = expression_values)
-        # the network is wrapped in a subobject, which holds a graph
-        if (!identical(param$output, "parquet")) param$output <- "igraph"
+        # the network is wrapped in a subobject, which holds a graph, or a
+        # store when it is written into a source as it is built
+        # (.net_param_for)
         given <- list(spat_unit = spat_unit, feat_type = feat_type,
             dim_reduction_to_use = dim_reduction_to_use,
             dim_reduction_name = dim_reduction_name,
@@ -866,12 +867,13 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
 
 # One spatialNetworkObj from spatial locations, in their frame.
 .net_spatial_obj <- function(sl, param, name, parameters, dimensions_to_use,
-    spat_unit, verbose, ...) {
+    spat_unit, verbose, backend = NULL, ...) {
     dt <- sl[]
     cols <- .net_dims(intersect(c("sdimx", "sdimy", "sdimz"), names(dt)),
         dimensions_to_use, default = "all")
-    g <- createNetwork(as.matrix(dt[, cols, with = FALSE]), param,
-        node_ids = dt$cell_ID, verbose = verbose, ...)
+    g <- createNetwork(as.matrix(dt[, cols, with = FALSE]),
+        .net_param_for(param, backend), node_ids = dt$cell_ID,
+        verbose = verbose, backend = backend, ...)
     create_spat_net_obj(name = name, method = .net_method_record(param),
         parameters = parameters, network = g, spat_unit = spat_unit,
         provenance = prov(sl))
@@ -907,10 +909,12 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
         } else {
             set_default_spat_unit(x)
         }
-    build <- function(sl, spat_unit) {
+    # written into the source of the object that keeps it, when it is kept
+    build <- function(sl, spat_unit, holder = x) {
         .net_spatial_obj(sl, param, name = name, parameters = parameters,
             dimensions_to_use = dimensions_to_use, spat_unit = spat_unit,
-            verbose = verbose, ...)
+            verbose = verbose,
+            backend = if (output == "gobject") .gsource(holder), ...)
     }
 
     if (!inherits(x, "giottoMulti")) {
@@ -955,7 +959,7 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
     names_of <- .gm_resolve_axis(x, "spat_unit", su)$map
     nets <- list()
     for (s in names(per)) {
-        sn <- build(per[[s]], names_of[[s]])
+        sn <- build(per[[s]], names_of[[s]], holder = x[[s]])
         if (output == "gobject") {
             x <- setSpatialNetwork(x, sn, spat_unit = names_of[[s]],
                 name = name, sample = s, verbose = verbose)
@@ -1011,10 +1015,12 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             "dimension reduction or an expression matrix, not ",
             class(input)[[1L]], call. = FALSE)
     }
+    backend <- if (output == "gobject") .gsource(x)
+    param <- .net_param_for(param, backend)
     mk <- function(p, nn = NULL) {
         do.call(createNetwork, c(list(coords, p, node_ids = rownames(coords),
-            verbose = verbose), if (!is.null(nn)) list(nn_network = nn),
-            dots))
+            verbose = verbose, backend = backend),
+            if (!is.null(nn)) list(nn_network = nn), dots))
     }
     wrap <- function(g, nm, type) {
         create_nn_net_obj(name = nm, nn_type = type, network = g,
@@ -1033,11 +1039,11 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             engine = param$engine, ef = param$ef), dots))
         # the kNN carries connectivity as the sNN does; jaccard only when it
         # was asked for, not when it is the jaccard sNN's own weight
-        knn_param <- kNNNetworkParam(k = param$k, output = "igraph",
-            engine = param$engine, ef = param$ef,
+        knn_param <- .net_param_for(kNNNetworkParam(k = param$k,
+            output = "igraph", engine = param$engine, ef = param$ef,
             include_connectivity = isTRUE(param$include_connectivity),
             include_jaccard = isTRUE(param$include_jaccard) &&
-                !identical(param$method, "jaccard"))
+                !identical(param$method, "jaccard")), backend)
         nn <- wrap(mk(param, knn), name, label)
     } else {
         nn <- wrap(mk(param), name, label)
@@ -1052,6 +1058,18 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             nn_type = "kNN", name = knn_name, verbose = verbose)
     }
     x
+}
+
+# A network kept on an object with a source is written there as it is built,
+# from its edge table, never held as an igraph; otherwise it is an igraph
+# unless `parquet` was asked for
+.net_param_for <- function(param, backend) {
+    if (!is.null(backend)) {
+        param$output <- "parquet"
+    } else if (!identical(param$output, "parquet")) {
+        param$output <- "igraph"
+    }
+    param
 }
 
 # The kNN kept beside an sNN follows the sNN's name, so two sNNs over one
