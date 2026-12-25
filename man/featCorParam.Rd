@@ -10,7 +10,7 @@ featCorParam(method = c("pearson", "spearman"), smooth = NULL, ...)
 \item{method}{character. \code{"pearson"} (default) or \code{"spearman"}.}
 
 \item{smooth}{optional \code{\link[=spatialSmoothParam]{spatialSmoothParam()}}: correlate the values after
-smoothing them over the spatial network passed to \code{\link[=analyzeData]{analyzeData()}} as
+smoothing them over the spatial network passed to \code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}} as
 \code{network}}
 
 \item{...}{additional named entries to attach to \verb{@param}.}
@@ -19,7 +19,7 @@ smoothing them over the spatial network passed to \code{\link[=analyzeData]{anal
 A \code{featCorParam} object.
 }
 \description{
-Parameters for \code{\link[=analyzeData]{analyzeData()}} to correlate every pair of features (rows)
+Parameters for \code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}} to correlate every pair of features (rows)
 across cells (columns).
 }
 \details{
@@ -29,5 +29,5 @@ correlation; its row and column are \code{NA}.
 \examples{
 m <- matrix(rpois(60, 3), nrow = 3,
     dimnames = list(c("a", "b", "c"), NULL))
-analyzeData(m, featCorParam())
+GiottoGenerics::analyzeData(m, featCorParam())
 }

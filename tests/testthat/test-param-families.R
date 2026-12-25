@@ -1,19 +1,21 @@
-test_that("the verb generics are GiottoGenerics', re-exported as the same objects", {
+test_that("the verb generics are GiottoGenerics', imported and not exported", {
+    exports <- getNamespaceExports("GiottoClass")
     for (g in c("processData", "filterData", "reduceData", "clusterData",
         "analyzeData", "createNetwork")) {
-        expect_identical(getExportedValue("GiottoClass", g),
+        expect_false(g %in% exports, label = g)
+        expect_identical(get(g, envir = asNamespace("GiottoClass")),
             getExportedValue("GiottoGenerics", g))
     }
 })
 
-test_that("the param families are GiottoGenerics' classes, exported here too", {
+test_that("the param families are GiottoGenerics' classes, not exported here", {
     fams <- c("processParam", "analyzeParam", "filterParam", "reduceParam",
         "networkParam", "spatAutoCorParam", "markersParam", "cccParam",
         "spatialDomainParam")
-    exported <- getNamespaceExports("GiottoClass")
+    exports <- getNamespaceExports("GiottoClass")
     for (cl in fams) {
         expect_identical(methods::getClass(cl)@package, "GiottoGenerics")
-        expect_true(paste0(".__C__", cl) %in% exported)
+        expect_false(paste0(".__C__", cl) %in% exports, label = cl)
     }
 })
 

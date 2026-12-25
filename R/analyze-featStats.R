@@ -26,7 +26,7 @@ NULL
 #' @title Feature and cell summary statistics parameters
 #' @aliases featStatsParam cellStatsParam cellStatsParam-class
 #' @description
-#' Parameter classes for [analyzeData()] that compute summary statistics over
+#' Parameter classes for [GiottoGenerics::analyzeData()] that compute summary statistics over
 #' matrix-type data.
 #'
 #' * `featStatsParam` — per feature: `nr_cells`, `perc_cells`, `total_expr`,
@@ -37,7 +37,7 @@ NULL
 #' Both read one setting from `@param`, `detection_threshold` (default `0`):
 #' values above it count as detected. Build them with `new()`, e.g.
 #' `new("featStatsParam", param = list(detection_threshold = 0))`.
-#' @seealso [analyzeData()]
+#' @seealso [GiottoGenerics::analyzeData()]
 #' @exportClass featStatsParam
 setClass("featStatsParam", contains = "analyzeParam")
 

@@ -8,7 +8,7 @@
 \alias{cellStatsParam-class}
 \title{Feature and cell summary statistics parameters}
 \description{
-Parameter classes for \code{\link[=analyzeData]{analyzeData()}} that compute summary statistics over
+Parameter classes for \code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}} that compute summary statistics over
 matrix-type data.
 \itemize{
 \item \code{featStatsParam} — per feature: \code{nr_cells}, \code{perc_cells}, \code{total_expr},
@@ -22,5 +22,5 @@ values above it count as detected. Build them with \code{new()}, e.g.
 \code{new("featStatsParam", param = list(detection_threshold = 0))}.
 }
 \seealso{
-\code{\link[=analyzeData]{analyzeData()}}
+\code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}}
 }

@@ -85,11 +85,11 @@ edges: \code{"giotto"} (default) or \code{"jaccard"}, pruned below
 
 \item{include_connectivity}{logical. Add a \code{connectivity} column (UMAP's
 fuzzy neighbour graph) to the network and to the kNN kept with an sNN.
-See \emph{Edge weights} in \code{\link[=createNetwork]{createNetwork()}}.}
+See \emph{Edge weights} in \code{\link[GiottoGenerics:createNetwork]{GiottoGenerics::createNetwork()}}.}
 
 \item{include_jaccard}{logical. Add a \code{jaccard} column (neighbour-set
 overlap). \code{NULL} (default): \code{TRUE} for \code{snn_method = "jaccard"},
-else \code{FALSE}. See \emph{Edge weights} in \code{\link[=createNetwork]{createNetwork()}}.}
+else \code{FALSE}. See \emph{Edge weights} in \code{\link[GiottoGenerics:createNetwork]{GiottoGenerics::createNetwork()}}.}
 
 \item{keep_knn}{logical. For \code{type = "sNN"}, also store the kNN the sNN
 was built from, under \verb{kNN.<dim_reduction_to_use>}. Default \code{TRUE}. An

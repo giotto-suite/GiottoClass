@@ -16,7 +16,7 @@ setClass("NNNetworkParam", contains = c("networkParam", "VIRTUAL"))
 #' @title kNNNetworkParam — k-Nearest-Neighbour Network Param
 #' @description
 #' Constructor and class for k-Nearest-Neighbour network parameters. Pass
-#' to [createNetwork()] to build a kNN graph. kNN edges are inherently
+#' to [GiottoGenerics::createNetwork()] to build a kNN graph. kNN edges are inherently
 #' asymmetric (`a`'s k-nearest neighbours are not necessarily those for
 #' which `a` is among the k-nearest), so the resulting graph is
 #' **directed** when promoted to igraph.
@@ -94,10 +94,10 @@ setClass("delaunayNetworkParam", contains = "networkParam")
 #' @param include_connectivity logical. Add a `connectivity` column: UMAP's
 #'   fuzzy neighbour graph, each cell's distances scaled to its own
 #'   neighbourhood. Name it as clustering's weight column to cluster on it.
-#'   See *Edge weights* in [createNetwork()].
+#'   See *Edge weights* in [GiottoGenerics::createNetwork()].
 #' @param include_jaccard logical. Add a `jaccard` column: the Jaccard
 #'   overlap of the two cells' neighbour sets. See *Edge weights* in
-#'   [createNetwork()].
+#'   [GiottoGenerics::createNetwork()].
 #' @param engine character. kNN search backend. `"dbscan"` (default) is exact
 #'   and single-threaded, and is the better choice on small data where it is
 #'   also faster. `"hnsw"` uses an approximate HNSW index via [hnswKNN()] --
@@ -164,10 +164,10 @@ kNNNetworkParam <- function(k = 30L, filter = FALSE,
 #' @param weight_fun function mapping distance to weight
 #' @param include_weight,include_distance include columns in output
 #' @param include_connectivity logical. Add a `connectivity` column (UMAP's
-#'   fuzzy neighbour graph). See *Edge weights* in [createNetwork()].
+#'   fuzzy neighbour graph). See *Edge weights* in [GiottoGenerics::createNetwork()].
 #' @param include_jaccard logical. Add a `jaccard` column (neighbour-set
 #'   overlap). `NULL` (default): `TRUE` for `method = "jaccard"`, else
-#'   `FALSE`. See *Edge weights* in [createNetwork()].
+#'   `FALSE`. See *Edge weights* in [GiottoGenerics::createNetwork()].
 #' @param engine character. kNN search backend. `"dbscan"` (default) is exact
 #'   and single-threaded, and is the better choice on small data where it is
 #'   also faster. `"hnsw"` uses an approximate HNSW index via [hnswKNN()] --
@@ -1784,10 +1784,10 @@ edge_distances <- function(x, y, x_node_ids = NULL) {
 #'   `snn_prune`. See `method` and `prune` in [sNNNetworkParam()].
 #' @param include_connectivity logical. Add a `connectivity` column (UMAP's
 #'   fuzzy neighbour graph) to the network and to the kNN kept with an sNN.
-#'   See *Edge weights* in [createNetwork()].
+#'   See *Edge weights* in [GiottoGenerics::createNetwork()].
 #' @param include_jaccard logical. Add a `jaccard` column (neighbour-set
 #'   overlap). `NULL` (default): `TRUE` for `snn_method = "jaccard"`,
-#'   else `FALSE`. See *Edge weights* in [createNetwork()].
+#'   else `FALSE`. See *Edge weights* in [GiottoGenerics::createNetwork()].
 #' @param keep_knn logical. For `type = "sNN"`, also store the kNN the sNN
 #'   was built from, under `kNN.<dim_reduction_to_use>`. Default `TRUE`. An
 #'   sNN is a transform of a kNN and the kNN is the expensive half; keeping it

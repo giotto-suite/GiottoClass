@@ -98,9 +98,9 @@ if (!isGeneric("colnames")) setOldClass("colnames")
 if (!isGeneric("rownames")) setOldClass("rownames")
 
 # The verb generics (processData, filterData, reduceData, clusterData,
-# analyzeData, createNetwork) are GiottoGenerics', re-exported in
-# reexports-GiottoGenerics.R (adr/0020). GiottoClass's methods of them are
-# documented on these pages.
+# analyzeData, createNetwork) are GiottoGenerics', imported in
+# imports-GiottoGenerics.R and not re-exported (adr/0020). GiottoClass's
+# methods of them are documented on these pages.
 
 #' @title Data Processing methods in GiottoClass
 #' @name processData-methods

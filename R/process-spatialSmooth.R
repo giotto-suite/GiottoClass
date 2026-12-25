@@ -26,7 +26,7 @@ NULL
 #' @name spatialSmoothParam-class
 #' @title Spatial smoothing parameter
 #' @description
-#' Parameter class for [processData()] that averages each cell's values with
+#' Parameter class for [GiottoGenerics::processData()] that averages each cell's values with
 #' those of its neighbours in a spatial network. See [spatialSmoothParam()].
 #' @seealso [spatialSmoothParam()]
 #' @exportClass spatialSmoothParam
@@ -38,7 +38,7 @@ setClass("spatialSmoothParam", contains = "processParam")
 #' @name spatialSmoothParam
 #' @title Smooth expression over a spatial network
 #' @description
-#' Parameters for [processData()] to replace each cell's values with a
+#' Parameters for [GiottoGenerics::processData()] to replace each cell's values with a
 #' weighted average of its own values and its neighbours' mean:
 #' \deqn{s_j = (1 - b) x_j + b \frac{1}{d_j} \sum_{i \sim j} w_{ij} x_i}
 #' where \eqn{d_j} is the summed weight of cell \eqn{j}'s edges. Edges count
@@ -79,7 +79,6 @@ spatialSmoothParam <- function(smoothing = NULL, weighted = FALSE, hops = 1L,
 #' @rdname processData-methods
 #' @param network a spatial network: an `igraph` or a data.frame with
 #' `from`, `to` (cell IDs) and, for `weighted = TRUE`, `weight`
-#' @export
 setMethod("processData",
     signature(x = "allMatrix", param = "spatialSmoothParam"),
     function(x, param, ..., network) {
@@ -108,7 +107,6 @@ setMethod("processData",
 #' `Delaunay_network`. On a `giottoMulti` it smooths the joint expression over
 #' the samples' networks read as one (see [getSpatialNetwork()]); no edge
 #' crosses samples, so each cell is smoothed within its own sample.
-#' @export
 setMethod("processData",
     signature(x = "gAny", param = "spatialSmoothParam"),
     function(x, param, ..., spat_unit = NULL, feat_type = NULL, key = NULL,

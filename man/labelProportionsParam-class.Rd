@@ -5,9 +5,9 @@
 \alias{labelProportionsParam-class}
 \title{Label proportions analysis parameter}
 \description{
-Parameter class for \code{\link[=analyzeData]{analyzeData()}} dispatching to neighborhood-level label
+Parameter class for \code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}} dispatching to neighborhood-level label
 compositions. The result is a \link[=spatEnrObj-class]{spatEnrObj} of proportions
-(groups x labels), suitable as input to \code{\link[=clusterData]{clusterData()}} for niche
+(groups x labels), suitable as input to \code{\link[GiottoGenerics:clusterData]{GiottoGenerics::clusterData()}} for niche
 clustering.
 
 Three grouping methods, mirroring \code{\link[=calculateLabelProportions]{calculateLabelProportions()}}:
@@ -19,11 +19,11 @@ network.
 \item \code{"polygon"} — cells grouped under tessellation / region polygons.
 }
 
-\code{group_method} is read only by the \code{\link[=analyzeData]{analyzeData()}} giotto-class router
+\code{group_method} is read only by the \code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}} giotto-class router
 to select the primary data class to dispatch on; the primary methods
 themselves dispatch on the data and never read it.
 }
 \seealso{
-\code{\link[=analyzeData]{analyzeData()}}, \code{\link[=labelProportionsParam]{labelProportionsParam()}},
+\code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}}, \code{\link[=labelProportionsParam]{labelProportionsParam()}},
 \code{\link[=calculateLabelProportions]{calculateLabelProportions()}}
 }

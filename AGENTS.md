@@ -228,8 +228,9 @@ to the wrong generic silently never dispatches.
 
 The generics and the virtual `Param` family classes live in **GiottoGenerics**
 (ADR 0020), which depends on nothing outside base R, so an engine package can
-extend a family without importing GiottoClass. GiottoClass re-exports them
-(`R/reexports-GiottoGenerics.R`) and documents its own methods on
+extend a family without importing GiottoClass. GiottoClass imports them
+(`R/imports-GiottoGenerics.R`) without re-exporting them, so code outside the
+package calls `GiottoGenerics::reduceData()`, and documents its own methods on
 `?processData-methods`, `?analyzeData-methods` and `?createNetwork-methods`.
 Moving a generic between packages changes the table its methods register in:
 every package with methods on it must be rebuilt. The only

@@ -60,7 +60,7 @@ setClass(
 )
 
 # The param families (processParam, ..., spatialDomainParam) are
-# GiottoGenerics', re-exported in reexports-GiottoGenerics.R (adr/0020)
+# GiottoGenerics', imported in imports-GiottoGenerics.R (adr/0020)
 
 # ** gkey ####
 #' @name gkey-class
