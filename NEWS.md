@@ -1,7 +1,7 @@
 # GiottoClass 0.8.25
 
 ## changes
-- `saveGiotto()` on an object with a disk source leaves the format to the source when `method` is not given, so GiottoDisk's default applies. An object without one is still saved as RDS.
+- `saveGiotto()` saves with `qs2` when the qs2 package is installed (`method = "auto"`, the default), several times faster to write and read than RDS, and as RDS otherwise, both to a folder and to a disk source. `qs2` saves and loads use `determine_cores()` threads (set with `options(giotto.cores =)`) unless `nthreads` is given.
 
 # GiottoClass 0.8.24
 
