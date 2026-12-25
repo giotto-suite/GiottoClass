@@ -8,7 +8,7 @@ saveGiotto(
   gobject,
   foldername = "saveGiottoDir",
   dir = getwd(),
-  method = c("RDS", "qs2"),
+  method = c("auto", "RDS", "qs2"),
   method_params = list(),
   overwrite = FALSE,
   export_image = TRUE,
@@ -27,7 +27,11 @@ parent folders go in \code{dir}. (ignored when \code{gsource} is managed)}
 \item{dir}{Directory where to create the folder
 (ignored when \code{gsource} is managed)}
 
-\item{method}{method to save main object: \code{"RDS"} or \code{"qs2"}}
+\item{method}{method to save main object: \code{"auto"} (default), \code{"RDS"} or
+\code{"qs2"}. \code{"auto"} saves with \code{qs2} when the qs2 package is installed,
+several times faster to write and read, and as RDS otherwise. \code{qs2} uses
+\code{GiottoUtils::determine_cores()} threads unless \code{method_params} sets
+\code{nthreads}.}
 
 \item{method_params}{additional method parameters for RDS or qs2}
 

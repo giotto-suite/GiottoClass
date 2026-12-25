@@ -13,7 +13,10 @@ describe("Giotto Object Save/Load", {
 
         it("it can be saved and loaded", {
             rlang::local_options(lifecycle_verbosity = "quiet")
-            saveGiotto(g, dir = test, overwrite = TRUE, verbose = FALSE)
+            saveGiotto(g, dir = test, method = "RDS", overwrite = TRUE,
+                verbose = FALSE)
+            expect_true(file.exists(file.path(test, "saveGiottoDir",
+                "gobject.RDS")))
             g2 <<- loadGiotto(file.path(test, "saveGiottoDir"))
 
             expect_true(methods::validObject(g2))
@@ -35,6 +38,21 @@ describe("Giotto Object Save/Load", {
             expect_identical(res$value, g2)
         })
 
+    })
+
+    describe("auto method", {
+        test <- tempdir()
+        on.exit(unlink(file.path(test, "autoDir"), recursive = TRUE),
+            add = TRUE)
+        it("saves with qs2 when it is installed, else RDS", {
+            saveGiotto(g, dir = test, foldername = "autoDir", overwrite = TRUE,
+                verbose = FALSE)
+            ext <- if (requireNamespace("qs2", quietly = TRUE)) "qs2" else "RDS"
+            expect_true(file.exists(file.path(test, "autoDir",
+                paste0("gobject.", ext))))
+            expect_identical(spatIDs(loadGiotto(file.path(test, "autoDir"),
+                verbose = FALSE)), spatIDs(g))
+        })
     })
 
     describe("qs2 method", {
