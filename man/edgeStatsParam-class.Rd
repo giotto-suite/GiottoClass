@@ -5,7 +5,7 @@
 \alias{edgeStatsParam-class}
 \title{Edge statistics parameters}
 \description{
-Parameter class for \code{\link[=analyzeData]{analyzeData()}} that computes, per feature, the sums
+Parameter class for \code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}} that computes, per feature, the sums
 over a spatial network from which edge statistics such as Moran's I,
 Geary's C and join counts are derived. Build it with \code{\link[=edgeStatsParam]{edgeStatsParam()}}.
 }

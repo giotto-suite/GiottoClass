@@ -99,7 +99,7 @@ the object, or \code{NULL} (default) for each sample's own native frame. On a
 \code{giottoMulti} the frame decides the job: a \code{combinedSpace} builds one
 network across its members, stored on the multi; otherwise each sample
 gets a network built in its own frame, written into that sample. See
-\emph{Spatial networks} in \code{\link[=createNetwork]{createNetwork()}}.
+\emph{Spatial networks} in \code{\link[GiottoGenerics:createNetwork]{GiottoGenerics::createNetwork()}}.
 
 This is \strong{not} a sample selector. An artifact generator takes none,
 because once the rows are in a slot nothing downstream can tell which

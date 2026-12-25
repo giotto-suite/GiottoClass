@@ -12,7 +12,7 @@ networkParam(type = c("kNN", "sNN", "delaunay", "radius"), ...)
 \item{...}{arguments forwarded to the type-specific constructor}
 }
 \value{
-a \link[=networkParam-class]{networkParam}-inheriting object
+a \link[GiottoGenerics:networkParam-class]{GiottoGenerics::networkParam}-inheriting object
 }
 \description{
 Returns the appropriate concrete \verb{*NetworkParam} based on \code{type}.

@@ -45,11 +45,11 @@ Default 1/15.}
 \item{include_weight, include_distance}{include columns in output}
 
 \item{include_connectivity}{logical. Add a \code{connectivity} column (UMAP's
-fuzzy neighbour graph). See \emph{Edge weights} in \code{\link[=createNetwork]{createNetwork()}}.}
+fuzzy neighbour graph). See \emph{Edge weights} in \code{\link[GiottoGenerics:createNetwork]{GiottoGenerics::createNetwork()}}.}
 
 \item{include_jaccard}{logical. Add a \code{jaccard} column (neighbour-set
 overlap). \code{NULL} (default): \code{TRUE} for \code{method = "jaccard"}, else
-\code{FALSE}. See \emph{Edge weights} in \code{\link[=createNetwork]{createNetwork()}}.}
+\code{FALSE}. See \emph{Edge weights} in \code{\link[GiottoGenerics:createNetwork]{GiottoGenerics::createNetwork()}}.}
 
 \item{output}{one of \code{"auto"}, \code{"data.table"}, \code{"igraph"}, \code{"parquet"}}
 

@@ -37,11 +37,11 @@ kNNNetworkParam(
 \item{include_connectivity}{logical. Add a \code{connectivity} column: UMAP's
 fuzzy neighbour graph, each cell's distances scaled to its own
 neighbourhood. Name it as clustering's weight column to cluster on it.
-See \emph{Edge weights} in \code{\link[=createNetwork]{createNetwork()}}.}
+See \emph{Edge weights} in \code{\link[GiottoGenerics:createNetwork]{GiottoGenerics::createNetwork()}}.}
 
 \item{include_jaccard}{logical. Add a \code{jaccard} column: the Jaccard
 overlap of the two cells' neighbour sets. See \emph{Edge weights} in
-\code{\link[=createNetwork]{createNetwork()}}.}
+\code{\link[GiottoGenerics:createNetwork]{GiottoGenerics::createNetwork()}}.}
 
 \item{output}{one of \code{"auto"}, \code{"data.table"}, \code{"igraph"}, \code{"parquet"}}
 
@@ -61,7 +61,7 @@ of query time.}
 }
 \description{
 Constructor and class for k-Nearest-Neighbour network parameters. Pass
-to \code{\link[=createNetwork]{createNetwork()}} to build a kNN graph. kNN edges are inherently
+to \code{\link[GiottoGenerics:createNetwork]{GiottoGenerics::createNetwork()}} to build a kNN graph. kNN edges are inherently
 asymmetric (\code{a}'s k-nearest neighbours are not necessarily those for
 which \code{a} is among the k-nearest), so the resulting graph is
 \strong{directed} when promoted to igraph.

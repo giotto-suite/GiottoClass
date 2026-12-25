@@ -97,103 +97,46 @@ if (!isGeneric("dim")) setOldClass("dim")
 if (!isGeneric("colnames")) setOldClass("colnames")
 if (!isGeneric("rownames")) setOldClass("rownames")
 
-#' @title Data Processing
-#' @name processData
-#' @description Generic for processing an object containing measured values
-#' into the same shape: a matrix in, a matrix out, or a `giotto` object whose
-#' input is processed and written back. On an object, `key =` names the input
-#' (see [gkey()]) and defaults to what the method has always read. Methods
-#' for analyses are attached from other packages which focus on analyses
-#' and/or alternative data representations.
+# The verb generics (processData, filterData, reduceData, clusterData,
+# analyzeData, createNetwork) are GiottoGenerics', imported in
+# imports-GiottoGenerics.R and not re-exported (adr/0020). GiottoClass's
+# methods of them are documented on these pages.
+
+#' @title Data Processing methods in GiottoClass
+#' @name processData-methods
+#' @description Methods of [GiottoGenerics::processData()] for GiottoClass's
+#' data classes and params. On a `giotto` object, `key =` names the input
+#' (see [gkey()]) and the processed values are written back.
 #' @param x a data object
-#' @param param a [processParam-class] inheriting object
+#' @param param a [GiottoGenerics::processParam-class] inheriting object
 #' @param ... additional arguments, for use in specific methods
 #' @returns An object of the same class containing the processed values
-#' @export
-setGeneric("processData", function(x, param, ...) standardGeneric("processData"))
-#' @title Data Clustering
-#' @name clusterData
-#' @description Generic for clustering numeric matrix-like data. `param` accepts
-#' param classes from the bioconductor \pkg{bluster} framework.
-#' No methods are exported from \pkg{GiottoClass}. The methods, which may
-#' differ depending on the input data, are attached from other packages which
-#' focus on analyses and/or alternative data representations with specific ways
-#' to implement those analyses.
+NULL
+
+#' @title Data Analysis methods in GiottoClass
+#' @name analyzeData-methods
+#' @description Methods of [GiottoGenerics::analyzeData()] for GiottoClass's
+#' data classes: the arithmetic summaries other packages build on
+#' ([featStatsParam-class], [cellStatsParam-class]) and
+#' [labelProportionsParam-class].
 #' @param x a data object
-#' @param param a [bluster::BlusterParam-class] inheriting object
+#' @param param a [GiottoGenerics::analyzeParam-class] inheriting object
 #' @param ... additional arguments, for use in specific methods
-#' @returns Clustering results. Exact outputs may depend on param settings
-#' @export
-setGeneric("clusterData", function(x, param, ...) standardGeneric("clusterData"))
-#' @title Data Analysis
-#' @name analyzeData
-#' @description Generic for analyzing an object containing measured values,
-#' producing computed outputs or summary statistics about the data rather than
-#' transforming it. Specific methods should be defined for this generic to
-#' perform analyses specific to a data class type. \pkg{GiottoClass} provides
-#' the arithmetic summaries other packages build on ([featStatsParam-class],
-#' [cellStatsParam-class]) and [labelProportionsParam-class]. Methods that
-#' embody an analysis choice, or that implement these for alternative data
-#' representations, are attached from other packages.
+#' @returns A `data.table` of computed values or summary statistics
+NULL
+
+#' @title Create a Network: methods in GiottoClass
+#' @name createNetwork-methods
+#' @description Methods of [GiottoGenerics::createNetwork()] for GiottoClass's
+#' network params, on a matrix, [spatLocsObj-class], [dimObj-class],
+#' [exprObj-class] or [giotto-class] object.
 #' @param x a data object
-#' @param param a [analyzeParam-class] inheriting object
-#' @param ... additional arguments, for use in specific methods
-#' @returns A \code{data.table} of computed values or summary statistics
-#' @export
-setGeneric("analyzeData", function(x, param, ...) standardGeneric("analyzeData"))
-#' @title Data Filter
-#' @name filterData
-#' @description Generic for filtering an object containing measured values,
-#' producing a selection (typically a list of IDs to keep) rather than
-#' transformed data or summary statistics. Specific methods should be
-#' defined for this generic to perform filtering specific to a data class
-#' type. No methods are exported from \pkg{GiottoClass}. The methods, which
-#' may differ depending on the input data, are attached from other packages
-#' which focus on filtering and/or alternative data representations with
-#' specific ways to implement those filters.
-#' @param x a data object
-#' @param param a [filterParam-class] inheriting object
-#' @param ... additional arguments, for use in specific methods
-#' @returns A selection (typically a list of character ID vectors)
-#' @export
-setGeneric("filterData", function(x, param, ...) standardGeneric("filterData"))
-#' @title Data Reduction
-#' @name reduceData
-#' @description Generic for reducing an object containing measured values
-#' to a lower-dimensional decomposition or embedding (PCA, UMAP, tSNE,
-#' ...), distinct from [processData()] (same-shape transform),
-#' [analyzeData()] (summary stats), and [filterData()] (selection).
-#' Specific methods should be defined for this generic to perform
-#' reductions specific to a data class type. No methods are exported from
-#' \pkg{GiottoClass}. The methods, which may differ depending on the input
-#' data, are attached from other packages which focus on reduction methods
-#' and/or alternative data representations with specific ways to implement
-#' those reductions.
-#' @param x a data object
-#' @param param a [reduceParam-class] inheriting object
-#' @param ... additional arguments, for use in specific methods
-#' @returns A decomposition (typically a list of matrices/vectors,
-#' e.g. `list(u, d, v, sdev, eigenvalues)` for PCA)
-#' @export
-setGeneric("reduceData", function(x, param, ...) standardGeneric("reduceData"))
-#' @title Create a Network
-#' @name createNetwork
-#' @description Generic for constructing a network (graph) from
-#' coordinates, features, or an embedding. Methods dispatch on the input
-#' data class and a [networkParam-class]-inheriting object that selects
-#' the algorithm (kNN, sNN, Delaunay, ...). Part of the `create<Noun>`
-#' object-construction family. Distinct from analysis-stage operations
-#' such as [processData()], [filterData()], [reduceData()], and
-#' [analyzeData()].
-#' @param x a data object (matrix, [spatLocsObj-class], [dimObj-class],
-#' [giotto-class], or a GiottoDisk `fileStore`)
-#' @param param a [networkParam-class]-inheriting object
+#' @param param a [GiottoGenerics::networkParam-class]-inheriting object
 #' @param ... additional arguments, for use in specific methods
 #' @returns A network. Concrete type depends on the Param's `output` slot
 #' and any supplied `backend`: `"data.table"` of edges, `igraph`, or a
 #' GiottoDisk `parquetEdgeStore`.
-#' @export
-setGeneric("createNetwork", function(x, param, ...) standardGeneric("createNetwork"))
+NULL
 
 # spatial operations ####
 setGeneric(
