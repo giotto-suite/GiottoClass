@@ -15,13 +15,41 @@
 \usage{
 createNetwork(x, param, ...)
 
-\S4method{createNetwork}{matrix,kNNNetworkParam}(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...)
+\S4method{createNetwork}{matrix,kNNNetworkParam}(
+  x,
+  param,
+  node_ids = NULL,
+  verbose = NULL,
+  backend = deprecated(),
+  ...
+)
 
-\S4method{createNetwork}{matrix,radiusNetworkParam}(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...)
+\S4method{createNetwork}{matrix,radiusNetworkParam}(
+  x,
+  param,
+  node_ids = NULL,
+  verbose = NULL,
+  backend = deprecated(),
+  ...
+)
 
-\S4method{createNetwork}{matrix,sNNNetworkParam}(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...)
+\S4method{createNetwork}{matrix,sNNNetworkParam}(
+  x,
+  param,
+  node_ids = NULL,
+  verbose = NULL,
+  backend = deprecated(),
+  ...
+)
 
-\S4method{createNetwork}{matrix,delaunayNetworkParam}(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...)
+\S4method{createNetwork}{matrix,delaunayNetworkParam}(
+  x,
+  param,
+  node_ids = NULL,
+  verbose = NULL,
+  backend = deprecated(),
+  ...
+)
 
 \S4method{createNetwork}{matrix,missing}(
   x,
@@ -33,7 +61,7 @@ createNetwork(x, param, ...)
   include_weight = TRUE,
   as.igraph = TRUE,
   verbose = NULL,
-  backend = NULL,
+  backend = deprecated(),
   ...
 )
 
@@ -71,6 +99,10 @@ createNetwork(x, param, ...)
 \item{...}{additional arguments, for use in specific methods}
 
 \item{verbose}{be verbose}
+
+\item{backend}{deprecated. Set \code{output = "parquet"} on the param instead;
+the store is written to the artifact dump
+(\code{GiottoDisk::setArtifactDumpDir()})}
 
 \item{dimensions_to_use}{columns of the input to build from, by position
 or name, or \code{"all"}. \code{NULL} (default): the first 10 dimensions of a
@@ -115,9 +147,8 @@ carries, which applies when a matrix or subobject is given directly}
 spatial locations, or an expression matrix. Keys, as in \code{\link[=gkey]{gkey()}}}
 }
 \value{
-A network. Concrete type depends on the Param's \code{output} slot
-and any supplied \code{backend}: \code{"data.table"} of edges, \code{igraph}, or a
-GiottoDisk \code{parquetEdgeStore}.
+A network. Concrete type depends on the Param's \code{output} slot:
+\code{"data.table"} of edges, \code{igraph}, or a GiottoDisk \code{parquetEdgeStore}.
 }
 \description{
 Generic for constructing a network (graph) from
