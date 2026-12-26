@@ -333,6 +333,16 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
 
 # createNetwork methods ####
 
+# `backend` on the matrix methods is deprecated: a store goes to the artifact
+# dump like every other verb's store output. Still honoured until removed.
+.net_backend <- function(backend) {
+    if (!is_present(backend)) return(NULL)
+    deprecate_warn("0.8.26", "createNetwork(backend)", details = paste(
+        "Set `output = \"parquet\"` on the param; the store is written to the",
+        "artifact dump (see GiottoDisk::setArtifactDumpDir())."))
+    backend
+}
+
 # Internal helper: post-process the edge data.table from a backend helper
 # and emit per the param's `output` slot. Centralizes node_id substitution,
 # column trim, directionality handling, and output dispatch.
@@ -449,7 +459,9 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
 #' calls keep their meaning; the column clustering weights by is named
 #' separately.
 setMethod("createNetwork", signature("matrix", "kNNNetworkParam"),
-    function(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...) {
+    function(x, param, node_ids = NULL, verbose = NULL, backend = deprecated(),
+            ...) {
+        backend <- .net_backend(backend)
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
                 "[createNetwork] empty matrix provided.
@@ -478,7 +490,9 @@ setMethod("createNetwork", signature("matrix", "kNNNetworkParam"),
 
 #' @rdname createNetwork
 setMethod("createNetwork", signature("matrix", "radiusNetworkParam"),
-    function(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...) {
+    function(x, param, node_ids = NULL, verbose = NULL, backend = deprecated(),
+            ...) {
+        backend <- .net_backend(backend)
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
                 "[createNetwork] empty matrix provided.
@@ -501,7 +515,9 @@ setMethod("createNetwork", signature("matrix", "radiusNetworkParam"),
 
 #' @rdname createNetwork
 setMethod("createNetwork", signature("matrix", "sNNNetworkParam"),
-    function(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...) {
+    function(x, param, node_ids = NULL, verbose = NULL, backend = deprecated(),
+            ...) {
+        backend <- .net_backend(backend)
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
                 "[createNetwork] empty matrix provided.
@@ -534,7 +550,9 @@ setMethod("createNetwork", signature("matrix", "sNNNetworkParam"),
 
 #' @rdname createNetwork
 setMethod("createNetwork", signature("matrix", "delaunayNetworkParam"),
-    function(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...) {
+    function(x, param, node_ids = NULL, verbose = NULL, backend = deprecated(),
+            ...) {
+        backend <- .net_backend(backend)
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
                 "[createNetwork] empty matrix provided.
@@ -607,7 +625,7 @@ setMethod("createNetwork", signature("matrix", "missing"),
             include_weight = TRUE,
             as.igraph = TRUE,
             verbose = NULL,
-            backend = NULL,
+            backend = deprecated(),
             ...) {
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
@@ -645,7 +663,9 @@ setMethod("createNetwork", signature("matrix", "missing"),
 
         do.call(createNetwork, c(
             list(x = x, param = param, node_ids = node_ids,
-                verbose = verbose, backend = backend),
+                verbose = verbose),
+            # warned about by the method it goes to
+            if (is_present(backend)) list(backend = backend),
             method_args
         ))
     }
@@ -768,8 +788,8 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             dim_reduction_name = dim_reduction_name,
             spat_loc_name = spat_loc_name,
             expression_values = expression_values)
-        # the network is wrapped in a subobject, which holds a graph
-        if (!identical(param$output, "parquet")) param$output <- "igraph"
+        # the network is wrapped in a subobject, which holds a graph, or a
+        # store when its object has a source (.net_param_for)
         given <- list(spat_unit = spat_unit, feat_type = feat_type,
             dim_reduction_to_use = dim_reduction_to_use,
             dim_reduction_name = dim_reduction_name,
@@ -866,12 +886,13 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
 
 # One spatialNetworkObj from spatial locations, in their frame.
 .net_spatial_obj <- function(sl, param, name, parameters, dimensions_to_use,
-    spat_unit, verbose, ...) {
+    spat_unit, verbose, sourced = FALSE, ...) {
     dt <- sl[]
     cols <- .net_dims(intersect(c("sdimx", "sdimy", "sdimz"), names(dt)),
         dimensions_to_use, default = "all")
-    g <- createNetwork(as.matrix(dt[, cols, with = FALSE]), param,
-        node_ids = dt$cell_ID, verbose = verbose, ...)
+    g <- createNetwork(as.matrix(dt[, cols, with = FALSE]),
+        .net_param_for(param, sourced), node_ids = dt$cell_ID,
+        verbose = verbose, ...)
     create_spat_net_obj(name = name, method = .net_method_record(param),
         parameters = parameters, network = g, spat_unit = spat_unit,
         provenance = prov(sl))
@@ -907,10 +928,13 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
         } else {
             set_default_spat_unit(x)
         }
-    build <- function(sl, spat_unit) {
+    # a store when the object that keeps it has a source
+    build <- function(sl, spat_unit, holder = x) {
         .net_spatial_obj(sl, param, name = name, parameters = parameters,
             dimensions_to_use = dimensions_to_use, spat_unit = spat_unit,
-            verbose = verbose, ...)
+            verbose = verbose,
+            sourced = output == "gobject" && !is.null(.gsource(holder)),
+            ...)
     }
 
     if (!inherits(x, "giottoMulti")) {
@@ -955,7 +979,7 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
     names_of <- .gm_resolve_axis(x, "spat_unit", su)$map
     nets <- list()
     for (s in names(per)) {
-        sn <- build(per[[s]], names_of[[s]])
+        sn <- build(per[[s]], names_of[[s]], holder = x[[s]])
         if (output == "gobject") {
             x <- setSpatialNetwork(x, sn, spat_unit = names_of[[s]],
                 name = name, sample = s, verbose = verbose)
@@ -1011,6 +1035,8 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             "dimension reduction or an expression matrix, not ",
             class(input)[[1L]], call. = FALSE)
     }
+    sourced <- output == "gobject" && !is.null(.gsource(x))
+    param <- .net_param_for(param, sourced)
     mk <- function(p, nn = NULL) {
         do.call(createNetwork, c(list(coords, p, node_ids = rownames(coords),
             verbose = verbose), if (!is.null(nn)) list(nn_network = nn),
@@ -1033,11 +1059,11 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             engine = param$engine, ef = param$ef), dots))
         # the kNN carries connectivity as the sNN does; jaccard only when it
         # was asked for, not when it is the jaccard sNN's own weight
-        knn_param <- kNNNetworkParam(k = param$k, output = "igraph",
-            engine = param$engine, ef = param$ef,
+        knn_param <- .net_param_for(kNNNetworkParam(k = param$k,
+            output = "igraph", engine = param$engine, ef = param$ef,
             include_connectivity = isTRUE(param$include_connectivity),
             include_jaccard = isTRUE(param$include_jaccard) &&
-                !identical(param$method, "jaccard"))
+                !identical(param$method, "jaccard")), sourced)
         nn <- wrap(mk(param, knn), name, label)
     } else {
         nn <- wrap(mk(param), name, label)
@@ -1052,6 +1078,20 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             nn_type = "kNN", name = knn_name, verbose = verbose)
     }
     x
+}
+
+# A network kept on an object with a source is built as a store from its edge
+# table, never held as an igraph. Like every verb's store output it goes to the
+# artifact dump, which the user points at the project with setArtifactDumpDir(),
+# and is adopted when the object is saved. Otherwise it is an igraph unless
+# `parquet` was asked for.
+.net_param_for <- function(param, sourced) {
+    if (isTRUE(sourced)) {
+        param$output <- "parquet"
+    } else if (!identical(param$output, "parquet")) {
+        param$output <- "igraph"
+    }
+    param
 }
 
 # The kNN kept beside an sNN follows the sNN's name, so two sNNs over one

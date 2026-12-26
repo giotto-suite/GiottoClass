@@ -671,3 +671,95 @@ test_that("network stores record direction and kind", {
     expect_false(del@directed)
     expect_identical(del@type, "spatial")
 })
+
+test_that("a network kept on an object with a source is built as a store", {
+    skip_if_not_installed("GiottoData")
+    skip_if_not_installed("GiottoDisk")
+    build <- function(src = NULL) {
+        g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+        g@nn_network <- list()
+        g@spatial_network <- list()
+        if (!is.null(src)) g@source <- src
+        g <- createNearestNetwork(g, dimensions_to_use = 1:10, k = 10,
+            engine = "hnsw", name = "sNN.t", verbose = FALSE)
+        createSpatialNetwork(g, method = "Delaunay", name = "del",
+            verbose = FALSE)
+    }
+    td <- tempfile("netsrc_")
+    on.exit(unlink(td, recursive = TRUE), add = TRUE)
+    src <- GiottoDisk::gDirSource(td)
+    # the store goes to the artifact dump, pointed at the project as advised
+    old <- options(giottodisk.artifact_dump = getOption(
+        "giottodisk.artifact_dump"))
+    on.exit(options(old), add = TRUE)
+    GiottoDisk::setArtifactDumpDir(src, verbose = FALSE)
+    gm <- build()
+    gd <- build(src)
+
+    # each pair once, either way round: an undirected edge has no order
+    pairs <- function(dt) {
+        dt <- data.table::as.data.table(dt)
+        out <- data.table::data.table(a = pmin(dt$from, dt$to),
+            b = pmax(dt$from, dt$to), weight = dt$weight)
+        data.table::setorderv(out, c("a", "b"))
+        out
+    }
+    # built in the project; the save registers them where they are
+    root <- normalizePath(td)
+    in_project <- function(store) {
+        startsWith(normalizePath(store@path), paste0(root, "/"))
+    }
+    stores <- function(g) list(
+        getNearestNetwork(g, nn_type = "sNN", name = "sNN.t",
+            output = "nnNetObj")@network,
+        getNearestNetwork(g, nn_type = "kNN", name = "kNN.t",
+            output = "nnNetObj")@network,
+        getSpatialNetwork(g, name = "del",
+            output = "spatialNetworkObj")@network)
+    for (st in stores(gd)) {
+        expect_s4_class(st, "parquetEdgeStore")
+        expect_true(in_project(st))
+        expect_false(GiottoDisk::sourceContains(src, st))
+    }
+    gd <- saveGiotto(gd, verbose = FALSE)
+    for (st in stores(gd)) {
+        expect_true(in_project(st))
+        expect_true(GiottoDisk::sourceContains(src, st))
+    }
+
+    for (net in list(c("sNN", "sNN.t"), c("kNN", "kNN.t"))) {
+        expect_equal(
+            pairs(getNearestNetwork(gd, nn_type = net[[1]], name = net[[2]],
+                output = "data.table")),
+            pairs(getNearestNetwork(gm, nn_type = net[[1]], name = net[[2]],
+                output = "data.table")),
+            ignore_attr = TRUE)
+    }
+    expect_equal(pairs(getSpatialNetwork(gd, name = "del", output = "networkDT")),
+        pairs(getSpatialNetwork(gm, name = "del", output = "networkDT")),
+        ignore_attr = TRUE)
+})
+
+test_that("backend on the matrix methods is deprecated but still honoured", {
+    skip_if_not_installed("GiottoDisk")
+    td <- tempfile("netsrc_")
+    on.exit(unlink(td, recursive = TRUE), add = TRUE)
+    src <- GiottoDisk::gDirSource(td)
+    m <- matrix(stats::runif(40), ncol = 2,
+        dimnames = list(paste0("c", 1:20), NULL))
+    old <- options(lifecycle_verbosity = "warning")
+    on.exit(options(old), add = TRUE)
+    expect_warning(
+        net <- createNetwork(m, kNNNetworkParam(k = 3, output = "parquet"),
+            backend = src),
+        class = "lifecycle_warning_deprecated"
+    )
+    expect_true(GiottoDisk::sourceContains(src, net))
+    expect_warning(
+        createNetwork(m, type = "kNN", k = 3, backend = src),
+        class = "lifecycle_warning_deprecated"
+    )
+    # not given: no warning
+    expect_no_warning(createNetwork(m, kNNNetworkParam(k = 3)))
+    expect_no_warning(createNetwork(m, type = "kNN", k = 3))
+})

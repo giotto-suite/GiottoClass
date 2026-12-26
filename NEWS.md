@@ -1,3 +1,9 @@
+# GiottoClass 0.8.26
+
+## changes
+- On an object with a disk source, `createNetwork()`, `createNearestNetwork()` and `createSpatialNetwork()` build a network as a store straight from its edge table, without first building it as an `igraph` and converting it back. Like other verbs' store output it goes to the artifact dump (`GiottoDisk::setArtifactDumpDir()`), and is adopted when the object is saved.
+- `backend` on the matrix methods of `createNetwork()` is deprecated. Set `output = "parquet"` on the param instead.
+
 # GiottoClass 0.8.25
 
 ## changes
