@@ -431,7 +431,7 @@ test_that("networkParam params are reachable with $", {
     p <- kNNNetworkParam(k = 30)
     expect_identical(p$k, 30L)
     expect_identical(p$engine, "dbscan")
-    expect_identical(p$output, "auto")
+    expect_identical(p$output, "igraph")
     expect_null(p$not_a_param)
 })
 
@@ -516,15 +516,19 @@ test_that("networks build identically through the list-backed params", {
     m <- cbind(runif(200, 0, 100), runif(200, 0, 100))
     rownames(m) <- sprintf("c%03d", seq_len(200))
 
-    knn <- createNetwork(m, kNNNetworkParam(k = 6))
+    knn <- createNetwork(m, kNNNetworkParam(k = 6, output = "data.table"))
     expect_true(all(c("from", "to", "weight", "distance") %in% names(knn)))
     expect_equal(nrow(knn), 1200L)
 
-    snn <- createNetwork(m, sNNNetworkParam(k = 6))
+    snn <- createNetwork(m, sNNNetworkParam(k = 6, output = "data.table"))
     expect_true("shared" %in% names(snn))
 
-    del <- createNetwork(m, delaunayNetworkParam())
+    del <- createNetwork(m, delaunayNetworkParam(output = "data.table"))
     expect_gt(nrow(del), 0L)
+
+    # a network is an igraph unless asked otherwise, with or without a param
+    expect_s3_class(createNetwork(m, kNNNetworkParam(k = 6)), "igraph")
+    expect_s3_class(createNetwork(m, type = "kNN", k = 6), "igraph")
 })
 
 

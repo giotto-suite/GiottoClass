@@ -110,14 +110,15 @@ setClass("delaunayNetworkParam", contains = "networkParam")
 #'   default 200 -- the recall/speed dial. Higher values search more of the
 #'   graph, moving the result closer to the exact `"dbscan"` answer at the cost
 #'   of query time.
-#' @param output one of `"auto"`, `"data.table"`, `"igraph"`, `"parquet"`
+#' @param output `"igraph"` (default), `"data.table"` of edges, or `"parquet"`
+#'   for a GiottoDisk `parquetEdgeStore` written to the artifact dump
 #' @export
 kNNNetworkParam <- function(k = 30L, filter = FALSE,
         maximum_distance = NULL, minimum_k = 0L,
         weight_fun = function(d) 1 / (1 + d),
         include_weight = TRUE, include_distance = TRUE,
         include_connectivity = FALSE, include_jaccard = FALSE,
-        output = c("auto", "data.table", "igraph", "parquet"),
+        output = c("igraph", "data.table", "parquet"),
         engine = c("dbscan", "hnsw"), ef = 200) {
     output <- match.arg(output)
     engine <- match.arg(engine)
@@ -180,14 +181,15 @@ kNNNetworkParam <- function(k = 30L, filter = FALSE,
 #'   default 200 -- the recall/speed dial. Higher values search more of the
 #'   graph, moving the result closer to the exact `"dbscan"` answer at the cost
 #'   of query time.
-#' @param output one of `"auto"`, `"data.table"`, `"igraph"`, `"parquet"`
+#' @param output `"igraph"` (default), `"data.table"` of edges, or `"parquet"`
+#'   for a GiottoDisk `parquetEdgeStore` written to the artifact dump
 #' @export
 sNNNetworkParam <- function(k = 30L, top_shared = 3L, minimum_shared = 5L,
         method = c("giotto", "jaccard"), prune = 1 / 15,
         weight_fun = function(d) 1 / (1 + d),
         include_weight = TRUE, include_distance = TRUE,
         include_connectivity = FALSE, include_jaccard = NULL,
-        output = c("auto", "data.table", "igraph", "parquet"),
+        output = c("igraph", "data.table", "parquet"),
         engine = c("dbscan", "hnsw"), ef = 200) {
     output <- match.arg(output)
     engine <- match.arg(engine)
@@ -229,7 +231,8 @@ sNNNetworkParam <- function(k = 30L, top_shared = 3L, minimum_shared = 5L,
 #' @param minimum_k minimum neighbours per node when filtering
 #' @param weight_fun function mapping distance to weight
 #' @param include_weight,include_distance include columns in output
-#' @param output one of `"auto"`, `"data.table"`, `"igraph"`, `"parquet"`
+#' @param output `"igraph"` (default), `"data.table"` of edges, or `"parquet"`
+#'   for a GiottoDisk `parquetEdgeStore` written to the artifact dump
 #' @param options *geometry only.* passed to `geometry::delaunayn`
 #' @param Y,j,S *RTriangle only.* passed to `RTriangle::triangulate`
 #' @export
@@ -238,7 +241,7 @@ delaunayNetworkParam <- function(
         maximum_distance = "auto", minimum_k = 0L,
         weight_fun = function(d) 1 / d,
         include_weight = TRUE, include_distance = TRUE,
-        output = c("auto", "data.table", "igraph", "parquet"),
+        output = c("igraph", "data.table", "parquet"),
         options = "Pp", Y = TRUE, j = TRUE, S = 0) {
     method <- match.arg(method)
     output <- match.arg(output)
@@ -280,7 +283,8 @@ delaunayNetworkParam <- function(
 #'   regions, which otherwise drop out of the network entirely. Default `0`.
 #' @param weight_fun function mapping distance to weight
 #' @param include_weight,include_distance logical
-#' @param output one of `"auto"`, `"data.table"`, `"igraph"`, `"parquet"`
+#' @param output `"igraph"` (default), `"data.table"` of edges, or `"parquet"`
+#'   for a GiottoDisk `parquetEdgeStore` written to the artifact dump
 #' @returns a `radiusNetworkParam` object
 #' @examples
 #' p <- radiusNetworkParam(eps = 25)
@@ -289,7 +293,7 @@ radiusNetworkParam <- function(eps,
         minimum_k = 0L,
         weight_fun = function(d) 1 / (1 + d),
         include_weight = TRUE, include_distance = TRUE,
-        output = c("auto", "data.table", "igraph", "parquet")) {
+        output = c("igraph", "data.table", "parquet")) {
     output <- match.arg(output)
     checkmate::assert_number(eps, lower = 0, finite = TRUE)
     checkmate::assert_count(minimum_k)
@@ -385,7 +389,6 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
 
     # resolve output
     output <- param$output
-    if (output == "auto") output <- "data.table"
 
     if (output == "data.table") {
         return(network_dt)
@@ -402,6 +405,7 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
         store_args <- list(directed = directed,
             type = switch(type, kNN = "kNN", sNN = "sNN", "spatial"))
         # written to the artifact dump, like every verb's store output
+        # (adr/0023)
         store <- GiottoDisk::storeCreate(type = "parquetEdgeStore")
         return(do.call(GiottoDisk::storeWrite,
             c(list(store, network_dt), store_args)))
@@ -1056,7 +1060,7 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
 # table, never held as an igraph. Like every verb's store output it goes to the
 # artifact dump, which the user points at the project with setArtifactDumpDir(),
 # and is adopted when the object is saved. Otherwise it is an igraph unless
-# `parquet` was asked for.
+# `parquet` was asked for (adr/0023).
 .net_param_for <- function(param, sourced) {
     if (isTRUE(sourced)) {
         param$output <- "parquet"

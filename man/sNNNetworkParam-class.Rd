@@ -17,7 +17,7 @@ sNNNetworkParam(
   include_distance = TRUE,
   include_connectivity = FALSE,
   include_jaccard = NULL,
-  output = c("auto", "data.table", "igraph", "parquet"),
+  output = c("igraph", "data.table", "parquet"),
   engine = c("dbscan", "hnsw"),
   ef = 200
 )
@@ -51,7 +51,8 @@ fuzzy neighbour graph). See \emph{Edge weights} in \code{\link[=createNetwork]{c
 overlap). \code{NULL} (default): \code{TRUE} for \code{method = "jaccard"}, else
 \code{FALSE}. See \emph{Edge weights} in \code{\link[=createNetwork]{createNetwork()}}.}
 
-\item{output}{one of \code{"auto"}, \code{"data.table"}, \code{"igraph"}, \code{"parquet"}}
+\item{output}{\code{"igraph"} (default), \code{"data.table"} of edges, or \code{"parquet"}
+for a GiottoDisk \code{parquetEdgeStore} written to the artifact dump}
 
 \item{engine}{character. kNN search backend. \code{"dbscan"} (default) is exact
 and single-threaded, and is the better choice on small data where it is

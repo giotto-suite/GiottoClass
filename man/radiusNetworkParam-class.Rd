@@ -12,7 +12,7 @@ radiusNetworkParam(
   weight_fun = function(d) 1/(1 + d),
   include_weight = TRUE,
   include_distance = TRUE,
-  output = c("auto", "data.table", "igraph", "parquet")
+  output = c("igraph", "data.table", "parquet")
 )
 }
 \arguments{
@@ -29,7 +29,8 @@ regions, which otherwise drop out of the network entirely. Default \code{0}.}
 
 \item{include_weight, include_distance}{logical}
 
-\item{output}{one of \code{"auto"}, \code{"data.table"}, \code{"igraph"}, \code{"parquet"}}
+\item{output}{\code{"igraph"} (default), \code{"data.table"} of edges, or \code{"parquet"}
+for a GiottoDisk \code{parquetEdgeStore} written to the artifact dump}
 }
 \value{
 a \code{radiusNetworkParam} object
