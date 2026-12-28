@@ -866,11 +866,11 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
     dt <- sl[]
     cols <- .net_dims(intersect(c("sdimx", "sdimy", "sdimz"), names(dt)),
         dimensions_to_use, default = "all")
-    g <- createNetwork(as.matrix(dt[, cols, with = FALSE]),
+    net <- createNetwork(as.matrix(dt[, cols, with = FALSE]),
         .net_param_for(param, sourced), node_ids = dt$cell_ID,
         verbose = verbose, ...)
     create_spat_net_obj(name = name, method = .net_method_record(param),
-        parameters = parameters, network = g, spat_unit = spat_unit,
+        parameters = parameters, network = net, spat_unit = spat_unit,
         provenance = prov(sl))
 }
 
@@ -1018,8 +1018,8 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             verbose = verbose), if (!is.null(nn)) list(nn_network = nn),
             dots))
     }
-    wrap <- function(g, nm, type) {
-        create_nn_net_obj(name = nm, nn_type = type, network = g,
+    wrap <- function(net, nm, type) {
+        create_nn_net_obj(name = nm, nn_type = type, network = net,
             spat_unit = spatUnit(input), feat_type = featType(input),
             provenance = prov(input), misc = list(nn_input = nn_input))
     }

@@ -4171,8 +4171,9 @@ setMethod("getSpatialNetwork", signature("giottoMulti"),
     if (all(vapply(graphs, igraph::is_igraph, logical(1L)))) {
         return(.gm_union_graphs(graphs))
     }
-    if (any(vapply(graphs, function(g) is.null(g) || igraph::is_igraph(g),
-        logical(1L)))) {
+    if (any(vapply(graphs, function(graph) {
+        is.null(graph) || igraph::is_igraph(graph)
+    }, logical(1L)))) {
         return(NULL)
     }
     # rbind2()'s ANY method is base rbind(), which does not apply
