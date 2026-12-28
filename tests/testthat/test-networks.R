@@ -740,26 +740,16 @@ test_that("a network kept on an object with a source is built as a store", {
         ignore_attr = TRUE)
 })
 
-test_that("backend on the matrix methods is deprecated but still honoured", {
+test_that("output = 'parquet' writes a store to the artifact dump", {
     skip_if_not_installed("GiottoDisk")
-    td <- tempfile("netsrc_")
-    on.exit(unlink(td, recursive = TRUE), add = TRUE)
-    src <- GiottoDisk::gDirSource(td)
+    dump <- tempfile("dump_")
+    on.exit(unlink(dump, recursive = TRUE), add = TRUE)
+    old <- options(giottodisk.artifact_dump = dump)
+    on.exit(options(old), add = TRUE)
     m <- matrix(stats::runif(40), ncol = 2,
         dimnames = list(paste0("c", 1:20), NULL))
-    old <- options(lifecycle_verbosity = "warning")
-    on.exit(options(old), add = TRUE)
-    expect_warning(
-        net <- createNetwork(m, kNNNetworkParam(k = 3, output = "parquet"),
-            backend = src),
-        class = "lifecycle_warning_deprecated"
-    )
-    expect_true(GiottoDisk::sourceContains(src, net))
-    expect_warning(
-        createNetwork(m, type = "kNN", k = 3, backend = src),
-        class = "lifecycle_warning_deprecated"
-    )
-    # not given: no warning
-    expect_no_warning(createNetwork(m, kNNNetworkParam(k = 3)))
-    expect_no_warning(createNetwork(m, type = "kNN", k = 3))
+    net <- createNetwork(m, kNNNetworkParam(k = 3, output = "parquet"))
+    expect_s4_class(net, "parquetEdgeStore")
+    expect_true(startsWith(normalizePath(net@path),
+        paste0(normalizePath(dump), "/")))
 })

@@ -333,21 +333,11 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
 
 # createNetwork methods ####
 
-# `backend` on the matrix methods is deprecated: a store goes to the artifact
-# dump like every other verb's store output. Still honoured until removed.
-.net_backend <- function(backend) {
-    if (!is_present(backend)) return(NULL)
-    deprecate_warn("0.8.26", "createNetwork(backend)", details = paste(
-        "Set `output = \"parquet\"` on the param; the store is written to the",
-        "artifact dump (see GiottoDisk::setArtifactDumpDir())."))
-    backend
-}
-
 # Internal helper: post-process the edge data.table from a backend helper
 # and emit per the param's `output` slot. Centralizes node_id substitution,
 # column trim, directionality handling, and output dispatch.
 .finalize_network <- function(network_dt, x, node_ids, type, directed, param,
-        backend = NULL, verbose = NULL) {
+        verbose = NULL) {
     # NSE vars
     from <- to <- NULL
 
@@ -395,9 +385,7 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
 
     # resolve output
     output <- param$output
-    if (output == "auto") {
-        output <- if (is.null(backend)) "data.table" else "parquet"
-    }
+    if (output == "auto") output <- "data.table"
 
     if (output == "data.table") {
         return(network_dt)
@@ -413,15 +401,10 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
         # stored once, and its kind
         store_args <- list(directed = directed,
             type = switch(type, kNN = "kNN", sNN = "sNN", "spatial"))
-        if (is.null(backend)) {
-            # storeCreate handles dump-path resolution when no path supplied
-            store <- GiottoDisk::storeCreate(type = "parquetEdgeStore")
-            return(do.call(GiottoDisk::storeWrite,
-                c(list(store, network_dt), store_args)))
-        }
-        # write through the supplied source backend
-        return(do.call(GiottoDisk::sourceWrite, c(list(backend, network_dt,
-            store_type = "parquetEdgeStore"), store_args)))
+        # written to the artifact dump, like every verb's store output
+        store <- GiottoDisk::storeCreate(type = "parquetEdgeStore")
+        return(do.call(GiottoDisk::storeWrite,
+            c(list(store, network_dt), store_args)))
     }
     stop(sprintf("[createNetwork] unknown output: %s", output))
 }
@@ -459,9 +442,7 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
 #' calls keep their meaning; the column clustering weights by is named
 #' separately.
 setMethod("createNetwork", signature("matrix", "kNNNetworkParam"),
-    function(x, param, node_ids = NULL, verbose = NULL, backend = deprecated(),
-            ...) {
-        backend <- .net_backend(backend)
+    function(x, param, node_ids = NULL, verbose = NULL, ...) {
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
                 "[createNetwork] empty matrix provided.
@@ -482,7 +463,7 @@ setMethod("createNetwork", signature("matrix", "kNNNetworkParam"),
             verbose = verbose, ...
         )
         .finalize_network(dt, x = x, node_ids = node_ids,
-            type = "kNN", directed = TRUE, param = param, backend = backend,
+            type = "kNN", directed = TRUE, param = param,
             verbose = verbose)
     }
 )
@@ -490,9 +471,7 @@ setMethod("createNetwork", signature("matrix", "kNNNetworkParam"),
 
 #' @rdname createNetwork
 setMethod("createNetwork", signature("matrix", "radiusNetworkParam"),
-    function(x, param, node_ids = NULL, verbose = NULL, backend = deprecated(),
-            ...) {
-        backend <- .net_backend(backend)
+    function(x, param, node_ids = NULL, verbose = NULL, ...) {
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
                 "[createNetwork] empty matrix provided.
@@ -509,15 +488,13 @@ setMethod("createNetwork", signature("matrix", "radiusNetworkParam"),
         )
         .finalize_network(dt, x = x, node_ids = node_ids,
             type = "radius", directed = FALSE, param = param,
-            backend = backend, verbose = verbose)
+            verbose = verbose)
     }
 )
 
 #' @rdname createNetwork
 setMethod("createNetwork", signature("matrix", "sNNNetworkParam"),
-    function(x, param, node_ids = NULL, verbose = NULL, backend = deprecated(),
-            ...) {
-        backend <- .net_backend(backend)
+    function(x, param, node_ids = NULL, verbose = NULL, ...) {
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
                 "[createNetwork] empty matrix provided.
@@ -543,16 +520,14 @@ setMethod("createNetwork", signature("matrix", "sNNNetworkParam"),
         # `rank` is per-source and ill-defined after symmetrization — dropped.
         dt <- .undirected_unique(dt)
         .finalize_network(dt, x = x, node_ids = node_ids,
-            type = "sNN", directed = FALSE, param = param, backend = backend,
+            type = "sNN", directed = FALSE, param = param,
             verbose = verbose)
     }
 )
 
 #' @rdname createNetwork
 setMethod("createNetwork", signature("matrix", "delaunayNetworkParam"),
-    function(x, param, node_ids = NULL, verbose = NULL, backend = deprecated(),
-            ...) {
-        backend <- .net_backend(backend)
+    function(x, param, node_ids = NULL, verbose = NULL, ...) {
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
                 "[createNetwork] empty matrix provided.
@@ -593,7 +568,7 @@ setMethod("createNetwork", signature("matrix", "delaunayNetworkParam"),
         dt <- do.call(helper, c(helper_args, list(...)))$delaunay_network_DT
         .finalize_network(dt, x = x, node_ids = node_ids,
             type = "delaunay", directed = FALSE, param = param,
-            backend = backend, verbose = verbose)
+            verbose = verbose)
     }
 )
 
@@ -625,7 +600,6 @@ setMethod("createNetwork", signature("matrix", "missing"),
             include_weight = TRUE,
             as.igraph = TRUE,
             verbose = NULL,
-            backend = deprecated(),
             ...) {
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
@@ -664,8 +638,6 @@ setMethod("createNetwork", signature("matrix", "missing"),
         do.call(createNetwork, c(
             list(x = x, param = param, node_ids = node_ids,
                 verbose = verbose),
-            # warned about by the method it goes to
-            if (is_present(backend)) list(backend = backend),
             method_args
         ))
     }
