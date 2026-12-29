@@ -431,7 +431,7 @@ test_that("networkParam params are reachable with $", {
     p <- kNNNetworkParam(k = 30)
     expect_identical(p$k, 30L)
     expect_identical(p$engine, "dbscan")
-    expect_identical(p$output, "igraph")
+    expect_identical(p$output, "data.table")
     expect_null(p$not_a_param)
 })
 
@@ -516,19 +516,15 @@ test_that("networks build identically through the list-backed params", {
     m <- cbind(runif(200, 0, 100), runif(200, 0, 100))
     rownames(m) <- sprintf("c%03d", seq_len(200))
 
-    knn <- createNetwork(m, kNNNetworkParam(k = 6, output = "data.table"))
+    knn <- createNetwork(m, kNNNetworkParam(k = 6))
     expect_true(all(c("from", "to", "weight", "distance") %in% names(knn)))
     expect_equal(nrow(knn), 1200L)
 
-    snn <- createNetwork(m, sNNNetworkParam(k = 6, output = "data.table"))
+    snn <- createNetwork(m, sNNNetworkParam(k = 6))
     expect_true("shared" %in% names(snn))
 
-    del <- createNetwork(m, delaunayNetworkParam(output = "data.table"))
+    del <- createNetwork(m, delaunayNetworkParam())
     expect_gt(nrow(del), 0L)
-
-    # a network is an igraph unless asked otherwise, with or without a param
-    expect_s3_class(createNetwork(m, kNNNetworkParam(k = 6)), "igraph")
-    expect_s3_class(createNetwork(m, type = "kNN", k = 6), "igraph")
 })
 
 
@@ -676,72 +672,141 @@ test_that("network stores record direction and kind", {
     expect_identical(del@type, "spatial")
 })
 
-test_that("a network kept on an object with a source is built as a store", {
-    skip_if_not_installed("GiottoData")
-    skip_if_not_installed("GiottoDisk")
-    build <- function(src = NULL) {
-        g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
-        g@nn_network <- list()
-        g@spatial_network <- list()
-        if (!is.null(src)) g@source <- src
-        g <- createNearestNetwork(g, dimensions_to_use = 1:10, k = 10,
-            engine = "hnsw", name = "sNN.t", verbose = FALSE)
-        createSpatialNetwork(g, method = "Delaunay", name = "del",
-            verbose = FALSE)
+# The form a network is kept in is decided when it is set (adr/0023)
+
+# each pair once, either way round: an undirected edge has no order
+.net_pairs <- function(dt, directed = FALSE) {
+    dt <- data.table::as.data.table(dt)
+    out <- if (directed) {
+        data.table::data.table(a = dt$from, b = dt$to, weight = dt$weight)
+    } else {
+        data.table::data.table(a = pmin(dt$from, dt$to),
+            b = pmax(dt$from, dt$to), weight = dt$weight)
     }
+    data.table::setorderv(out, c("a", "b"))
+    out
+}
+
+.net_test_giotto <- function(backend = NULL, seed = 1, n = 60) {
+    set.seed(seed)
+    ids <- paste0("c", seq_len(n))
+    m <- matrix(rpois(5 * n, 5), nrow = 5,
+        dimnames = list(paste0("f", 1:5), ids))
+    locs <- data.frame(sdimx = runif(n), sdimy = runif(n), cell_ID = ids)
+    g <- createGiottoObject(expression = m, spatial_locs = locs,
+        backend = backend, verbose = FALSE)
+    pca <- matrix(rnorm(n * 5), ncol = 5,
+        dimnames = list(ids, paste0("Dim.", 1:5)))
+    setDimReduction(g, createDimObj(pca, name = "pca", method = "pca"),
+        verbose = FALSE)
+}
+
+test_that("a built network is kept as a store with a source, else an igraph", {
+    skip_if_not_installed("GiottoDisk")
     td <- tempfile("netsrc_")
     on.exit(unlink(td, recursive = TRUE), add = TRUE)
-    src <- GiottoDisk::gDirSource(td)
-    # the store goes to the artifact dump, pointed at the project as advised
-    old <- options(giottodisk.artifact_dump = getOption(
-        "giottodisk.artifact_dump"))
-    on.exit(options(old), add = TRUE)
-    GiottoDisk::setArtifactDumpDir(src, verbose = FALSE)
-    gm <- build()
-    gd <- build(src)
+    build <- function(g) {
+        g <- createNearestNetwork(g, dimensions_to_use = 1:5, k = 5,
+            engine = "hnsw", name = "sNN.t", verbose = FALSE)
+        g <- createSpatialNetwork(g, method = "Delaunay", name = "del",
+            verbose = FALSE)
+        g <- createSpatialNetwork(g, method = "kNN", k = 4, name = "sknn",
+            verbose = FALSE)
+        # a radius network over a reduction is kept with the nearest networks
+        createNetwork(g, radiusNetworkParam(eps = 2),
+            key = gkey(slot = "dimension_reduction", name = "pca"),
+            name = "rad", dimensions_to_use = 1:5, verbose = FALSE)
+    }
+    gm <- build(.net_test_giotto())
+    gd <- build(.net_test_giotto(td))
+    nets <- function(g) list(
+        snn = getNearestNetwork(g, nn_type = "sNN", name = "sNN.t",
+            output = "nnNetObj"),
+        knn = getNearestNetwork(g, nn_type = "kNN", name = "kNN.t",
+            output = "nnNetObj"),
+        rad = getNearestNetwork(g, nn_type = "radius", name = "rad",
+            output = "nnNetObj"),
+        del = getSpatialNetwork(g, name = "del",
+            output = "spatialNetworkObj"),
+        sknn = getSpatialNetwork(g, name = "sknn",
+            output = "spatialNetworkObj"))
+    mem <- nets(gm)
+    disk <- nets(gd)
+    directed <- c(snn = FALSE, knn = TRUE, rad = FALSE, del = FALSE,
+        sknn = TRUE)
+    for (nm in names(mem)) {
+        expect_s3_class(mem[[nm]]@network, "igraph")
+        expect_identical(igraph::is_directed(mem[[nm]]@network),
+            directed[[nm]], info = nm)
+        # in the project once set, whatever the artifact dump is
+        expect_s4_class(disk[[nm]]@network, "parquetEdgeStore")
+        expect_true(GiottoDisk::sourceContains(gd@source,
+            disk[[nm]]@network), info = nm)
+        expect_identical(disk[[nm]]@network@directed, directed[[nm]],
+            info = nm)
+        expect_equal(.net_pairs(disk[[nm]], directed[[nm]]),
+            .net_pairs(mem[[nm]], directed[[nm]]), ignore_attr = TRUE,
+            info = nm)
+        expect_setequal(spatIDs(disk[[nm]]), spatIDs(mem[[nm]]))
+    }
+})
 
-    # each pair once, either way round: an undirected edge has no order
-    pairs <- function(dt) {
-        dt <- data.table::as.data.table(dt)
-        out <- data.table::data.table(a = pmin(dt$from, dt$to),
-            b = pmax(dt$from, dt$to), weight = dt$weight)
-        data.table::setorderv(out, c("a", "b"))
-        out
+test_that("a multi keeps its own and its samples' networks by their sources", {
+    skip_if_not_installed("GiottoDisk")
+    td <- vapply(c("a", "b", "mg"), function(i) tempfile(i), "")
+    on.exit(unlink(td, recursive = TRUE), add = TRUE)
+    build <- function(backed) {
+        mg <- createGiottoMulti(list(
+            a = .net_test_giotto(if (backed) td[["a"]], seed = 1),
+            b = .net_test_giotto(if (backed) td[["b"]], seed = 2)))
+        if (backed) mg@source <- GiottoDisk::gDirSource(td[["mg"]])
+        mg <- createNetwork(mg, kNNNetworkParam(k = 4),
+            key = gkey(slot = "spatial_locs"), name = "own", verbose = FALSE)
+        giottoSpace(mg, "slide") <- combinedSpace(name = "slide",
+            samples = c("a", "b"))
+        createNetwork(mg, kNNNetworkParam(k = 4),
+            key = gkey(slot = "spatial_locs"), space = "slide",
+            name = "joint", verbose = FALSE)
     }
-    # built in the project; the save registers them where they are
-    root <- normalizePath(td)
-    in_project <- function(store) {
-        startsWith(normalizePath(store@path), paste0(root, "/"))
-    }
-    stores <- function(g) list(
-        getNearestNetwork(g, nn_type = "sNN", name = "sNN.t",
-            output = "nnNetObj")@network,
-        getNearestNetwork(g, nn_type = "kNN", name = "kNN.t",
-            output = "nnNetObj")@network,
-        getSpatialNetwork(g, name = "del",
-            output = "spatialNetworkObj")@network)
-    for (st in stores(gd)) {
-        expect_s4_class(st, "parquetEdgeStore")
-        expect_true(in_project(st))
-        expect_false(GiottoDisk::sourceContains(src, st))
-    }
-    gd <- saveGiotto(gd, verbose = FALSE)
-    for (st in stores(gd)) {
-        expect_true(in_project(st))
-        expect_true(GiottoDisk::sourceContains(src, st))
-    }
-
-    for (net in list(c("sNN", "sNN.t"), c("kNN", "kNN.t"))) {
-        expect_equal(
-            pairs(getNearestNetwork(gd, nn_type = net[[1]], name = net[[2]],
-                output = "data.table")),
-            pairs(getNearestNetwork(gm, nn_type = net[[1]], name = net[[2]],
-                output = "data.table")),
+    gm <- build(FALSE)
+    gd <- build(TRUE)
+    own <- function(mg, s) mg@objects[[s]]@spatial_network$cell$own@network
+    joint <- function(mg) mg@spatial_network$cell$joint@network
+    for (s in c("a", "b")) {
+        expect_s3_class(own(gm, s), "igraph")
+        expect_true(GiottoDisk::sourceContains(gd@objects[[s]]@source,
+            own(gd, s)))
+        # in the sample's own IDs
+        expect_false(any(grepl("::", spatIDs(own(gd, s)))))
+        expect_equal(.net_pairs(own(gd, s), TRUE),
+            .net_pairs(igraph::as_data_frame(own(gm, s)), TRUE),
             ignore_attr = TRUE)
     }
-    expect_equal(pairs(getSpatialNetwork(gd, name = "del", output = "networkDT")),
-        pairs(getSpatialNetwork(gm, name = "del", output = "networkDT")),
+    expect_s3_class(joint(gm), "igraph")
+    expect_true(GiottoDisk::sourceContains(gd@source, joint(gd)))
+    expect_equal(.net_pairs(joint(gd), TRUE),
+        .net_pairs(igraph::as_data_frame(joint(gm)), TRUE),
         ignore_attr = TRUE)
+})
+
+test_that("a network returned rather than kept is a graph unless a table is asked for", {
+    g <- .net_test_giotto()
+    p <- kNNNetworkParam(k = 4)
+    sl <- gkey(slot = "spatial_locs")
+    sn <- createNetwork(g, p, key = sl, output = "spatialNetworkObj")
+    expect_s3_class(sn@network, "igraph")
+    expect_true(igraph::is_directed(sn@network))
+    expect_s3_class(createNetwork(g, p, output = "nnNetObj")@network,
+        "igraph")
+    expect_s3_class(createNetwork(g, p, output = "igraph"), "igraph")
+    expect_s3_class(createNetwork(g, p, output = "data.table"), "data.table")
+
+    mg <- createGiottoMulti(list(a = g, b = .net_test_giotto(seed = 2)))
+    sn <- createNetwork(mg, p, key = sl, output = "spatialNetworkObj")
+    expect_s3_class(sn@network, "igraph")
+    dt <- createNetwork(mg, p, key = sl, output = "data.table")
+    expect_s3_class(dt, "data.table")
+    expect_equal(nrow(dt), igraph::ecount(sn@network))
 })
 
 test_that("output = 'parquet' writes a store to the artifact dump", {

@@ -13,7 +13,7 @@ delaunayNetworkParam(
   weight_fun = function(d) 1/d,
   include_weight = TRUE,
   include_distance = TRUE,
-  output = c("igraph", "data.table", "parquet"),
+  output = c("data.table", "igraph", "parquet"),
   options = "Pp",
   Y = TRUE,
   j = TRUE,
@@ -32,7 +32,7 @@ delaunayNetworkParam(
 
 \item{include_weight, include_distance}{include columns in output}
 
-\item{output}{\code{"igraph"} (default), \code{"data.table"} of edges, or \code{"parquet"}
+\item{output}{\code{"data.table"} of edges (default), \code{"igraph"}, or \code{"parquet"}
 for a GiottoDisk \code{parquetEdgeStore} written to the artifact dump}
 
 \item{options}{\emph{geometry only.} passed to \code{geometry::delaunayn}}

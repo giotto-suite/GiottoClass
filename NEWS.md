@@ -1,9 +1,12 @@
 # GiottoClass 0.8.26
 
 ## changes
-- On an object with a disk source, `createNetwork()`, `createNearestNetwork()` and `createSpatialNetwork()` build a network as a store straight from its edge table, without first building it as an `igraph` and converting it back. Like other verbs' store output it goes to the artifact dump (`GiottoDisk::setArtifactDumpDir()`), and is adopted when the object is saved.
-- `createNetwork()` on a matrix no longer takes `backend`. `output = "parquet"` on the param writes a store to the artifact dump, as other verbs' store output is.
-- Network params (`kNNNetworkParam()` and the others) default to `output = "igraph"`, so `createNetwork()` on a matrix returns an `igraph` with or without a param. `"auto"` is gone; ask for `output = "data.table"` for the edge table.
+- On an object with a disk source, a network is written into the source from its edge table when it is set, without being converted to an `igraph` and back. Without a source it is kept as an `igraph`, as before.
+- Network params (`kNNNetworkParam()` and the others) take `output = "data.table"` (default), `"igraph"` or `"parquet"`; `"auto"` is gone. `createNetwork()` on a matrix no longer takes `backend`: `output = "parquet"` writes a store to the artifact dump.
+
+## bug fixes
+- A spatial network built over a `giottoMulti`'s shared frame is written into the multi's disk source, as its other networks are. It stayed in memory.
+- A radius or Delaunay network over a reduction can be kept on an object with a disk source. Setting it errored.
 
 # GiottoClass 0.8.25
 
