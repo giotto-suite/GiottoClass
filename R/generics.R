@@ -133,9 +133,8 @@ NULL
 #' @param x a data object
 #' @param param a [GiottoGenerics::networkParam-class]-inheriting object
 #' @param ... additional arguments, for use in specific methods
-#' @returns A network. Concrete type depends on the Param's `output` slot
-#' and any supplied `backend`: `"data.table"` of edges, `igraph`, or a
-#' GiottoDisk `parquetEdgeStore`.
+#' @returns A network. Concrete type depends on the Param's `output` slot:
+#' `"data.table"` of edges, `igraph`, or a GiottoDisk `parquetEdgeStore`.
 NULL
 
 # spatial operations ####

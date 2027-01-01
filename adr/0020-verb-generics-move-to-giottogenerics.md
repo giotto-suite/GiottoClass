@@ -71,9 +71,9 @@ class.
   Calls are `GiottoGenerics::reduceData()`, or GiottoGenerics is attached.
 - **Packages with methods on the verbs must be rebuilt** after upgrading
   GiottoClass: a method registers in its generic's table under the generic's
-  package, so an installed Giotto built against 0.8.23 finds none of its
+  package, so an installed Giotto built against 0.8.29 finds none of its
   methods ("multiple methods tables found"). Giotto, GiottoDisk and
-  GiottoConnect raise their GiottoClass pin to 0.8.24.
+  GiottoConnect raise their GiottoClass pin to 0.8.30.
 - A bare method name is matched only among loaded packages and in full:
   `normParam("lib")` no longer matches `"library"`.
 - One more package in the version and pin chain. Its surface should rarely

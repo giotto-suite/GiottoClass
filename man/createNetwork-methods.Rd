@@ -13,13 +13,13 @@
 \alias{createNetwork,gAny,networkParam-method}
 \title{Create a Network: methods in GiottoClass}
 \usage{
-\S4method{createNetwork}{matrix,kNNNetworkParam}(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...)
+\S4method{createNetwork}{matrix,kNNNetworkParam}(x, param, node_ids = NULL, verbose = NULL, ...)
 
-\S4method{createNetwork}{matrix,radiusNetworkParam}(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...)
+\S4method{createNetwork}{matrix,radiusNetworkParam}(x, param, node_ids = NULL, verbose = NULL, ...)
 
-\S4method{createNetwork}{matrix,sNNNetworkParam}(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...)
+\S4method{createNetwork}{matrix,sNNNetworkParam}(x, param, node_ids = NULL, verbose = NULL, ...)
 
-\S4method{createNetwork}{matrix,delaunayNetworkParam}(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...)
+\S4method{createNetwork}{matrix,delaunayNetworkParam}(x, param, node_ids = NULL, verbose = NULL, ...)
 
 \S4method{createNetwork}{matrix,missing}(
   x,
@@ -31,7 +31,6 @@
   include_weight = TRUE,
   as.igraph = TRUE,
   verbose = NULL,
-  backend = NULL,
   ...
 )
 
@@ -98,8 +97,9 @@ network over spatial locations (see \emph{Spatial networks}). \code{NULL}
 given, and \verb{<method>.<reduction>} for a network over a reduction}
 
 \item{keep_knn}{(sNN networks) with \code{output = "gobject"}, also write the
-kNN network the sNN was derived from, as \verb{kNN.<reduction>}, from the
-same search}
+kNN network the sNN was derived from, from the same search: as
+\verb{kNN.<reduction>}, or for a named sNN under its name with \code{sNN} changed
+to \code{kNN} (\code{kNN.} prefixed if it has no \code{sNN})}
 
 \item{output}{\code{"gobject"} (default) writes the network into the object and
 returns the object. Otherwise the network is returned: as a
@@ -111,9 +111,8 @@ carries, which applies when a matrix or subobject is given directly}
 spatial locations, or an expression matrix. Keys, as in \code{\link[=gkey]{gkey()}}}
 }
 \value{
-A network. Concrete type depends on the Param's \code{output} slot
-and any supplied \code{backend}: \code{"data.table"} of edges, \code{igraph}, or a
-GiottoDisk \code{parquetEdgeStore}.
+A network. Concrete type depends on the Param's \code{output} slot:
+\code{"data.table"} of edges, \code{igraph}, or a GiottoDisk \code{parquetEdgeStore}.
 }
 \description{
 Methods of \code{\link[GiottoGenerics:createNetwork]{GiottoGenerics::createNetwork()}} for GiottoClass's
