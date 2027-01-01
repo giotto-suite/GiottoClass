@@ -189,9 +189,8 @@ setGeneric("reduceData", function(x, param, ...) standardGeneric("reduceData"))
 #' [giotto-class], or a GiottoDisk `fileStore`)
 #' @param param a [networkParam-class]-inheriting object
 #' @param ... additional arguments, for use in specific methods
-#' @returns A network. Concrete type depends on the Param's `output` slot
-#' and any supplied `backend`: `"data.table"` of edges, `igraph`, or a
-#' GiottoDisk `parquetEdgeStore`.
+#' @returns A network. Concrete type depends on the Param's `output` slot:
+#' `"data.table"` of edges, `igraph`, or a GiottoDisk `parquetEdgeStore`.
 #' @export
 setGeneric("createNetwork", function(x, param, ...) standardGeneric("createNetwork"))
 
