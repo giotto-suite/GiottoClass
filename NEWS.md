@@ -1,3 +1,8 @@
+# GiottoClass 0.8.28
+
+## changes
+- `remapIDs(rename =)` is much faster on many IDs, which also speeds up writing a sample's spatial network through a `giottoMulti`.
+
 # GiottoClass 0.8.23
 
 ## changes
