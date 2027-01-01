@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-05-21
 - **Supersedes:** —
-- **Superseded by:** —
+- **Superseded by:** part by 0023 (`output = "auto"` and `backend`)
 
 ## Context
 

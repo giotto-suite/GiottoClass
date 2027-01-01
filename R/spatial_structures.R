@@ -807,10 +807,11 @@ createSpatialWeightMatrix <- function(gobject,
     if (is.null(sn)) stop("Specified spatial network not found")
 
     # 2. calculate weights — sn[] is the canonical igraph
-    g <- sn[]
+    graph <- sn[]
     wm <- switch(method,
-        "distance"  = igraph::as_adjacency_matrix(g, attr = "weight", sparse = TRUE),
-        "adjacency" = igraph::as_adjacency_matrix(g, sparse = TRUE)
+        "distance"  = igraph::as_adjacency_matrix(graph, attr = "weight",
+            sparse = TRUE),
+        "adjacency" = igraph::as_adjacency_matrix(graph, sparse = TRUE)
     )
 
     # 3. return results

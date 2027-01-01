@@ -1,4 +1,4 @@
-# GiottoClass 0.8.27
+# GiottoClass 0.8.29
 
 ## new
 - `as.list()` on a `giottoMulti` lists its samples, each as a `gmultiSample` that records its position, then its joint subobjects; `setGiotto()` puts such a list back, samples first and in place. `setGiotto(mg, g, sample = "a")` adds or replaces a sample under the same guards as `mg[["a"]] <- g`.
@@ -6,6 +6,40 @@
 ## changes
 - Replacing a multi's samples keeps its frozen subset when every sample's IDs stay as they were; any other change is still refused while the multi holds a subset or joint results.
 - `[[` and `as.list()` are documented as returning what an object stores; data is read through the getters (adr/0022).
+
+# GiottoClass 0.8.28
+
+## changes
+- `remapIDs(rename =)` is much faster on many IDs, which also speeds up writing a sample's spatial network through a `giottoMulti`.
+
+# GiottoClass 0.8.27
+
+## changes
+- Networks are written to disk without a `type`, which the GiottoDisk store no longer keeps (GiottoDisk 0.0.0.31). The network object still says what kind it is.
+
+# GiottoClass 0.8.26
+
+## changes
+- On an object with a disk source, a network is written into the source from its edge table when it is set, without being converted to an `igraph` and back. Without a source it is kept as an `igraph`, as before.
+- Network params (`kNNNetworkParam()` and the others) take `output = "data.table"` (default), `"igraph"` or `"parquet"`; `"auto"` is gone. `createNetwork()` on a matrix no longer takes `backend`: `output = "parquet"` writes a store to the artifact dump.
+- `createNetwork()` keeping a spatial network in each sample of a `giottoMulti` builds it in the sample's own cell IDs instead of adding and removing the `sample::` prefix, which is over twice as fast at 200k cells per sample.
+
+## bug fixes
+- A spatial network built over a `giottoMulti`'s shared frame is written into the multi's disk source, as its other networks are. It stayed in memory.
+- A radius or Delaunay network over a reduction can be kept on an object with a disk source. Setting it errored.
+
+# GiottoClass 0.8.25
+
+## changes
+- `saveGiotto()` saves with `qs2` when the qs2 package is installed (`method = "auto"`, the default), several times faster to write and read than RDS, and as RDS otherwise, both to a folder and to a disk source. `qs2` saves and loads use `determine_cores()` threads (set with `options(giotto.cores =)`) unless `nthreads` is given.
+
+# GiottoClass 0.8.24
+
+## changes
+- A `giottoMulti` with a disk source writes its nearest-neighbour and spatial networks to that source when they are set, as a `giotto` does, instead of keeping them in memory and in its snapshot file.
+
+## bug fixes
+- The kNN `createNearestNetwork()` keeps beside a named sNN takes the sNN's name, with `sNN` changed to `kNN` (`sNN.pca_pc15` keeps `kNN.pca_pc15`). It was always `kNN.<reduction>`, so a second sNN over the same reduction replaced the first one's kNN.
 
 # GiottoClass 0.8.23
 
