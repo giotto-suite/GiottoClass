@@ -3408,7 +3408,7 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
 }
 
 #' A spatial network in the sample's own IDs, its graph or store renamed by
-#' `remapIDs()` and an edge table's endpoints directly. One carrying another sample's prefix (a network merged
+#' `remapIDs()`. One carrying another sample's prefix (a network merged
 #' across samples, say) is refused. A store's `spatIDs()` lists only the
 #' nodes its pending ops keep, so the rename also covers every cell of the
 #' sample in the cell map: no node it holds is left carrying the prefix.
@@ -3418,18 +3418,9 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
         gobject@id_map$cells)
     local <- function(net) {
         if (is.null(net)) return(net)
-        edges <- inherits(net, "data.frame")
-        ids <- if (edges) unique(c(net$from, net$to)) else spatIDs(net)
+        ids <- spatIDs(net)
         if (!any(grepl(.gm_id_sep, ids, fixed = TRUE))) return(net)
         loc <- .gm_localize_ids(ids, sample, site)
-        if (edges) {
-            net <- data.table::copy(net)
-            for (end in c("from", "to")) {
-                data.table::set(net, j = end,
-                    value = loc[match(net[[end]], ids)])
-            }
-            return(net)
-        }
         own <- loc != ids
         old <- c(ids[own], unlist(lapply(cells, function(e) {
             e$global[e$offsets[[sample]] + seq_along(e$local[[sample]])]
@@ -4254,6 +4245,10 @@ setMethod("setSpatialNetwork", signature("giottoMulti"),
                     call. = FALSE)
             }
             child <- gobject@objects[[sample]]
+            # kept in the sample's form first, so only a graph or a store is
+            # ever renamed (adr/0023)
+            x@network <- .net_keep_as(x@network, .gsource(child),
+                type = "spatial")
             x <- .gm_localize_network(x, gobject, sample, site)
             child <- setSpatialNetwork(child, x, spat_unit = spat_unit,
                 name = name, verbose = verbose, ...)

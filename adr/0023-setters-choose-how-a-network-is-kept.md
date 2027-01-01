@@ -42,14 +42,18 @@ object, and so its source, known (`.net_keep_as()`):
 `setNearestNetwork()`, `setSpatialNetwork()` on a `giotto`, and
 `setSpatialNetwork()` on a `giottoMulti` for a network over a shared frame all
 follow this. A sample's network is set in the sample, so it goes to the sample's
-source.
+source. It is put in that form before its IDs lose their `sample::` prefix, so
+only an `igraph` or a store is ever renamed; on a store that rewrites the node
+IDs held in memory, not the files.
 
 ## Consequences
 
 - On an object with a source no `igraph` is built, and the network lands in the
   project and is registered when set, wherever the artifact dump points.
-- A subobject holds an edge table between being built and being set. It is not
-  given out in that state: a network returned as a subobject holds an `igraph`.
+- An `igraph` and a disk store remain the only forms a network has in an object.
+  The edge table is a bridge between being built and being set, and nothing but
+  the conversion has to read it: a network returned as a subobject holds an
+  `igraph`.
 - An edge table does not say whether its edges have a direction, so the builders
   record it in the table's `"directed"` attribute. A table without one is read
   as undirected.
