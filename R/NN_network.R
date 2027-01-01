@@ -402,15 +402,10 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
     }
     if (output == "parquet") {
         package_check("GiottoDisk", repository = "github:giotto-suite/GiottoDisk")
-        # the store records whether edges are directed (kNN) or each pair is
-        # stored once, and its kind
-        store_args <- list(directed = directed,
-            type = switch(type, kNN = "kNN", sNN = "sNN", "spatial"))
         # written to the artifact dump, like every verb's store output
         # (adr/0023)
         store <- GiottoDisk::storeCreate(type = "parquetEdgeStore")
-        return(do.call(GiottoDisk::storeWrite,
-            c(list(store, network_dt), store_args)))
+        return(GiottoDisk::storeWrite(store, network_dt, directed = directed))
     }
     stop(sprintf("[createNetwork] unknown output: %s", output))
 }
@@ -1066,15 +1061,14 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
 # the edge table without an igraph in between, or an igraph when it has no
 # source. The setters decide this because only there is the object known
 # (adr/0023). A store is kept as it is; the save adopts one from elsewhere.
-.net_keep_as <- function(net, gsrc, type) {
+.net_keep_as <- function(net, gsrc) {
     if (is.null(net) || inherits(net, "dataStore")) return(net)
     if (is.null(gsrc)) return(.net_edges_to_igraph(net))
-    if (!type %in% c("kNN", "sNN")) type <- "spatial"
     if (!inherits(net, "data.frame")) {
-        return(GiottoDisk::sourceWrite(gsrc, net, type = type))
+        return(GiottoDisk::sourceWrite(gsrc, net))
     }
     GiottoDisk::sourceWrite(gsrc, data.table::as.data.table(net),
-        store_type = "parquetEdgeStore", type = type,
+        store_type = "parquetEdgeStore",
         directed = .net_edges_directed(net))
 }
 

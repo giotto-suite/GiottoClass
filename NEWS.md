@@ -1,3 +1,8 @@
+# GiottoClass 0.8.27
+
+## changes
+- Networks are written to disk without a `type`, which the GiottoDisk store no longer keeps (GiottoDisk 0.0.0.31). The network object still says what kind it is.
+
 # GiottoClass 0.8.26
 
 ## changes

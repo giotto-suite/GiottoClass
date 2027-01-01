@@ -120,7 +120,7 @@ test_that("setSpatialNetwork auto-writes igraph to parquetEdgeStore on backed go
     expect_s4_class(sn_back@network, "parquetEdgeStore")
 })
 
-test_that("network setters plumb @type + @directed correctly to parquetEdgeStore", {
+test_that("network setters carry @directed to the parquetEdgeStore", {
     skip_if_not_installed("GiottoDisk")
     rlang::local_options(lifecycle_verbosity = "quiet")
 
@@ -163,18 +163,15 @@ test_that("network setters plumb @type + @directed correctly to parquetEdgeStore
     snn_store <- getNearestNetwork(g, output = "nnNetObj",
         spat_unit = "cell", feat_type = "rna",
         nn_type = "sNN", name = "sNN.t")@network
-    expect_equal(snn_store@type, "sNN")
     expect_false(snn_store@directed)
 
     knn_store <- getNearestNetwork(g, output = "nnNetObj",
         spat_unit = "cell", feat_type = "rna",
         nn_type = "kNN", name = "kNN.t")@network
-    expect_equal(knn_store@type, "kNN")
     expect_true(knn_store@directed)
 
     sn_store <- getSpatialNetwork(g, output = "spatialNetworkObj",
         spat_unit = "cell", name = "delaunay.t")@network
-    expect_equal(sn_store@type, "spatial")
     expect_false(sn_store@directed)
 })
 
@@ -657,19 +654,17 @@ test_that("getNearestNetwork serves a disk-backed NN network", {
     expect_equal(igraph::ecount(ig), nrow(dt))
 })
 
-test_that("network stores record direction and kind", {
+test_that("network stores record direction", {
     skip_if_not_installed("GiottoDisk")
     set.seed(1)
     xy <- matrix(runif(200), ncol = 2,
         dimnames = list(paste0("c", 1:100), NULL))
     knn <- createNetwork(xy, kNNNetworkParam(k = 5L, output = "parquet"))
     expect_true(knn@directed)
-    expect_identical(knn@type, "kNN")
     expect_equal(nrow(dplyr::collect(GiottoDisk::storeRead(knn,
         output = "arrow"))), 500L)
     del <- createNetwork(xy, delaunayNetworkParam(output = "parquet"))
     expect_false(del@directed)
-    expect_identical(del@type, "spatial")
 })
 
 # The form a network is kept in is decided when it is set (adr/0023)
