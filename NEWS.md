@@ -1,3 +1,11 @@
+# GiottoClass 0.8.24
+
+## changes
+- A `giottoMulti` with a disk source writes its nearest-neighbour and spatial networks to that source when they are set, as a `giotto` does, instead of keeping them in memory and in its snapshot file.
+
+## bug fixes
+- The kNN `createNearestNetwork()` keeps beside a named sNN takes the sNN's name, with `sNN` changed to `kNN` (`sNN.pca_pc15` keeps `kNN.pca_pc15`). It was always `kNN.<reduction>`, so a second sNN over the same reduction replaced the first one's kNN.
+
 # GiottoClass 0.8.23
 
 ## changes

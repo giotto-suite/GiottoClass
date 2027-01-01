@@ -2124,10 +2124,11 @@ setMethod("setNearestNetwork", signature("gAny"), function(gobject,
     # project vault. `type` is plumbed through so the resulting store's
     # @type slot reflects the actual network kind (kNN vs sNN) instead
     # of the storeWrite default.
-    # Gated on `giotto` for the same reason as setExpression above — this
-    # method dispatches on gAny.
-    if (inherits(gobject, "giotto") && !is.null(gobject@source)) {
-        gsrc <- .gsource(gobject)
+    # A network is the object's own content on a giottoMulti too (unlike its
+    # joint expression, a union of the samples' stores), so it goes to the
+    # object's source whichever class holds it.
+    gsrc <- .gsource(gobject)
+    if (!is.null(gsrc)) {
         if (!inherits(x@network, "dataStore")) {
             store <- GiottoDisk::sourceWrite(gsrc, x@network,
                 type = x@nn_type)
@@ -2406,8 +2407,8 @@ setMethod("setSpatialNetwork", signature("giotto"), function(gobject,
     # Always tagged "spatial" — the underlying graph construction
     # method (delaunay / kNN / Voronoi) is stored on the
     # spatialNetworkObj's @method slot, not the parquetEdgeStore.
-    if (inherits(gobject, "giotto") && !is.null(gobject@source)) {
-        gsrc <- .gsource(gobject)
+    gsrc <- .gsource(gobject)
+    if (!is.null(gsrc)) {
         if (!inherits(x@network, "dataStore")) {
             store <- GiottoDisk::sourceWrite(gsrc, x@network,
                 type = "spatial")
