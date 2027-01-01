@@ -951,8 +951,11 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
     # or that holds no locations, gets none. The network is still the
     # sample's, written into it: `mg[[s]]`, being raw, may then hold a network
     # over fewer cells than it has.
+    # Networks that are kept go into their samples, so they are built in the
+    # samples' own IDs; those returned are merged and need the prefix.
     per <- getSpatialLocations(x, spat_unit = su, name = loc_name,
-        space = space, output = "spatLocsObj", per_sample = TRUE)
+        space = space, output = "spatLocsObj", per_sample = TRUE,
+        local_ids = output == "gobject")
     names_of <- .gm_resolve_axis(x, "spat_unit", su)$map
     nets <- list()
     for (s in names(per)) {

@@ -789,6 +789,47 @@ test_that("a multi keeps its own and its samples' networks by their sources", {
         ignore_attr = TRUE)
 })
 
+test_that("samples' kept networks are built in their own IDs and frames", {
+    mg <- createGiottoMulti(list(a = .net_test_giotto(seed = 1),
+        b = .net_test_giotto(seed = 2)))
+    giottoSpace(mg, "upright") <- perSampleSpace("upright")
+    p <- kNNNetworkParam(k = 4)
+    sl <- gkey(slot = "spatial_locs")
+    keep <- c(paste0("a::", spatIDs(mg@objects$a)[1:20]),
+        paste0("b::", spatIDs(mg@objects$b)[11:40]))
+    for (x in list(mg, subsetGiotto(mg, cell_ids = keep))) {
+        for (space in list(NULL, "upright")) {
+            kept <- createNetwork(x, p, key = sl, space = space, name = "own",
+                verbose = FALSE)
+            back <- createNetwork(x, p, key = sl, space = space,
+                output = "igraph", verbose = FALSE)
+            own <- lapply(c(a = "a", b = "b"), function(s) {
+                kept@objects[[s]]@spatial_network$cell$own@network
+            })
+            for (s in names(own)) {
+                expect_false(any(grepl("::", spatIDs(own[[s]]))))
+                expect_true(all(paste0(s, "::", spatIDs(own[[s]])) %in%
+                    spatIDs(x)))
+            }
+            # returned networks are merged, so theirs carry the prefix
+            expect_equal(igraph::vcount(back), length(spatIDs(x)))
+            expect_equal(igraph::ecount(back),
+                sum(vapply(own, igraph::ecount, 1)))
+        }
+    }
+})
+
+test_that("a shared frame is not read in the samples' own IDs", {
+    mg <- createGiottoMulti(list(a = .net_test_giotto(seed = 1),
+        b = .net_test_giotto(seed = 2)))
+    giottoSpace(mg, "slide") <- combinedSpace(name = "slide",
+        samples = c("a", "b"))
+    per <- getSpatialLocations(mg, per_sample = TRUE, local_ids = TRUE)
+    expect_identical(spatIDs(per$a), spatIDs(mg@objects$a))
+    expect_error(getSpatialLocations(mg, space = "slide", local_ids = TRUE),
+        "need `sample::id`")
+})
+
 test_that("a network returned rather than kept is a graph unless a table is asked for", {
     g <- .net_test_giotto()
     p <- kNNNetworkParam(k = 4)

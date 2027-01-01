@@ -42,9 +42,11 @@ object, and so its source, known (`.net_keep_as()`):
 `setNearestNetwork()`, `setSpatialNetwork()` on a `giotto`, and
 `setSpatialNetwork()` on a `giottoMulti` for a network over a shared frame all
 follow this. A sample's network is set in the sample, so it goes to the sample's
-source. It is put in that form before its IDs lose their `sample::` prefix, so
-only an `igraph` or a store is ever renamed; on a store that rewrites the node
-IDs held in memory, not the files.
+source. `createNetwork()` builds it in the sample's own IDs: the locations are
+read through the multi, for its subset and space, but without the `sample::`
+prefix. A network that does carry one, such as one read from the multi and
+written back, is converted first and then renamed, so only an `igraph` or a store
+ever is.
 
 ## Consequences
 
