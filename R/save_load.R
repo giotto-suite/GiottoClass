@@ -9,7 +9,11 @@
 #'   parent folders go in `dir`. (ignored when `gsource` is managed)
 #' @param dir Directory where to create the folder
 #'   (ignored when `gsource` is managed)
-#' @param method method to save main object: `"RDS"` or `"qs2"`
+#' @param method method to save main object: `"auto"` (default), `"RDS"` or
+#'   `"qs2"`. `"auto"` saves with `qs2` when the qs2 package is installed,
+#'   several times faster to write and read, and as RDS otherwise. `qs2` uses
+#'   `GiottoUtils::determine_cores()` threads unless `method_params` sets
+#'   `nthreads`.
 #' @param method_params additional method parameters for RDS or qs2
 #' @param overwrite Overwrite existing folders
 #' @param export_image logical. Write out an image of the format specified by
@@ -38,7 +42,7 @@ saveGiotto <- function(
         gobject,
         foldername = "saveGiottoDir",
         dir = getwd(),
-        method = c("RDS", "qs2"),
+        method = c("auto", "RDS", "qs2"),
         method_params = list(),
         overwrite = FALSE,
         export_image = TRUE,
@@ -47,7 +51,7 @@ saveGiotto <- function(
         verbose = TRUE,
         ...) {
     # resolved first: a backed object hands one method on to GiottoDisk
-    method <- match.arg(arg = method, choices = c("RDS", "qs2"))
+    method <- .save_method(method)
 
     if (!is.null(gobject@source)) {
         return(GiottoDisk::snapshotSave(gobject@source, gobject,
@@ -201,6 +205,8 @@ saveGiotto <- function(
         "qs2" = {
             package_check(pkg_name = "qs2", repository = "CRAN")
             qs_save_fun <- get("qs_save", asNamespace("qs2"))
+            method_params$nthreads <- method_params$nthreads %||%
+                determine_cores()
             do.call(
                 qs_save_fun,
                 args = c(
@@ -563,6 +569,10 @@ setMethod(".load_external", signature("SpatVector"), function(x, name_fmt, dir,
         # pick a reading function by the file's extension
         read_fun <- .gobject_read_fun(gobject_file)
         full_path <- file.path(path_to_folder, gobject_file)
+        if (grepl("[.]qs2$", gobject_file)) {
+            load_params$nthreads <- load_params$nthreads %||%
+                determine_cores()
+        }
 
         # read in the object
         gobject <- do.call(
@@ -688,6 +698,13 @@ setMethod(".load_external", signature("SpatVector"), function(x, name_fmt, dir,
     }
 
     return(gobject)
+}
+
+# "auto": qs2 when it is installed, else RDS
+.save_method <- function(method) {
+    method <- match.arg(method, choices = c("auto", "RDS", "qs2"))
+    if (method != "auto") return(method)
+    if (requireNamespace("qs2", quietly = TRUE)) "qs2" else "RDS"
 }
 
 # Reader for a saved gobject file, by its extension

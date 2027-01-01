@@ -1,3 +1,8 @@
+# GiottoClass 0.8.25
+
+## changes
+- `saveGiotto()` saves with `qs2` when the qs2 package is installed (`method = "auto"`, the default), several times faster to write and read than RDS, and as RDS otherwise, both to a folder and to a disk source. `qs2` saves and loads use `determine_cores()` threads (set with `options(giotto.cores =)`) unless `nthreads` is given.
+
 # GiottoClass 0.8.24
 
 ## changes
