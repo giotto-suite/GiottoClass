@@ -540,10 +540,11 @@ setMethod("remapIDs", signature("giottoPoints", "missing"),
             "IDs, c(old = \"new\")", call. = FALSE)
     }
     # a rename may change an ID's namespace but never add or nest one
-    new_ns <- lengths(regmatches(rename, gregexpr(.gm_id_sep, rename,
-        fixed = TRUE)))
+    pos <- regexpr(.gm_id_sep, rename, fixed = TRUE)
+    has_ns <- pos > 0L
+    after <- substring(rename[has_ns], pos[has_ns] + nchar(.gm_id_sep))
     old_ns <- grepl(.gm_id_sep, old, fixed = TRUE)
-    if (any(new_ns > 1L | (new_ns == 1L & !old_ns))) {
+    if (any(has_ns & !old_ns) || any(grepl(.gm_id_sep, after, fixed = TRUE))) {
         stop(site, " new IDs can contain '", .gm_id_sep, "' only to change ",
             "the namespace of an ID that has one; set one with `namespace =`",
             call. = FALSE)
