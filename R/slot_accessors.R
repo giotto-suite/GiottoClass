@@ -2121,14 +2121,12 @@ setMethod("setNearestNetwork", signature("gAny"), function(gobject,
     # setPolygonInfo / setFeatureInfo: when the gobject has a gsource
     # backend and the network is in-memory (an edge table or igraph, not a
     # dataStore), write through to a parquetEdgeStore so the artifact lives
-    # in the project vault. `type` is plumbed through so the resulting
-    # store's @type slot reflects the actual network kind (kNN vs sNN)
-    # instead of the storeWrite default. Without a backend an edge table
-    # becomes an igraph (.net_keep_as()).
+    # in the project vault. Without a backend an edge table becomes an igraph
+    # (.net_keep_as()).
     # A network is the object's own content on a giottoMulti too (unlike its
     # joint expression, a union of the samples' stores), so it goes to the
     # object's source whichever class holds it.
-    x@network <- .net_keep_as(x@network, .gsource(gobject), type = x@nn_type)
+    x@network <- .net_keep_as(x@network, .gsource(gobject))
 
     gobject@nn_network[[spat_unit]][[feat_type]][[nn_type]][[name]] <- x
     if (isTRUE(initialize)) return(initialize(gobject))
@@ -2398,10 +2396,7 @@ setMethod("setSpatialNetwork", signature("giotto"), function(gobject,
     x <- methods::initialize(x)
 
     # Write to disk if needed (see setNearestNetwork for rationale).
-    # Always tagged "spatial" — the underlying graph construction
-    # method (delaunay / kNN / Voronoi) is stored on the
-    # spatialNetworkObj's @method slot, not the parquetEdgeStore.
-    x@network <- .net_keep_as(x@network, .gsource(gobject), type = "spatial")
+    x@network <- .net_keep_as(x@network, .gsource(gobject))
 
     slot(gobject, "spatial_network")[[spat_unit]][[name]] <- x
     if (isTRUE(initialize)) return(initialize(gobject))

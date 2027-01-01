@@ -4256,8 +4256,7 @@ setMethod("setSpatialNetwork", signature("giottoMulti"),
             child <- gobject@objects[[sample]]
             # kept in the sample's form first, so only a graph or a store is
             # ever renamed (adr/0023)
-            x@network <- .net_keep_as(x@network, .gsource(child),
-                type = "spatial")
+            x@network <- .net_keep_as(x@network, .gsource(child))
             x <- .gm_localize_network(x, gobject, sample, site)
             child <- setSpatialNetwork(child, x, spat_unit = spat_unit,
                 name = name, verbose = verbose, ...)
@@ -4281,8 +4280,7 @@ setMethod("setSpatialNetwork", signature("giottoMulti"),
                 '" already exists and will be replaced with new spatial network')
         }
         if (inherits(x, "spatialNetworkObj")) {
-            x@network <- .net_keep_as(x@network, .gsource(gobject),
-                type = "spatial")
+            x@network <- .net_keep_as(x@network, .gsource(gobject))
         }
         gobject@spatial_network <- .gm_joint_assign(
             gobject@spatial_network, c(su, nm), x)
