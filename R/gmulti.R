@@ -3797,9 +3797,17 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
 #' view's narrowing applied, the space's per-sample chain applied, and IDs
 #' promoted to `sample::id`. The one read path behind the getter and
 #' `.gm_fused_spatlocs()`. `space` is a resolved space object (or `NULL`).
+#'
+#' `local_ids = TRUE` leaves the IDs the sample's own, for content that goes
+#' back into that sample. Samples reuse IDs, so it is refused for a
+#' combinedSpace, whose members are read together.
 #' @noRd
 .gm_spatlocs_by_sample <- function(gobject, spat_unit = NULL, name = NULL,
-    samples = NULL, space = NULL, vw = NULL, ...) {
+    samples = NULL, space = NULL, vw = NULL, local_ids = FALSE, ...) {
+    if (local_ids && inherits(space, "combinedSpace")) {
+        stop("[gmulti getSpatialLocations] samples read together in a ",
+            "combinedSpace need `sample::id` IDs", call. = FALSE)
+    }
     su <- spat_unit %||% .gm_default_handle(gobject, "spat_unit")
     by_sample <- .gm_cells_by_sample(gobject, su, vw$cells)
     objs <- .gm_skip_emptied(.gm_read_objects(gobject, samples, vw),
@@ -3824,6 +3832,7 @@ setMethod("getSpatialEnrichment", "giottoMulti", function(gobject,
                 "returned more than one set of locations; pass a single ",
                 "`name`."), nm), call. = FALSE)
         }
+        if (local_ids) return(sl)
         .gm_with_id_map(gobject, remapIDs(sl, namespace = nm))
     }), objs)
 }
@@ -4171,8 +4180,9 @@ setMethod("getSpatialNetwork", signature("giottoMulti"),
     if (all(vapply(graphs, igraph::is_igraph, logical(1L)))) {
         return(.gm_union_graphs(graphs))
     }
-    if (any(vapply(graphs, function(g) is.null(g) || igraph::is_igraph(g),
-        logical(1L)))) {
+    if (any(vapply(graphs, function(graph) {
+        is.null(graph) || igraph::is_igraph(graph)
+    }, logical(1L)))) {
         return(NULL)
     }
     # rbind2()'s ANY method is base rbind(), which does not apply
@@ -4244,6 +4254,10 @@ setMethod("setSpatialNetwork", signature("giottoMulti"),
                     call. = FALSE)
             }
             child <- gobject@objects[[sample]]
+            # kept in the sample's form first, so only a graph or a store is
+            # ever renamed (adr/0023)
+            x@network <- .net_keep_as(x@network, .gsource(child),
+                type = "spatial")
             x <- .gm_localize_network(x, gobject, sample, site)
             child <- setSpatialNetwork(child, x, spat_unit = spat_unit,
                 name = name, verbose = verbose, ...)
@@ -4265,6 +4279,10 @@ setMethod("setSpatialNetwork", signature("giottoMulti"),
             su), nm))) {
             vmsg(.v = verbose, '> "', nm,
                 '" already exists and will be replaced with new spatial network')
+        }
+        if (inherits(x, "spatialNetworkObj")) {
+            x@network <- .net_keep_as(x@network, .gsource(gobject),
+                type = "spatial")
         }
         gobject@spatial_network <- .gm_joint_assign(
             gobject@spatial_network, c(su, nm), x)

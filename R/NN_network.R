@@ -110,14 +110,15 @@ setClass("delaunayNetworkParam", contains = "networkParam")
 #'   default 200 -- the recall/speed dial. Higher values search more of the
 #'   graph, moving the result closer to the exact `"dbscan"` answer at the cost
 #'   of query time.
-#' @param output one of `"auto"`, `"data.table"`, `"igraph"`, `"parquet"`
+#' @param output `"data.table"` of edges (default), `"igraph"`, or `"parquet"`
+#'   for a GiottoDisk `parquetEdgeStore` written to the artifact dump
 #' @export
 kNNNetworkParam <- function(k = 30L, filter = FALSE,
         maximum_distance = NULL, minimum_k = 0L,
         weight_fun = function(d) 1 / (1 + d),
         include_weight = TRUE, include_distance = TRUE,
         include_connectivity = FALSE, include_jaccard = FALSE,
-        output = c("auto", "data.table", "igraph", "parquet"),
+        output = c("data.table", "igraph", "parquet"),
         engine = c("dbscan", "hnsw"), ef = 200) {
     output <- match.arg(output)
     engine <- match.arg(engine)
@@ -180,14 +181,15 @@ kNNNetworkParam <- function(k = 30L, filter = FALSE,
 #'   default 200 -- the recall/speed dial. Higher values search more of the
 #'   graph, moving the result closer to the exact `"dbscan"` answer at the cost
 #'   of query time.
-#' @param output one of `"auto"`, `"data.table"`, `"igraph"`, `"parquet"`
+#' @param output `"data.table"` of edges (default), `"igraph"`, or `"parquet"`
+#'   for a GiottoDisk `parquetEdgeStore` written to the artifact dump
 #' @export
 sNNNetworkParam <- function(k = 30L, top_shared = 3L, minimum_shared = 5L,
         method = c("giotto", "jaccard"), prune = 1 / 15,
         weight_fun = function(d) 1 / (1 + d),
         include_weight = TRUE, include_distance = TRUE,
         include_connectivity = FALSE, include_jaccard = NULL,
-        output = c("auto", "data.table", "igraph", "parquet"),
+        output = c("data.table", "igraph", "parquet"),
         engine = c("dbscan", "hnsw"), ef = 200) {
     output <- match.arg(output)
     engine <- match.arg(engine)
@@ -229,7 +231,8 @@ sNNNetworkParam <- function(k = 30L, top_shared = 3L, minimum_shared = 5L,
 #' @param minimum_k minimum neighbours per node when filtering
 #' @param weight_fun function mapping distance to weight
 #' @param include_weight,include_distance include columns in output
-#' @param output one of `"auto"`, `"data.table"`, `"igraph"`, `"parquet"`
+#' @param output `"data.table"` of edges (default), `"igraph"`, or `"parquet"`
+#'   for a GiottoDisk `parquetEdgeStore` written to the artifact dump
 #' @param options *geometry only.* passed to `geometry::delaunayn`
 #' @param Y,j,S *RTriangle only.* passed to `RTriangle::triangulate`
 #' @export
@@ -238,7 +241,7 @@ delaunayNetworkParam <- function(
         maximum_distance = "auto", minimum_k = 0L,
         weight_fun = function(d) 1 / d,
         include_weight = TRUE, include_distance = TRUE,
-        output = c("auto", "data.table", "igraph", "parquet"),
+        output = c("data.table", "igraph", "parquet"),
         options = "Pp", Y = TRUE, j = TRUE, S = 0) {
     method <- match.arg(method)
     output <- match.arg(output)
@@ -280,7 +283,8 @@ delaunayNetworkParam <- function(
 #'   regions, which otherwise drop out of the network entirely. Default `0`.
 #' @param weight_fun function mapping distance to weight
 #' @param include_weight,include_distance logical
-#' @param output one of `"auto"`, `"data.table"`, `"igraph"`, `"parquet"`
+#' @param output `"data.table"` of edges (default), `"igraph"`, or `"parquet"`
+#'   for a GiottoDisk `parquetEdgeStore` written to the artifact dump
 #' @returns a `radiusNetworkParam` object
 #' @examples
 #' p <- radiusNetworkParam(eps = 25)
@@ -289,7 +293,7 @@ radiusNetworkParam <- function(eps,
         minimum_k = 0L,
         weight_fun = function(d) 1 / (1 + d),
         include_weight = TRUE, include_distance = TRUE,
-        output = c("auto", "data.table", "igraph", "parquet")) {
+        output = c("data.table", "igraph", "parquet")) {
     output <- match.arg(output)
     checkmate::assert_number(eps, lower = 0, finite = TRUE)
     checkmate::assert_count(minimum_k)
@@ -333,11 +337,11 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
 
 # createNetwork methods ####
 
-# Internal helper: post-process the edge data.table from a backend helper
+# Internal helper: post-process the edge data.table from a builder helper
 # and emit per the param's `output` slot. Centralizes node_id substitution,
 # column trim, directionality handling, and output dispatch.
 .finalize_network <- function(network_dt, x, node_ids, type, directed, param,
-        backend = NULL, verbose = NULL) {
+        verbose = NULL) {
     # NSE vars
     from <- to <- NULL
 
@@ -385,11 +389,10 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
 
     # resolve output
     output <- param$output
-    if (output == "auto") {
-        output <- if (is.null(backend)) "data.table" else "parquet"
-    }
 
     if (output == "data.table") {
+        # an edge table does not itself say whether its edges have a direction
+        data.table::setattr(network_dt, "directed", directed)
         return(network_dt)
     }
     if (output == "igraph") {
@@ -403,15 +406,11 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
         # stored once, and its kind
         store_args <- list(directed = directed,
             type = switch(type, kNN = "kNN", sNN = "sNN", "spatial"))
-        if (is.null(backend)) {
-            # storeCreate handles dump-path resolution when no path supplied
-            store <- GiottoDisk::storeCreate(type = "parquetEdgeStore")
-            return(do.call(GiottoDisk::storeWrite,
-                c(list(store, network_dt), store_args)))
-        }
-        # write through the supplied source backend
-        return(do.call(GiottoDisk::sourceWrite, c(list(backend, network_dt,
-            store_type = "parquetEdgeStore"), store_args)))
+        # written to the artifact dump, like every verb's store output
+        # (adr/0023)
+        store <- GiottoDisk::storeCreate(type = "parquetEdgeStore")
+        return(do.call(GiottoDisk::storeWrite,
+            c(list(store, network_dt), store_args)))
     }
     stop(sprintf("[createNetwork] unknown output: %s", output))
 }
@@ -449,7 +448,7 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
 #' calls keep their meaning; the column clustering weights by is named
 #' separately.
 setMethod("createNetwork", signature("matrix", "kNNNetworkParam"),
-    function(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...) {
+    function(x, param, node_ids = NULL, verbose = NULL, ...) {
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
                 "[createNetwork] empty matrix provided.
@@ -470,7 +469,7 @@ setMethod("createNetwork", signature("matrix", "kNNNetworkParam"),
             verbose = verbose, ...
         )
         .finalize_network(dt, x = x, node_ids = node_ids,
-            type = "kNN", directed = TRUE, param = param, backend = backend,
+            type = "kNN", directed = TRUE, param = param,
             verbose = verbose)
     }
 )
@@ -478,7 +477,7 @@ setMethod("createNetwork", signature("matrix", "kNNNetworkParam"),
 
 #' @rdname createNetwork
 setMethod("createNetwork", signature("matrix", "radiusNetworkParam"),
-    function(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...) {
+    function(x, param, node_ids = NULL, verbose = NULL, ...) {
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
                 "[createNetwork] empty matrix provided.
@@ -495,13 +494,13 @@ setMethod("createNetwork", signature("matrix", "radiusNetworkParam"),
         )
         .finalize_network(dt, x = x, node_ids = node_ids,
             type = "radius", directed = FALSE, param = param,
-            backend = backend, verbose = verbose)
+            verbose = verbose)
     }
 )
 
 #' @rdname createNetwork
 setMethod("createNetwork", signature("matrix", "sNNNetworkParam"),
-    function(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...) {
+    function(x, param, node_ids = NULL, verbose = NULL, ...) {
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
                 "[createNetwork] empty matrix provided.
@@ -527,14 +526,14 @@ setMethod("createNetwork", signature("matrix", "sNNNetworkParam"),
         # `rank` is per-source and ill-defined after symmetrization — dropped.
         dt <- .undirected_unique(dt)
         .finalize_network(dt, x = x, node_ids = node_ids,
-            type = "sNN", directed = FALSE, param = param, backend = backend,
+            type = "sNN", directed = FALSE, param = param,
             verbose = verbose)
     }
 )
 
 #' @rdname createNetwork
 setMethod("createNetwork", signature("matrix", "delaunayNetworkParam"),
-    function(x, param, node_ids = NULL, verbose = NULL, backend = NULL, ...) {
+    function(x, param, node_ids = NULL, verbose = NULL, ...) {
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
                 "[createNetwork] empty matrix provided.
@@ -575,7 +574,7 @@ setMethod("createNetwork", signature("matrix", "delaunayNetworkParam"),
         dt <- do.call(helper, c(helper_args, list(...)))$delaunay_network_DT
         .finalize_network(dt, x = x, node_ids = node_ids,
             type = "delaunay", directed = FALSE, param = param,
-            backend = backend, verbose = verbose)
+            verbose = verbose)
     }
 )
 
@@ -607,7 +606,6 @@ setMethod("createNetwork", signature("matrix", "missing"),
             include_weight = TRUE,
             as.igraph = TRUE,
             verbose = NULL,
-            backend = NULL,
             ...) {
         if (length(x) == 0L) {
             stop(wrap_txt(errWidth = TRUE,
@@ -645,7 +643,7 @@ setMethod("createNetwork", signature("matrix", "missing"),
 
         do.call(createNetwork, c(
             list(x = x, param = param, node_ids = node_ids,
-                verbose = verbose, backend = backend),
+                verbose = verbose),
             method_args
         ))
     }
@@ -768,8 +766,9 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             dim_reduction_name = dim_reduction_name,
             spat_loc_name = spat_loc_name,
             expression_values = expression_values)
-        # the network is wrapped in a subobject, which holds a graph
-        if (!identical(param$output, "parquet")) param$output <- "igraph"
+        # the edge table is the result; the setter gives it the form its
+        # object keeps (adr/0023)
+        if (!identical(param$output, "parquet")) param$output <- "data.table"
         given <- list(spat_unit = spat_unit, feat_type = feat_type,
             dim_reduction_to_use = dim_reduction_to_use,
             dim_reduction_name = dim_reduction_name,
@@ -849,6 +848,8 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
 # A network in the form `output` asks for, from the subobject it was built
 # as.
 .net_output <- function(obj, output) {
+    # a returned subobject holds a graph, not the edge table it was built as
+    if (output != "data.table") obj@network <- .net_edges_to_igraph(obj@network)
     switch(output,
         gobject = obj,
         spatialNetworkObj = ,
@@ -870,10 +871,10 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
     dt <- sl[]
     cols <- .net_dims(intersect(c("sdimx", "sdimy", "sdimz"), names(dt)),
         dimensions_to_use, default = "all")
-    g <- createNetwork(as.matrix(dt[, cols, with = FALSE]), param,
+    net <- createNetwork(as.matrix(dt[, cols, with = FALSE]), param,
         node_ids = dt$cell_ID, verbose = verbose, ...)
     create_spat_net_obj(name = name, method = .net_method_record(param),
-        parameters = parameters, network = g, spat_unit = spat_unit,
+        parameters = parameters, network = net, spat_unit = spat_unit,
         provenance = prov(sl))
 }
 
@@ -950,8 +951,11 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
     # or that holds no locations, gets none. The network is still the
     # sample's, written into it: `mg[[s]]`, being raw, may then hold a network
     # over fewer cells than it has.
+    # Networks that are kept go into their samples, so they are built in the
+    # samples' own IDs; those returned are merged and need the prefix.
     per <- getSpatialLocations(x, spat_unit = su, name = loc_name,
-        space = space, output = "spatLocsObj", per_sample = TRUE)
+        space = space, output = "spatLocsObj", per_sample = TRUE,
+        local_ids = output == "gobject")
     names_of <- .gm_resolve_axis(x, "spat_unit", su)$map
     nets <- list()
     for (s in names(per)) {
@@ -960,7 +964,11 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             x <- setSpatialNetwork(x, sn, spat_unit = names_of[[s]],
                 name = name, sample = s, verbose = verbose)
         } else {
-            nets[[s]] <- sn
+            nets[[s]] <- if (output == "data.table") {
+                sn
+            } else {
+                .net_output(sn, "spatialNetworkObj")
+            }
         }
     }
     if (output == "gobject") return(x)
@@ -1016,8 +1024,8 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             verbose = verbose), if (!is.null(nn)) list(nn_network = nn),
             dots))
     }
-    wrap <- function(g, nm, type) {
-        create_nn_net_obj(name = nm, nn_type = type, network = g,
+    wrap <- function(net, nm, type) {
+        create_nn_net_obj(name = nm, nn_type = type, network = net,
             spat_unit = spatUnit(input), feat_type = featType(input),
             provenance = prov(input), misc = list(nn_input = nn_input))
     }
@@ -1033,8 +1041,8 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             engine = param$engine, ef = param$ef), dots))
         # the kNN carries connectivity as the sNN does; jaccard only when it
         # was asked for, not when it is the jaccard sNN's own weight
-        knn_param <- kNNNetworkParam(k = param$k, output = "igraph",
-            engine = param$engine, ef = param$ef,
+        knn_param <- kNNNetworkParam(k = param$k,
+            output = param$output, engine = param$engine, ef = param$ef,
             include_connectivity = isTRUE(param$include_connectivity),
             include_jaccard = isTRUE(param$include_jaccard) &&
                 !identical(param$method, "jaccard"))
@@ -1052,6 +1060,37 @@ setMethod("createNetwork", signature("gAny", "networkParam"),
             nn_type = "kNN", name = knn_name, verbose = verbose)
     }
     x
+}
+
+# The form an object keeps a network in: a store in its source, written from
+# the edge table without an igraph in between, or an igraph when it has no
+# source. The setters decide this because only there is the object known
+# (adr/0023). A store is kept as it is; the save adopts one from elsewhere.
+.net_keep_as <- function(net, gsrc, type) {
+    if (is.null(net) || inherits(net, "dataStore")) return(net)
+    if (is.null(gsrc)) return(.net_edges_to_igraph(net))
+    if (!type %in% c("kNN", "sNN")) type <- "spatial"
+    if (!inherits(net, "data.frame")) {
+        return(GiottoDisk::sourceWrite(gsrc, net, type = type))
+    }
+    GiottoDisk::sourceWrite(gsrc, data.table::as.data.table(net),
+        store_type = "parquetEdgeStore", type = type,
+        directed = .net_edges_directed(net))
+}
+
+# An edge table as the igraph it describes; anything else is returned as is.
+.net_edges_to_igraph <- function(net) {
+    if (!inherits(net, "data.frame")) return(net)
+    directed <- .net_edges_directed(net)
+    cols <- c("from", "to", setdiff(names(net), c("from", "to")))
+    igraph::graph_from_data_frame(
+        data.table::as.data.table(net)[, cols, with = FALSE],
+        directed = directed)
+}
+
+# Undirected unless the table says otherwise (.finalize_network())
+.net_edges_directed <- function(net) {
+    isTRUE(attr(net, "directed", exact = TRUE))
 }
 
 # The kNN kept beside an sNN follows the sNN's name, so two sNNs over one
