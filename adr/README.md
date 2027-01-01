@@ -112,6 +112,7 @@ record's *References*. 0006 onward carry them.
 | [0017](0017-subobjects-keep-ids-as-names.md) | Subobjects keep their IDs as names; a central ID registry was rejected | Rejected | 2026-12-17 |
 | [0018](0018-spatvalues-reads-through-the-coordinators-carrier.md) | `spatValues()` reads through the coordinator's carrier; units join on shared IDs | Proposed | 2026-12-18 |
 | [0019](0019-multi-feature-metadata-keeps-agreed-columns.md) | A multi's assembled feature metadata keeps only the columns its samples agree on | Accepted | 2026-12-22 |
+| [0022](0022-subobject-lists-are-the-storage-layer.md) | `[[` and `as.list()` are the storage layer; a multi's samples go in through `setGiotto()` | Proposed | 2026-12-23 |
 | [0023](0023-setters-choose-how-a-network-is-kept.md) | Param and data class choose how a network is built; the setter chooses how it is kept | Proposed | 2026-12-28 |
 
 ## Backfill candidates

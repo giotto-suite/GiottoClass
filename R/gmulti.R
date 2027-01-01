@@ -204,6 +204,36 @@ giottoMulti <- setClass(
 )
 
 
+#' @title A sample of a giottoMulti
+#' @name gmultiSample-class
+#' @aliases gmultiSample
+#' @description
+#' What [as.list()] returns for each sample of a `giottoMulti`: the sample's
+#' `giotto` object with its name and position, so [setGiotto()] can put it
+#' back as that sample, in that place. A multi's joint results line up with
+#' its samples in order.
+#' @slot name `character` the sample's name
+#' @slot object `giotto` the sample
+#' @slot position `integer` the sample's place among the multi's samples;
+#'   `NA` adds it after them, or keeps its place when it replaces one
+#' @exportClass gmultiSample
+setClass("gmultiSample",
+    slots = c(name = "character", object = "giotto", position = "integer"),
+    prototype = list(position = NA_integer_))
+
+.gm_sample <- function(name, object, position = NA_integer_) {
+    methods::new("gmultiSample", name = name, object = object,
+        position = as.integer(position))
+}
+
+#' @noRd
+setMethod("show", signature("gmultiSample"), function(object) {
+    cat(sprintf("An object of class gmultiSample: sample '%s'\n",
+        object@name))
+    invisible(object)
+})
+
+
 # INITIALIZE ####
 
 #' @noRd
@@ -280,9 +310,7 @@ setMethod("initialize", signature("giottoMulti"), function(.Object, objects = NU
     # naming a departed child is caught at resolution instead, where the
     # error can name the missing member.
     cur_sig <- .gm_compute_sig(.Object@objects)
-    children_changed <- !identical(cur_sig, .Object@id_sig) ||
-        !.gm_idmap_matches(.Object@id_map$cells, .Object@objects, "cell_ID") ||
-        !.gm_idmap_matches(.Object@id_map$feats, .Object@objects, "feat_ID")
+    children_changed <- .gm_population_changed(.Object, cur_sig)
     if (children_changed) {
         .Object@id_sig <- cur_sig
         .Object@cell_ID <- NULL
@@ -406,40 +434,105 @@ setMethod("[[", signature(x = "giottoMulti", i = "ANY", j = "missing"),
 setReplaceMethod("[[",
     signature(x = "giottoMulti", i = "ANY", j = "missing", value = "giotto"),
     function(x, i, j, ..., initialize = TRUE, value) {
-        # Collision, arriving from the child side. See `gmultiGroup<-` for
-        # the group side and for why neither side defers to resolution.
-        if (is.character(i) && length(i) == 1L && i %in% names(x@groups)) {
-            stop("[giottoMulti] '", i, "' is already a registered group ",
-                "(see gmultiGroups()). A child and a group cannot share a ",
-                "name; drop the group first with gmultiGroup(x, '", i,
-                "') <- NULL.", call. = FALSE)
+        if (!is.character(i)) {
+            if (!is.numeric(i) || length(i) != 1L || i > length(x@objects)) {
+                stop("[giottoMulti] name the child to add", call. = FALSE)
+            }
+            i <- names(x@objects)[[i]]
         }
-
-        # Children are edited only while nothing at the multi level was
-        # built over them. Views and spaces are re-resolved on every read and
-        # the registry is rebuilt below, so they stay valid; joint results
-        # and the frozen subset would silently go stale.
-        built <- .gm_multi_level_results(x)
-        if (length(built) > 0L) {
-            stop(sprintf(paste0(
-                "[giottoMulti] cannot add or replace child '%s': the multi ",
-                "holds results built over its current children (%s). Edit ",
-                "children before subsetting or computing at the multi level, ",
-                "or start again from them: createGiottoMulti(mg@objects)."),
-                i, paste(built, collapse = ", ")), call. = FALSE)
-        }
-
-        .gm_refuse_namespaced_child(value, i)
-        x@objects[[i]] <- value
         # Default: re-initialize so id_map rebuilds and @mapping auto-seeds
         # the new sample (plan Q1). Cost is a length-vector signature check on
         # N children (microseconds). Bulk-add callers can pass
         # `initialize = FALSE` and run `initialize(mg)` once at the end to
         # amortize.
-        if (isTRUE(initialize)) x <- initialize(x)
-        x
+        .gm_put_samples(x, stats::setNames(list(value), i),
+            initialize = initialize)
     }
 )
+
+# Add or replace samples: what `[[<-` and setGiotto(<giottoMulti>, <giotto>,
+# sample =) do, one sample or a batch (a list put back by setGiotto()).
+# `positions` (named by sample, NA for none) places samples; the others keep
+# their relative order in the places left.
+# Samples are edited only while nothing at the multi level was built over
+# them: joint results are refused outright. The frozen subset is IDs only, so
+# it stays valid when the edit leaves every sample's IDs as they were (a
+# multi rebuilt from its own as.list()); any other edit would clear it.
+# Views and spaces are re-resolved on every read, so they stay valid.
+.gm_put_samples <- function(x, samples, initialize = TRUE,
+    positions = NULL) {
+    nms <- names(samples)
+    if (is.null(nms) || anyNA(nms) || !all(nzchar(nms)) || anyDuplicated(nms)) {
+        stop("[giottoMulti] each sample needs its own name", call. = FALSE)
+    }
+    for (nm in nms) {
+        # Collision, arriving from the child side. See `gmultiGroup<-` for
+        # the group side and for why neither side defers to resolution.
+        if (nm %in% names(x@groups)) {
+            stop("[giottoMulti] '", nm, "' is already a registered group ",
+                "(see gmultiGroups()). A child and a group cannot share a ",
+                "name; drop the group first with gmultiGroup(x, '", nm,
+                "') <- NULL.", call. = FALSE)
+        }
+        .gm_refuse_namespaced_child(samples[[nm]], nm)
+    }
+    built <- .gm_populated_joint_slots(x)
+    subset <- length(x@cell_ID) > 0L || length(x@feat_ID) > 0L
+    x@objects[nms] <- samples
+    x@objects <- x@objects[.gm_sample_order(names(x@objects), positions)]
+    if (subset && .gm_population_changed(x)) built <- c(built, "subset")
+    if (length(built) > 0L) {
+        stop(sprintf(paste0(
+            "[giottoMulti] cannot add or replace child '%s': the multi ",
+            "holds results built over its current children (%s). Edit ",
+            "children before subsetting or computing at the multi level, ",
+            "or start again from them: createGiottoMulti(mg@objects)."),
+            paste(nms, collapse = "', '"), paste(built, collapse = ", ")),
+            call. = FALSE)
+    }
+    if (isTRUE(initialize)) x <- initialize(x)
+    x
+}
+
+# The sample order once `positions` (named, NA for none) are taken: those
+# with a position go there, the rest keep their order in the places left
+.gm_sample_order <- function(current, positions) {
+    positions <- positions[!is.na(positions)]
+    if (!length(positions)) return(current)
+    n <- length(current)
+    if (anyDuplicated(positions) || any(positions < 1L | positions > n)) {
+        stop(sprintf(paste0("[giottoMulti] sample positions must be ",
+            "distinct and between 1 and %d"), n), call. = FALSE)
+    }
+    out <- rep(NA_character_, n)
+    out[positions] <- names(positions)
+    out[is.na(out)] <- setdiff(current, names(positions))
+    out
+}
+
+# Whether the children's IDs differ from those the cached ID maps and
+# signature were built from (`sig`: their current signature)
+.gm_population_changed <- function(x, sig = .gm_compute_sig(x@objects)) {
+    !identical(sig, x@id_sig) ||
+        !.gm_idmap_matches(x@id_map$cells, x@objects, "cell_ID") ||
+        !.gm_idmap_matches(x@id_map$feats, x@objects, "feat_ID")
+}
+
+# A giottoMulti holding everything of `x` that is not a sample or a joint
+# subobject: uid and versions, source, instructions, parameters, mapping,
+# groups, views, spaces, the frozen subset and the ID caches it is keyed by.
+# setGiotto(.multi_shell(x), as.list(x)) rebuilds `x`, as .giotto_shell()
+# does for a giotto.
+.MULTI_SHELL_SLOTS <- c("id_map", "id_sig", "mapping", "groups",
+    "expression_feat", "cell_ID", "feat_ID", "instructions", "parameters",
+    "versions", "misc", "source", "view", "spaces")
+.multi_shell <- function(x) {
+    sh <- methods::new("giottoMulti")
+    for (s in .MULTI_SHELL_SLOTS) {
+        methods::slot(sh, s, check = FALSE) <- methods::slot(x, s)
+    }
+    sh
+}
 
 #' @noRd
 setMethod("[", signature(x = "giottoMulti", i = "ANY"),
