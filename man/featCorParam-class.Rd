@@ -5,7 +5,7 @@
 \alias{featCorParam-class}
 \title{Feature correlation parameter}
 \description{
-Parameter class for \code{\link[=analyzeData]{analyzeData()}} returning the feature x feature
+Parameter class for \code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}} returning the feature x feature
 correlation matrix. See \code{\link[=featCorParam]{featCorParam()}}.
 }
 \seealso{

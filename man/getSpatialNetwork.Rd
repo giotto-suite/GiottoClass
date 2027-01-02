@@ -83,8 +83,8 @@ the first sample's \code{parameters} and none of their \code{misc};
 \code{output = "outputObj"} needs a single sample or \code{per_sample = TRUE}. An
 edge table (\code{"networkDT"}, \code{"unfiltered"}) is the samples' tables stacked,
 with no merged graph built, so it is the cheap form for several samples.
-A merged graph is built in memory, so for disk-backed networks it takes one
-sample, \code{per_sample = TRUE} or an edge table.
+Disk-backed networks merge into one disk-backed network when their class
+combines with \code{rbind2()}, without being read into memory.
 }
 \examples{
 g <- GiottoData::loadGiottoMini("visium")

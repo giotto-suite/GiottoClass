@@ -33,7 +33,7 @@ giotto method.}
 A \code{spatialSmoothParam} object.
 }
 \description{
-Parameters for \code{\link[=processData]{processData()}} to replace each cell's values with a
+Parameters for \code{\link[GiottoGenerics:processData]{GiottoGenerics::processData()}} to replace each cell's values with a
 weighted average of its own values and its neighbours' mean:
 \deqn{s_j = (1 - b) x_j + b \frac{1}{d_j} \sum_{i \sim j} w_{ij} x_i}
 where \eqn{d_j} is the summed weight of cell \eqn{j}'s edges. Edges count

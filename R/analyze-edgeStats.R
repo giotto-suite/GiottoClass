@@ -42,7 +42,7 @@ NULL
 #' @name edgeStatsParam-class
 #' @title Edge statistics parameters
 #' @description
-#' Parameter class for [analyzeData()] that computes, per feature, the sums
+#' Parameter class for [GiottoGenerics::analyzeData()] that computes, per feature, the sums
 #' over a spatial network from which edge statistics such as Moran's I,
 #' Geary's C and join counts are derived. Build it with [edgeStatsParam()].
 #' @seealso [edgeStatsParam()]
@@ -55,7 +55,7 @@ setClass("edgeStatsParam", contains = "analyzeParam")
 #' @title Edge statistics parameters
 #' @name edgeStatsParam
 #' @description
-#' Settings for [analyzeData()] that compute per-feature sums over a spatial
+#' Settings for [GiottoGenerics::analyzeData()] that compute per-feature sums over a spatial
 #' network: power sums of the values, degree-weighted sums, and the sum over
 #' edges of the product of the values at both ends.
 #' @param weighted logical. Use the network's `weight` column (`TRUE`) or
@@ -66,7 +66,7 @@ setClass("edgeStatsParam", contains = "analyzeParam")
 #' m <- Matrix::rsparsematrix(4, 6, 0.6, rand.x = function(n) rpois(n, 3) + 1)
 #' dimnames(m) <- list(paste0("g", 1:4), paste0("c", 1:6))
 #' net <- data.frame(from = paste0("c", 1:5), to = paste0("c", 2:6))
-#' analyzeData(m, edgeStatsParam(), network = net)
+#' GiottoGenerics::analyzeData(m, edgeStatsParam(), network = net)
 #' @export
 edgeStatsParam <- function(weighted = FALSE, ...) {
     checkmate::assert_flag(weighted)
@@ -78,7 +78,7 @@ edgeStatsParam <- function(weighted = FALSE, ...) {
 
 # methods ####
 
-#' @rdname analyzeData
+#' @rdname analyzeData-methods
 #' @param network for an [edgeStatsParam-class]: the spatial network, as a
 #' `data.frame` with `from` and `to` columns of cell IDs (plus `weight` when
 #' weighted), one row per edge, or an `igraph`.

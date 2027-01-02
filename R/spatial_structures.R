@@ -383,7 +383,7 @@ createSpatialKNNnetwork <- function(gobject,
 #' `giottoMulti` the frame decides the job: a `combinedSpace` builds one
 #' network across its members, stored on the multi; otherwise each sample
 #' gets a network built in its own frame, written into that sample. See
-#' *Spatial networks* in [createNetwork()].
+#' *Spatial networks* in [GiottoGenerics::createNetwork()].
 #'
 #' This is **not** a sample selector. An artifact generator takes none,
 #' because once the rows are in a slot nothing downstream can tell which

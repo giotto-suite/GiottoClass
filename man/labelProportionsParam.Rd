@@ -25,7 +25,7 @@ labelProportionsParam(
 \item{labels}{character. Cell metadata column with labels to compose.}
 
 \item{group_method}{character. One of \code{"table"}, \code{"spatialnetwork"},
-\code{"polygon"}. Used by the \code{\link[=analyzeData]{analyzeData()}} giotto-class router to pick
+\code{"polygon"}. Used by the \code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}} giotto-class router to pick
 the primary data class to dispatch on.}
 
 \item{groups, column_cell_id, column_group_id}{table-method params.}

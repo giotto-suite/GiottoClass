@@ -21,7 +21,7 @@ NULL
 #' @name featCorParam-class
 #' @title Feature correlation parameter
 #' @description
-#' Parameter class for [analyzeData()] returning the feature x feature
+#' Parameter class for [GiottoGenerics::analyzeData()] returning the feature x feature
 #' correlation matrix. See [featCorParam()].
 #' @seealso [featCorParam()]
 #' @exportClass featCorParam
@@ -33,11 +33,11 @@ setClass("featCorParam", contains = "analyzeParam")
 #' @name featCorParam
 #' @title Correlation between features
 #' @description
-#' Parameters for [analyzeData()] to correlate every pair of features (rows)
+#' Parameters for [GiottoGenerics::analyzeData()] to correlate every pair of features (rows)
 #' across cells (columns).
 #' @param method character. `"pearson"` (default) or `"spearman"`.
 #' @param smooth optional [spatialSmoothParam()]: correlate the values after
-#' smoothing them over the spatial network passed to [analyzeData()] as
+#' smoothing them over the spatial network passed to [GiottoGenerics::analyzeData()] as
 #' `network`
 #' @param ... additional named entries to attach to `@param`.
 #' @returns A `featCorParam` object.
@@ -46,7 +46,7 @@ setClass("featCorParam", contains = "analyzeParam")
 #' @examples
 #' m <- matrix(rpois(60, 3), nrow = 3,
 #'     dimnames = list(c("a", "b", "c"), NULL))
-#' analyzeData(m, featCorParam())
+#' GiottoGenerics::analyzeData(m, featCorParam())
 #' @export
 featCorParam <- function(method = c("pearson", "spearman"), smooth = NULL,
     ...) {
@@ -61,10 +61,9 @@ featCorParam <- function(method = c("pearson", "spearman"), smooth = NULL,
 
 # analyzeData(allMatrix, featCorParam) ####
 
-#' @rdname analyzeData
+#' @rdname analyzeData-methods
 #' @param network for a `featCorParam` with `smooth`: the spatial network to
 #' smooth over
-#' @export
 setMethod("analyzeData",
     signature(x = "allMatrix", param = "featCorParam"),
     function(x, param, ..., network = NULL) {

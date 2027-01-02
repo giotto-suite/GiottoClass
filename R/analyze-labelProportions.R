@@ -31,9 +31,9 @@ NULL
 #' @name labelProportionsParam-class
 #' @title Label proportions analysis parameter
 #' @description
-#' Parameter class for [analyzeData()] dispatching to neighborhood-level label
+#' Parameter class for [GiottoGenerics::analyzeData()] dispatching to neighborhood-level label
 #' compositions. The result is a [spatEnrObj-class] of proportions
-#' (groups x labels), suitable as input to [clusterData()] for niche
+#' (groups x labels), suitable as input to [GiottoGenerics::clusterData()] for niche
 #' clustering.
 #'
 #' Three grouping methods, mirroring [calculateLabelProportions()]:
@@ -43,10 +43,10 @@ NULL
 #'   network.
 #' * `"polygon"` — cells grouped under tessellation / region polygons.
 #'
-#' `group_method` is read only by the [analyzeData()] giotto-class router
+#' `group_method` is read only by the [GiottoGenerics::analyzeData()] giotto-class router
 #' to select the primary data class to dispatch on; the primary methods
 #' themselves dispatch on the data and never read it.
-#' @seealso [analyzeData()], [labelProportionsParam()],
+#' @seealso [GiottoGenerics::analyzeData()], [labelProportionsParam()],
 #'   [calculateLabelProportions()]
 #' @exportClass labelProportionsParam
 setClass("labelProportionsParam", contains = "analyzeParam")
@@ -61,7 +61,7 @@ setClass("labelProportionsParam", contains = "analyzeParam")
 #'   methods and their parameters.
 #' @param labels character. Cell metadata column with labels to compose.
 #' @param group_method character. One of `"table"`, `"spatialnetwork"`,
-#'   `"polygon"`. Used by the [analyzeData()] giotto-class router to pick
+#'   `"polygon"`. Used by the [GiottoGenerics::analyzeData()] giotto-class router to pick
 #'   the primary data class to dispatch on.
 #' @param groups,column_cell_id,column_group_id table-method params.
 #' @param spatial_network_name,alpha,weights spatialnetwork-method params.
@@ -159,8 +159,7 @@ labelProportionsParam <- function(
 
 # analyzeData(igraph, labelProportionsParam) ####
 
-#' @rdname analyzeData
-#' @export
+#' @rdname analyzeData-methods
 setMethod("analyzeData",
     signature(x = "igraph", param = "labelProportionsParam"),
     function(x, param, ..., labels = NULL) {
@@ -214,8 +213,7 @@ setMethod("analyzeData",
 
 # analyzeData(giottoPolygon, labelProportionsParam) ####
 
-#' @rdname analyzeData
-#' @export
+#' @rdname analyzeData-methods
 setMethod("analyzeData",
     signature(x = "giottoPolygon", param = "labelProportionsParam"),
     function(x, param, ..., labels = NULL, y = NULL) {
@@ -244,7 +242,7 @@ setMethod("analyzeData",
 
 # analyzeData(gAny, labelProportionsParam) ####
 
-#' @rdname analyzeData
+#' @rdname analyzeData-methods
 #' @param key a [gkey()], or its string form, naming the subobject the
 #'   labels are read from (adr/0013). `NULL` (default) searches as
 #'   [spatValues()] does. `spat_unit` and `feat_type`, when given, take
@@ -254,7 +252,6 @@ setMethod("analyzeData",
 #' polygons to that sample's cells in the sample's own frame, and stacks the
 #' results; group IDs are `sample::id`. The other methods read the multi's
 #' joint labels, groups and spatial network as one.
-#' @export
 setMethod("analyzeData",
     signature(x = "gAny", param = "labelProportionsParam"),
     function(x, param, ...,

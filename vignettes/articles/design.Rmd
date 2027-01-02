@@ -420,7 +420,10 @@ correctly and be smaller, but the return type would then be a function of the
 generics means five stable contracts.
 
 Each has a matching virtual `Param` class (`processParam`, `filterParam`,
-`reduceParam`, `analyzeParam`) carrying a single `param` list slot. The Param
+`reduceParam`, `analyzeParam`) carrying a single `param` list slot. The
+generics and the classes live in GiottoGenerics, a package with no
+dependencies outside base R; GiottoClass imports them and does not re-export
+them (ADR 0020). The Param
 object is where an operation's identity and its arguments live, which is what
 lets `x` dispatch on representation and `param` dispatch on algorithm
 independently.

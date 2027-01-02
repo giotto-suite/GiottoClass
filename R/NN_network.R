@@ -16,7 +16,7 @@ setClass("NNNetworkParam", contains = c("networkParam", "VIRTUAL"))
 #' @title kNNNetworkParam — k-Nearest-Neighbour Network Param
 #' @description
 #' Constructor and class for k-Nearest-Neighbour network parameters. Pass
-#' to [createNetwork()] to build a kNN graph. kNN edges are inherently
+#' to [GiottoGenerics::createNetwork()] to build a kNN graph. kNN edges are inherently
 #' asymmetric (`a`'s k-nearest neighbours are not necessarily those for
 #' which `a` is among the k-nearest), so the resulting graph is
 #' **directed** when promoted to igraph.
@@ -94,10 +94,10 @@ setClass("delaunayNetworkParam", contains = "networkParam")
 #' @param include_connectivity logical. Add a `connectivity` column: UMAP's
 #'   fuzzy neighbour graph, each cell's distances scaled to its own
 #'   neighbourhood. Name it as clustering's weight column to cluster on it.
-#'   See *Edge weights* in [createNetwork()].
+#'   See *Edge weights* in [GiottoGenerics::createNetwork()].
 #' @param include_jaccard logical. Add a `jaccard` column: the Jaccard
 #'   overlap of the two cells' neighbour sets. See *Edge weights* in
-#'   [createNetwork()].
+#'   [GiottoGenerics::createNetwork()].
 #' @param engine character. kNN search backend. `"dbscan"` (default) is exact
 #'   and single-threaded, and is the better choice on small data where it is
 #'   also faster. `"hnsw"` uses an approximate HNSW index via [hnswKNN()] --
@@ -165,10 +165,10 @@ kNNNetworkParam <- function(k = 30L, filter = FALSE,
 #' @param weight_fun function mapping distance to weight
 #' @param include_weight,include_distance include columns in output
 #' @param include_connectivity logical. Add a `connectivity` column (UMAP's
-#'   fuzzy neighbour graph). See *Edge weights* in [createNetwork()].
+#'   fuzzy neighbour graph). See *Edge weights* in [GiottoGenerics::createNetwork()].
 #' @param include_jaccard logical. Add a `jaccard` column (neighbour-set
 #'   overlap). `NULL` (default): `TRUE` for `method = "jaccard"`, else
-#'   `FALSE`. See *Edge weights* in [createNetwork()].
+#'   `FALSE`. See *Edge weights* in [GiottoGenerics::createNetwork()].
 #' @param engine character. kNN search backend. `"dbscan"` (default) is exact
 #'   and single-threaded, and is the better choice on small data where it is
 #'   also faster. `"hnsw"` uses an approximate HNSW index via [hnswKNN()] --
@@ -320,7 +320,7 @@ radiusNetworkParam <- function(eps,
 #' [delaunayNetworkParam()] directly.
 #' @param type one of `"kNN"`, `"sNN"`, `"delaunay"`, `"radius"`
 #' @param ... arguments forwarded to the type-specific constructor
-#' @returns a [networkParam-class]-inheriting object
+#' @returns a [GiottoGenerics::networkParam-class]-inheriting object
 #' @examples
 #' p <- networkParam("kNN", k = 30)
 #' @export
@@ -410,7 +410,7 @@ networkParam <- function(type = c("kNN", "sNN", "delaunay", "radius"), ...) {
     stop(sprintf("[createNetwork] unknown output: %s", output))
 }
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 #' @section Edge weights:
 #' A nearest-neighbour network can carry more than one weight, each in its own
 #' column, and clustering is told which column to weight by:
@@ -470,7 +470,7 @@ setMethod("createNetwork", signature("matrix", "kNNNetworkParam"),
 )
 
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 setMethod("createNetwork", signature("matrix", "radiusNetworkParam"),
     function(x, param, node_ids = NULL, verbose = NULL, ...) {
         if (length(x) == 0L) {
@@ -493,7 +493,7 @@ setMethod("createNetwork", signature("matrix", "radiusNetworkParam"),
     }
 )
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 setMethod("createNetwork", signature("matrix", "sNNNetworkParam"),
     function(x, param, node_ids = NULL, verbose = NULL, ...) {
         if (length(x) == 0L) {
@@ -526,7 +526,7 @@ setMethod("createNetwork", signature("matrix", "sNNNetworkParam"),
     }
 )
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 setMethod("createNetwork", signature("matrix", "delaunayNetworkParam"),
     function(x, param, node_ids = NULL, verbose = NULL, ...) {
         if (length(x) == 0L) {
@@ -591,7 +591,7 @@ setMethod("createNetwork", signature("matrix", "delaunayNetworkParam"),
 # Legacy string-arg shim — translates the pre-Param signature
 # `createNetwork(x, type = ..., method = ..., as.igraph = ..., ...)`
 # into the appropriate Param and dispatches.
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 setMethod("createNetwork", signature("matrix", "missing"),
     function(x, param,
             type = c("sNN", "kNN", "delaunay"),
@@ -647,7 +647,7 @@ setMethod("createNetwork", signature("matrix", "missing"),
 
 # Higher-level dispatches ####
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 setMethod("createNetwork", signature("spatLocsObj", "networkParam"),
     function(x, param, node_ids = NULL, ...) {
         sl_dt <- x[]
@@ -660,7 +660,7 @@ setMethod("createNetwork", signature("spatLocsObj", "networkParam"),
     }
 )
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 #' @param dimensions_to_use integer vector; columns of the `dimObj` matrix
 #'   to keep when building the network. `NULL` (default) keeps all.
 setMethod("createNetwork", signature("dimObj", "networkParam"),
@@ -676,7 +676,7 @@ setMethod("createNetwork", signature("dimObj", "networkParam"),
     }
 )
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 #' @param feats_to_use features to build from when the input is an
 #'   expression matrix. `NULL` (default) uses all
 setMethod("createNetwork", signature("exprObj", "networkParam"),
@@ -694,7 +694,7 @@ setMethod("createNetwork", signature("exprObj", "networkParam"),
 
 # createNetwork(gAny, networkParam) ####
 
-#' @rdname createNetwork
+#' @rdname createNetwork-methods
 #' @param spat_unit spatial unit (object methods)
 #' @param feat_type feature type (object methods)
 #' @param key a [gkey()], or its string form, naming the input to build the
@@ -1826,10 +1826,10 @@ edge_distances <- function(x, y, x_node_ids = NULL) {
 #'   `snn_prune`. See `method` and `prune` in [sNNNetworkParam()].
 #' @param include_connectivity logical. Add a `connectivity` column (UMAP's
 #'   fuzzy neighbour graph) to the network and to the kNN kept with an sNN.
-#'   See *Edge weights* in [createNetwork()].
+#'   See *Edge weights* in [GiottoGenerics::createNetwork()].
 #' @param include_jaccard logical. Add a `jaccard` column (neighbour-set
 #'   overlap). `NULL` (default): `TRUE` for `snn_method = "jaccard"`,
-#'   else `FALSE`. See *Edge weights* in [createNetwork()].
+#'   else `FALSE`. See *Edge weights* in [GiottoGenerics::createNetwork()].
 #' @param keep_knn logical. For `type = "sNN"`, also store the kNN the sNN
 #'   was built from, under `kNN.<dim_reduction_to_use>`, or for a named sNN
 #'   under its name with `sNN` changed to `kNN` (`kNN.` prefixed if it has

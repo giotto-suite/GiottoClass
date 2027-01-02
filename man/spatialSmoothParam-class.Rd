@@ -5,7 +5,7 @@
 \alias{spatialSmoothParam-class}
 \title{Spatial smoothing parameter}
 \description{
-Parameter class for \code{\link[=processData]{processData()}} that averages each cell's values with
+Parameter class for \code{\link[GiottoGenerics:processData]{GiottoGenerics::processData()}} that averages each cell's values with
 those of its neighbours in a spatial network. See \code{\link[=spatialSmoothParam]{spatialSmoothParam()}}.
 }
 \seealso{
